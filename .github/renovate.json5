@@ -13,15 +13,16 @@
 //     `image:` / `tag:` / `digest:` triple. Tag and digest are bumped
 //     together, so a pin stays reproducible.
 //   * Any other version carries a `# renovate: datasource=... depName=...`
-//     marker on the line above it: Nextcloud and Prometheus in YAML,
-//     the tool versions in .devcontainer/Dockerfile.
-//   * The same tools pinned again inside the CI workflows, matched by
-//     their install command - or, for a release binary whose URL has
-//     no install command to match (shellcheck, gitleaks), by the same
-//     marker above a `*_VERSION:` step env var. A PR is per dependency
-//     rather than per file, so the Dev Container and CI copies ("keep
-//     in sync" in both) move in one PR.
-//   * GitHub Actions and the Dockerfile's base image, natively.
+//     marker on the line above it: Nextcloud and Prometheus in YAML.
+//   * The toolchain, natively and in one place each: the Python tools in
+//     pyproject.toml + uv.lock, Antora in package.json +
+//     package-lock.json, the collections in requirements.yml. The Dev
+//     Container and CI install from the same files, so there is no
+//     second copy to keep in step.
+//   * The shared build container (ghcr.io/drehtuer/ansible), pinned by
+//     digest in .devcontainer/Dockerfile and in every workflow's
+//     `container:` - one "build container" PR moves all of them.
+//   * GitHub Actions, natively.
 //
 // Deliberately NOT watched: the Valheim mods (`valheim_mods`). Thunderstore
 // is not a source Renovate knows, and `invoke valheim-mods` already
@@ -65,53 +66,6 @@
         '#\\s*renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s+version: "?(?<currentValue>[^"\\s]+)"?',
       ],
     },
-    {
-      description: 'Dockerfile ARGs marked with a renovate comment',
-      customType: 'regex',
-      managerFilePatterns: ['/(^|/)Dockerfile$/'],
-      matchStrings: [
-        '#\\s*renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nARG\\s+\\w+=(?<currentValue>\\S+)',
-      ],
-    },
-    {
-      // The workflow copy of a Dockerfile ARG: shellcheck in lint.yml,
-      // moved together with SHELLCHECK_VERSION in the Dockerfile, and
-      // gitleaks in security.yml. Limited to `*_VERSION` keys so the
-      // checksum env var next to gitleaks' is never read as a version.
-      description: 'Workflow env versions marked with a renovate comment',
-      customType: 'regex',
-      managerFilePatterns: ['/^\\.github/workflows/.+\\.yml$/'],
-      matchStrings: [
-        '#\\s*renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s+[A-Z][A-Z0-9_]*_VERSION: "?(?<currentValue>[^"\\s]+)"?',
-      ],
-    },
-    {
-      description: 'pip pins in workflow run steps (name==version)',
-      customType: 'regex',
-      managerFilePatterns: ['/^\\.github/workflows/.+\\.yml$/'],
-      matchStrings: [
-        '[\'"\\s](?<depName>[a-z][a-z0-9-]*)(?:\\[[a-z,]+\\])?==(?<currentValue>\\d[\\w.]*)',
-      ],
-      datasourceTemplate: 'pypi',
-    },
-    {
-      description: 'gem pins in workflow run steps (gem install NAME -v VERSION)',
-      customType: 'regex',
-      managerFilePatterns: ['/^\\.github/workflows/.+\\.yml$/'],
-      matchStrings: [
-        'gem install --no-document (?<depName>[a-z][\\w-]*) -v (?<currentValue>\\d[\\w.]*)',
-      ],
-      datasourceTemplate: 'rubygems',
-    },
-    {
-      description: 'npm pins in workflow run steps (@scope/name@version)',
-      customType: 'regex',
-      managerFilePatterns: ['/^\\.github/workflows/.+\\.yml$/'],
-      matchStrings: [
-        '\\s(?<depName>@[a-z0-9-]+/[a-z0-9-]+)@(?<currentValue>\\d+\\.\\d+\\.\\d+)',
-      ],
-      datasourceTemplate: 'npm',
-    },
   ],
 
   packageRules: [
@@ -121,8 +75,6 @@
       matchPackageNames: [
         'nextcloud/server',
         'prometheus/prometheus',
-        'koalaman/shellcheck',
-        'gitleaks/gitleaks',
       ],
       extractVersion: '^v(?<version>.+)$',
     },
@@ -143,33 +95,24 @@
       ],
     },
     {
-      matchPackageNames: ['gitleaks/gitleaks'],
-      prBodyNotes: [
-        "**Update `GITLEAKS_SHA256` by hand before merging**, in `.github/workflows/security.yml` - Renovate cannot compute it. Take the `linux_x64.tar.gz` line from upstream's `gitleaks_{{{newVersion}}}_checksums.txt`. The *Secrets in history* check fails this PR until it is done, at `sha256sum --check`.",
-      ],
+      // The interpreter is the build container's: Ubuntu 26.04's
+      // python3.14, which the production host runs as well. A newer
+      // .python-version would make uv download a Python nobody runs
+      // and that the wheels may not support yet - Python 3.15 broke
+      // every molecule job once because PyYAML had no wheel for it
+      // (#179). It moves with the image, by hand.
+      matchManagers: ['pyenv'],
+      enabled: false,
     },
     {
-      // Only LTS releases for the Dev Container base: interim releases
-      // are supported for nine months.
-      matchDatasources: ['docker'],
-      matchPackageNames: ['ubuntu'],
-      allowedVersions: '/^\\d[02468]\\.04$/',
+      // 5.x is a redirect to ansible.mysql. Moving there means renaming
+      // every community.mysql.* call in the roles - doc/TODO.adoc.
+      matchDatasources: ['galaxy-collection'],
+      matchPackageNames: ['community.mysql'],
+      allowedVersions: '<5',
     },
     {
-      // CI's Python follows the Dev Container's - python3.14, from the
-      // Ubuntu 26.04 base - rather than the newest release. Ahead of it,
-      // CI would test on a Python nobody develops on, and a fresh
-      // release is usually ahead of the wheels: CI installs with
-      // `--only-binary :all:`, and Python 3.15 broke every molecule job
-      // because PyYAML had no wheel for it yet (#179). Raise this
-      // together with the Dockerfile's base image.
-      matchManagers: ['github-actions'],
-      matchDepNames: ['python'],
-      allowedVersions: '<3.15',
-    },
-    {
-      // One CLI, one generator; they must match, and the Dockerfile
-      // pins both with a single ARG.
+      // One CLI, one generator; they must match.
       groupName: 'Antora',
       matchPackageNames: ['@antora/cli', '@antora/site-generator'],
     },
@@ -177,6 +120,14 @@
       // Released together and pinned together.
       groupName: 'molecule',
       matchPackageNames: ['molecule', 'molecule-plugins'],
+    },
+    {
+      // The shared build container, wherever it is pinned: the Dev
+      // Container's Dockerfile and every workflow's `container:`. One
+      // PR, so they cannot drift apart, and without waiting: it is our
+      // own image, rebuilt weekly for its security updates.
+      groupName: 'build container',
+      matchPackageNames: ['ghcr.io/drehtuer/**'],
     },
   ],
 }

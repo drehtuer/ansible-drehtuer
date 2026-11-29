@@ -1,30 +1,40 @@
 // https://containers.dev/
+//
+// The shared `ansible` build container plus this repository's thin
+// layer (Dockerfile). See doc/environment-setup.adoc, and
+// https://github.com/drehtuer/BuildContainers for the image's
+// conventions: the user `builder`, the shared cache volumes and
+// `sudo host-access`.
 {
   "name": "Ansible DevContainer",
   "build": {
-    "dockerfile": "Dockerfile",
-    "args": {
-      "ARG_USER": "${localEnv:USER}"
-    }
+    "dockerfile": "Dockerfile"
   },
-  // Molecule drives its test containers over the Docker socket, so
-  // the Dev Container needs access to one. Without this, `invoke
-  // test-molecule` has nothing to talk to; `invoke test-static` does
-  // not need it. See doc/TESTING.adoc.
-  //
-  // The Dockerfile installs only the Docker CLI (Ubuntu 26.04's own
-  // docker.io package); the host's own daemon is used via the
-  // bind-mounted socket below, rather than running a nested dockerd
-  // (the devcontainers docker-in-docker feature's approach) or
-  // relying on a third-party apt repo.
-  "remoteUser": "${localEnv:USER}",
-  // Fixes up group membership for the socket mount below - the
-  // host's docker group GID varies by machine, so it can't be baked
-  // into the image and has to be handled at container start instead.
-  "postStartCommand": "/usr/local/share/fix-docker-gid.sh && /usr/local/share/fix-kvm-perms.sh",
+  "remoteUser": "builder",
+  // The workspace sits at the same path as on the host. molecule's
+  // docker driver talks to the host's daemon through the socket below,
+  // and any path it hands that daemon has to mean the same thing on
+  // both sides.
+  "workspaceMount": "source=${localWorkspaceFolder},target=${localWorkspaceFolder},type=bind,consistency=cached",
+  "workspaceFolder": "${localWorkspaceFolder}",
+  // The toolchain lives in the workspace: .venv from `uv sync`,
+  // node_modules from `npm ci`. On PATH, so `invoke`, `ansible-playbook`,
+  // `ansible-lint`, `molecule` and `antora` are the locked versions, as
+  // in CI.
+  "remoteEnv": {
+    "PATH": "${containerWorkspaceFolder}/.venv/bin:${containerWorkspaceFolder}/node_modules/.bin:${containerEnv:PATH}"
+  },
+  // Installs the locked toolchain and the pinned collections
+  // (requirements.yml) into ~/.ansible/collections, which ansible.cfg
+  // points at. Rerun it after a change to uv.lock, package-lock.json or
+  // requirements.yml.
+  "postCreateCommand": "uv sync --frozen --no-build && .venv/bin/ansible-galaxy collection install --requirements-file requirements.yml && npm ci --ignore-scripts --no-fund --no-audit",
+  // Puts builder into the groups of the host's docker socket and
+  // /dev/kvm, whose GIDs differ between machines. Takes effect in new
+  // shells.
+  "postStartCommand": "sudo host-access",
   "customizations": {
     "vscode": {
-      // VS code extensions
       "extensions": [
         "EditorConfig.EditorConfig",
         "redhat.ansible",
@@ -37,7 +47,6 @@
         "tamasfe.even-better-toml",
         "ms-azuretools.vscode-containers",
         "ms-vscode-remote.remote-containers",
-        "Anthropic.claude-code",
         "Redis.redis-for-vscode",
         "streetsidesoftware.code-spell-checker",
         "docker.docker",
@@ -46,13 +55,13 @@
         "ms-python.vscode-pylance"
       ],
       "settings": {
-        // Use bash as default shell
         "terminal.integrated.defaultProfile.linux": "bash",
         "terminal.integrated.profiles.linux": {
           "bash": {
             "path": "/usr/bin/bash"
           }
-        }
+        },
+        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python"
       }
     }
   },
@@ -67,22 +76,19 @@
     // If the host has no /dev/kvm, the container will not start.
     // Remove this line in that case; everything except the test VM
     // works without it.
-    "--device=/dev/kvm",
-    "--hostname=dev_host"
+    "--device=/dev/kvm"
   ],
   "mounts": [
-    // Make user settings available in container
-    "source=${localEnv:HOME}/.bashrc,target=${localEnv:HOME}/.bashrc,type=bind",
-    "source=${localEnv:HOME}/.gitconfig,target=${localEnv:HOME}/.gitconfig,type=bind",
-    "source=${localEnv:HOME}/.config,target=${localEnv:HOME}/.config,type=bind",
-    // Mount ssh keys
-    "source=${localEnv:HOME}/.ssh,target=${localEnv:HOME}/.ssh,type=bind",
-    // Claude
-    "source=${localEnv:HOME}/.claude,target=${localEnv:HOME}/.claude,type=bind",
-    // Mount the host's docker socket, so molecule's docker driver
-    // can talk to the host's daemon directly.
+    // Who commits, and the SSH keys and host aliases (~/.ssh/config)
+    // the playbooks connect with - to carcosa and to the testlab VMs.
+    // Read-only: nothing in the container has to change either.
+    "source=${localEnv:HOME}/.gitconfig,target=/home/builder/.gitconfig,type=bind,readonly",
+    "source=${localEnv:HOME}/.ssh,target=/home/builder/.ssh,type=bind,readonly",
+    // The host's docker socket, so molecule's docker driver can talk to
+    // the host's daemon directly; no daemon runs in the container.
     "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind",
-    // Mount current workspace
-    "source=${localWorkspaceFolder},target=${localWorkspaceFolder},type=bind,consistency=cached"
+    // uv's package cache, shared by every repository on the shared
+    // images, so `uv sync` installs from disk.
+    "source=uv-cache,target=/home/builder/.cache/uv,type=volume"
   ]
 }

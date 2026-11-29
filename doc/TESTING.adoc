@@ -5,21 +5,21 @@ How this repository is tested, what each layer actually catches, and what it del
 
 Nothing here replaces reading the output of a real run. The point of the automated layers is to make the *first* real run boring.
 
-The dev container holds two sets of collections, which is deliberate
-and occasionally confusing. The distribution's `ansible` package ships
-around fifty of them inside `/usr/lib/python3/dist-packages`, found
-through `sys.path`; the image additionally installs three from Galaxy
-into `/usr/share/ansible/collections`, because molecule runs from a
-virtualenv with an ansible-core of its own that cannot see the first
-set.
+Every layer below runs with one toolchain: `ansible-core`, the linters
+and molecule from `uv.lock`, in one environment, and the three
+collections pinned in `requirements.yml`, installed into
+`~/.ansible/collections` - the path `ansible.cfg` names, and one of
+the paths molecule's generated configuration searches too. The Dev
+Container and CI install the same files into the same shared build
+container (see `doc/environment-setup.adoc`), so a check that fails in
+CI fails the same way locally.
 
-`ansible.cfg` drops `/usr/share/ansible/collections` from its search
-path so the repo's own runs see one copy of each rather than two -
-otherwise every invocation warned three times that a second copy had
-been found. The copy actually used was always the distribution's, so
-the Galaxy ones were only ever noise outside molecule. Molecule is
-unaffected: it generates its own `ansible.cfg` and never reads the
-repo's.
+This replaced two sets of collections that existed side by side: the
+~50 that Ubuntu's `ansible` package bundled into the system Python,
+and three more installed from Galaxy for molecule's separate
+virtualenv, which could not see the first set. A run used whichever
+it found first, and CI's molecule job used a third, the `ansible`
+package from PyPI.
 
 == Layers
 
@@ -105,7 +105,7 @@ It needs network access, so it is not part of `invoke test-static` and its *no h
 
 [source, bash]
 ----
-# Needs badkeys (not in the Dev Container) and network access
+# Needs network access, for badkeys' blocklist
 invoke check-ssh-keys
 ----
 
@@ -134,7 +134,7 @@ cd roles/users && molecule test
 
 Almost every role uses `systemd_service`, which does nothing useful in a container that is not running systemd as PID 1. The scenarios therefore use an init-enabled image (`geerlingguy/docker-ubuntu2404-ansible`) started with `/lib/systemd/systemd`, `privileged: true` and the host cgroup namespace. A plain `ubuntu:24.04` image will not work.
 
-The Dev Container needs access to a Docker daemon for this — the host's own, reached over a bind-mounted socket (see `doc/environment-setup.adoc`), not one running inside the container. `invoke test-static` does not need it. Talking to that socket needs `sudo` unless the current shell postdates the container's group-membership fixup; see the same doc.
+The Dev Container needs access to a Docker daemon for this — the host's own, reached over a bind-mounted socket (see `doc/environment-setup.adoc`), not one running inside the container. `invoke test-static` does not need it. `sudo host-access` at container start gives `builder` the socket's group; a shell started before it ran has to be replaced, see the same doc. CI does the same: its molecule jobs run in the build container against the runner's daemon, after the same `sudo host-access`.
 
 === Which roles have scenarios
 
@@ -382,6 +382,8 @@ Read the output rather than only the exit code. Check mode is not a clean pass/f
 == Not covered
 
 Worth being explicit, so the green ticks are not read as more than they are.
+
+*Unresolved cross-references in the documentation.* `invoke lint-docs` runs asciidoctor with `--failure-level=WARN`, which turns a dropped table cell, a missing include or a skipped section level into a failure. An unresolved cross-reference is not among them: measured, it produces no warning at any failure level, in either the `<<id>>` or the `xref:id[]` form, and is rendered as a dead link reading `[id]` while the build succeeds. The prose linters (vale and friends) check writing rather than structure, so this gap is open rather than covered by something else.
 
 *Cross-role interaction.* Every layer above tests a role, or a template, in isolation. The bugs that have actually cost the most here were interactions: `iptables-restore` flushing fail2ban's chains, the `http` role's certificate bootstrap deadlocking against nginx, one role's certificate lineage name disagreeing with what three other roles read. Catching those needs a full run against a throwaway VM, which is the obvious next step and is not built yet — see `doc/TODO.adoc`.
 

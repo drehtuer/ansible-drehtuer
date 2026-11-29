@@ -4,14 +4,38 @@ include::.attributes-page.adoc[]
 :url-docker: https://www.docker.com[Docker^]
 :url-wsl: https://learn.microsoft.com/en-us/windows/wsl[Windows Subsystem for Linux^]
 :url-vscode: https://code.visualstudio.com[Visual Studio Code^]
+:url-devcontainer-cli: https://github.com/devcontainers/cli[devcontainer CLI^]
+:url-build-containers: https://github.com/drehtuer/BuildContainers[BuildContainers^]
 :url-doc-testing: TESTING.adoc[Testing]
 
-The development environment is a single link:{url-docker} container, built from `.devcontainer/Dockerfile` on an `ubuntu:26.04` base — the same release the target host runs since 2026-11-20. Before that it was deliberately *ahead* of the host's 24.04, since it holds tooling rather than services.
-All configuration for it is kept in the directory `.devcontainer`; there is no compose file, and the containers `molecule` tests in come from the host's own daemon over the socket described below.
+The development environment is a link:{url-docker} container: the shared `ansible` build container from link:{url-build-containers}, plus a thin layer of its own in `.devcontainer/Dockerfile`.
+CI runs every check in the *same* image, pinned by the same digest, so a failure in CI reproduces in the Dev Container by running the same command there.
+The image is built on `ubuntu:26.04`, the release the target host runs, and is rebuilt weekly for Ubuntu's security updates; Renovate proposes each new digest in one "build container" pull request for the Dockerfile and every workflow together.
+
+Where each tool comes from:
+
+[cols="h,d,d", options="autowidth"]
+|===
+| The image | QEMU, `cloud-image-utils`, `socat` (the testlab VM), `asciidoctor`, `kramdoc`, `gitleaks`, the Docker CLI, `gh`, Node.js, `uv` and Python 3.14 | Shared with the other repositories built on it.
+| `.devcontainer/Dockerfile` | `wireguard-tools`, `qrencode` | Only `roles/wireguard/scripts/` uses them, by hand; no check needs them, so CI goes without.
+| `pyproject.toml` + `uv.lock` | `ansible-core`, `ansible-lint`, `yamllint`, `ruff`, `shellcheck` (as `shellcheck-py`), `molecule`, `molecule-plugins`, `invoke`, `badkeys` | Installed into `.venv` by `uv sync`; Renovate keeps the lock current.
+| `requirements.yml` | the collections `community.general`, `ansible.posix`, `community.docker` | Installed into `~/.ansible/collections`, the path `ansible.cfg` names.
+| `package.json` + `package-lock.json` | Antora (`@antora/cli`, `@antora/site-generator`) | Installed into `node_modules` by `npm ci`.
+|===
+
+The container's `postCreateCommand` runs all three installs, and `devcontainer.json` puts `.venv/bin` and `node_modules/.bin` on `PATH`, so `invoke`, `ansible-playbook`, `ansible-lint`, `molecule` and `antora` are the locked versions without activating anything.
+After a change to `uv.lock`, `package-lock.json` or `requirements.yml`, run the same commands again:
+
+[source, bash]
+----
+uv sync --frozen --no-build
+ansible-galaxy collection install --requirements-file requirements.yml
+npm ci --ignore-scripts --no-fund --no-audit
+----
 
 == Host Setup
 
-The Linux host should have the following packages installed (Ubuntu-based distro as example):
+The Linux host needs Docker (Ubuntu-based distro as example):
 
 [source, bash]
 ----
@@ -23,62 +47,57 @@ sudo apt install \
     docker.io
 ----
 
-And - of course - the installation of link:{url-vscode}.
+And either link:{url-vscode} or the link:{url-devcontainer-cli} (`npm install -g @devcontainers/cli`).
 
-Intallation on link:{url-wsl} running *Ubuntu 24.04* works fine.
+Installation on link:{url-wsl} running *Ubuntu 24.04* works fine.
+
+=== Working from the host
+
+Claude Code runs on the host, not in the container, and so can anything else that should not live in it.
+It still builds, lints and tests *in* the container, through the devcontainer CLI, which applies `devcontainer.json` - the image, the mounts, the user:
+
+[source, bash]
+----
+devcontainer up   --workspace-folder .        # start (or reuse) the container
+devcontainer exec --workspace-folder . invoke lint
+devcontainer exec --workspace-folder . invoke test
+----
+
+The `pre-commit` hook does the same by itself: committed on the host, it re-runs itself inside the container, which has the same checkout at the same path.
+
+=== The user and its rights
+
+The container user is `builder`, the same in every image from link:{url-build-containers} and in CI.
+The devcontainer CLI changes its UID to the host user's at start, so files written into the workspace belong to you on the host.
+
+`builder` has exactly one `sudo` rule, `sudo host-access`, and no other.
+A tool the work needs comes from the image, the thin layer or a lock file, never from an `apt-get install` in a running container, or the Dev Container and CI stop being the same environment.
 
 === Hardware virtualization
 
 `devcontainer.json` passes `/dev/kvm` into the container with `--device=/dev/kvm`, for the QEMU guest the deployment tests run in (`.claude/skills/testlab/`, see link:{url-doc-testing}). Two consequences worth knowing before the first start:
 
 * **The container will not start on a host with no `/dev/kvm`.** Remove that `runArgs` line in that case; everything except the test VM works without it. Under WSL2 the kernel exposes KVM and nested virtualization has to be enabled on the Windows side.
-* **The device's permissions are fixed up at container start**, by `.devcontainer/fix-kvm-perms.sh` in `postStartCommand` alongside the Docker GID fixup below. If `vm.sh` reports `/dev/kvm` is not readable or writable, that script has not run — run it by hand rather than recreating the container.
+* **Access to the device is granted at container start**, by `sudo host-access` in `postStartCommand`: it adds `builder` to a group with the device's GID, which is the host's and differs between machines. Like any group change it applies to new shells; a `devcontainer exec` is always one.
 
-=== Docker Mounts
-
-The controller node maps configuration files from the host to provide the same environment as on the host.
+=== Mounts
 
 [cols="h,m,d", options="autowidth"]
 |===
-| Bash config | `~/.bashrc` | Prompts, functions, etc.
-| git config | `~/.gitconfig` | Aliases, etc.
-| General config dir | `~/.config/` | Additional configuration settings
+| git config | `~/.gitconfig` | Who commits. Read-only.
+| SSH | `~/.ssh` | The keys and host aliases (`~/.ssh/config`) the playbooks connect with, to `carcosa` and to the testlab VMs. Read-only: every `IdentityFile` is written with `~`, which resolves to `/home/builder` inside, and the testlab hosts keep no `known_hosts`.
+| Docker socket | `/var/run/docker.sock` | See below.
+| uv cache | volume `uv-cache` | uv's package cache, shared by every repository on these images, so `uv sync` installs from disk.
 |===
 
-The file `.devcontainer/devcontainer.json` may be adapted easily to accomodate other config files (e.g. `zsh` settings).
+The workspace is mounted at the *same path* as on the host, not under `/workspaces`, for the Docker socket below: any path molecule's driver hands the host's daemon has to mean the same thing on both sides.
+
+`~/.bashrc`, `~/.config` and `~/.claude` used to be mounted as well. They are not any more: the shell setup is the image's, `gh` takes its token from the environment or `gh auth login` inside, and Claude Code runs on the host.
 
 === Docker
 
-The container does not run its own Docker daemon. `devcontainer.json` bind-mounts the host's `/var/run/docker.sock` instead, and the Dockerfile installs only the Docker CLI to talk to it. This exists for `molecule`, which creates and destroys the containers the role tests run in — see link:{url-doc-testing}.
+The container does not run its own Docker daemon. `devcontainer.json` bind-mounts the host's `/var/run/docker.sock` instead, and the image has only the Docker CLI to talk to it. This exists for `molecule`, which creates and destroys the containers the role tests run in — see link:{url-doc-testing}.
 
 It is only needed for `invoke test-molecule`. Everything else, including `invoke lint` and `invoke test-static`, works without it.
 
-The socket's group ownership depends on the host machine's `docker` GID, which can't be baked into the image, so `devcontainer.json`'s `postStartCommand` runs `.devcontainer/fix-docker-gid.sh` on every container start to add the user to a matching group. That only takes effect in a *new* login shell — a terminal already open when the container started keeps its old group list and gets `permission denied` talking to the socket. The Dockerfile also configures passwordless `sudo` for exactly this gap: `sudo docker ...` / `sudo molecule test` works regardless of session age, so that's the reliable way to invoke anything that touches Docker. `sudo` resets `PATH`, so use `sudo -E env "PATH=$PATH" invoke test-molecule` rather than a bare `sudo invoke test-molecule` (which fails with `invoke: command not found`).
-
-**That `sudo -E` leaves root-owned files behind, and the symptom appears somewhere else entirely.** `-E` keeps `HOME` pointing at your own account, so the run creates `~/.ansible/tmp`, `~/.ansible/galaxy_cache` and their siblings owned by root. Nothing complains at the time; the next `invoke lint` fails instead, with
-
-[source]
-----
-CRITICAL:root:Unhandled exception when retrieving 'DEFAULT_LOCAL_TMP':
-[Errno 13] Permission denied: '/home/<user>/.ansible/tmp/ansible-local-...'
-----
-
-which reads like a broken ansible-lint rather than a permissions leftover. Fix it with `sudo chown -R "$(id -u):$(id -g)" ~/.ansible`.
-
-Avoiding it entirely is better: open a *new* login shell after the container starts and run `invoke test-molecule` without `sudo` at all. The group membership `fix-docker-gid.sh` adds is what makes that work, and it is only ever missing in a terminal that was already open when the container started.
-
-=== Tooling not packaged for Ubuntu
-
-Six tools are installed outside `apt` because Ubuntu 26.04 does not package them at all, or not at a usable or pinnable version, and all six are pinned in `.devcontainer/Dockerfile`:
-
-[cols="h,m,d", options="autowidth"]
-|===
-| `ansible-lint` | `ANSIBLE_LINT_VERSION` | In a virtualenv at `/opt/ansible-lint` created with `--system-site-packages`, so it sees the same `ansible-core` and collections as the rest of the toolchain rather than a copy of its own. Ubuntu's own package carries no version pin and previously drifted out from under the repo.
-| `yamllint` | `YAMLLINT_VERSION` | Alongside `ansible-lint` in the same virtualenv, which requires a newer release than Ubuntu packages.
-| `ruff` | `RUFF_VERSION` | Release binary, fetched from GitHub.
-| `shellcheck` | `SHELLCHECK_VERSION` | Release binary, fetched from GitHub like `ruff`. Ubuntu packages it, but at whatever version the release froze, so CI could not be held to the same one. Upstream ships it as `.tar.xz` only, hence `xz-utils` in the apt list.
-| `molecule` | `MOLECULE_VERSION` | Installed into its own — fully isolated — virtualenv at `/opt/molecule`, because pip refuses to install into the system Python (PEP 668). The entry point is linked into `/usr/local/bin`.
-| `claude` | `CLAUDE_CODE_VERSION` | Released binary, fetched from Anthropic's download channel and checked against the SHA256 in that release's `manifest.json`. It is self-contained, so it goes straight into `/usr/local/bin` rather than through Anthropic's `install.sh` — that installer puts everything under `$HOME/.claude`, which `devcontainer.json` bind-mounts from the host, so a build-time install there would be shadowed the moment the container starts. For the same reason `claude update` cannot upgrade it in place: bump the version and rebuild.
-|===
-
-Keep the first five in step with the versions installed by the workflows in `.github/workflows/`, so that CI and a local run use the same tools. `claude` has no CI counterpart — it is a development convenience, so that the CLI is available in a container terminal and not only through the VS Code extension `devcontainer.json` installs.
+The socket belongs to the host's `docker` group, whose GID differs between machines, so `sudo host-access` in `postStartCommand` adds `builder` to a group with that GID at every start. Every `devcontainer exec` is a new process and has the group. A process started *before* `host-access` ran keeps its old group list and gets `permission denied` from the socket - VS Code's terminals are forked from its server process, which can be one of those; *Developer: Reload Window* restarts it with the group. There is no `sudo docker` fallback any more: `builder`'s only `sudo` rule is `host-access`.

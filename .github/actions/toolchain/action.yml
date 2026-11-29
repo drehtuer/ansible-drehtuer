@@ -1,0 +1,52 @@
+# Installs the same toolchain the Dev Container's postCreateCommand
+# does, into a job that runs in the shared `ansible` build container:
+# the locked Python tools (uv.lock) into .venv, put on PATH, and
+# optionally the pinned collections (requirements.yml) and Antora
+# (package-lock.json). Everything else - asciidoctor, kramdoc, gitleaks,
+# the Docker CLI, QEMU - is in the image already.
+#
+# In a `container:` job HOME is /github/home. uv and ansible-galaxy go
+# by $HOME, so the uv cache and ~/.ansible/collections land there.
+name: Toolchain
+description: uv sync, and optionally the collections and Antora
+
+inputs:
+  collections:
+    description: Install the collections from requirements.yml
+    default: 'false'
+  antora:
+    description: Install Antora from package-lock.json
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Cache uv's packages
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/uv
+        key: uv-${{ hashFiles('uv.lock') }}
+        restore-keys: uv-
+
+    # --no-build: wheels only, so no package's build script runs during
+    # the install. Everything in uv.lock has a wheel for the image's
+    # Python; a dependency without one fails here rather than compiling.
+    - name: uv sync
+      shell: bash
+      run: |
+        uv sync --frozen --no-build
+        echo "${GITHUB_WORKSPACE}/.venv/bin" >> "${GITHUB_PATH}"
+
+    - name: Collections
+      if: ${{ inputs.collections == 'true' }}
+      shell: bash
+      run: >-
+        .venv/bin/ansible-galaxy collection install
+        --requirements-file requirements.yml
+
+    - name: Antora
+      if: ${{ inputs.antora == 'true' }}
+      shell: bash
+      run: |
+        npm ci --ignore-scripts --no-fund --no-audit
+        echo "${GITHUB_WORKSPACE}/node_modules/.bin" >> "${GITHUB_PATH}"

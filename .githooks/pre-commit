@@ -12,6 +12,23 @@
 
 set -uo pipefail
 
+# The linters are the Dev Container's (the image, and the toolchain
+# `uv sync` installs into .venv). A commit made on the host - by hand
+# or by Claude Code, which runs there - has none of them, so the hook
+# runs itself inside the Dev Container instead, which has the same
+# checkout at the same path. /.dockerenv marks the inside, which is
+# also what stops this from recursing.
+if [[ ! -e /.dockerenv ]] && command -v devcontainer > /dev/null; then
+  exec devcontainer exec \
+    --workspace-folder "$(git rev-parse --show-toplevel)" \
+    .githooks/pre-commit
+fi
+
+# Inside, the toolchain is on PATH already (devcontainer.json's
+# remoteEnv); this covers a shell that bypassed it.
+top="$(git rev-parse --show-toplevel)"
+[[ -d ${top}/.venv/bin ]] && PATH="${top}/.venv/bin:${PATH}"
+
 status=0
 
 # Added, copied, modified or renamed - deleted files have nothing
@@ -51,7 +68,7 @@ run_linter() {
   local binary="$1"
 
   if ! command -v "${binary}" > /dev/null; then
-    printf 'pre-commit: %s not found, rebuild the Dev Container\n' "${binary}" >&2
+    printf 'pre-commit: %s not found, run "uv sync --frozen --no-build" in the Dev Container\n' "${binary}" >&2
     status=1
     return
   fi

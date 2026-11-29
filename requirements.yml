@@ -1,0 +1,27 @@
+# The collections the roles and the tests need, installed into
+# ~/.ansible/collections (ansible.cfg's collections_path) by
+# `ansible-galaxy collection install -r requirements.yml`: in the Dev
+# Container's postCreateCommand and in every CI job that runs Ansible.
+# See doc/environment-setup.adoc.
+#
+# Pinned, because ansible-core comes from uv.lock without the ~80
+# collections the `ansible` package bundles, so these are the only
+# copies there are. Renovate's ansible-galaxy manager proposes new
+# versions.
+collections:
+  - name: community.general
+    version: 14.0.1
+  # `authorized_key`, used by the users role.
+  - name: ansible.posix
+    version: 2.2.2
+  # Used by molecule's docker driver to create and destroy the test
+  # containers. Not used by any role.
+  - name: community.docker
+    version: 5.4.1
+  # The database role, and the roles that create their own database
+  # and user in it (cloud, monitoring). Held at 4.x, the last line that
+  # contains the modules: 5.x only redirects them to `ansible.mysql`,
+  # and ansible-lint's fqcn rule then asks for every call to be renamed.
+  # That rename is its own change - see doc/TODO.adoc.
+  - name: community.mysql
+    version: 4.3.0

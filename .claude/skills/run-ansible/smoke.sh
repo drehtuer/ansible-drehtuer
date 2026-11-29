@@ -5,11 +5,11 @@
 # container). See ../../../doc/TESTING.adoc for what each layer
 # catches.
 #
-# The bind-mounted host docker socket (see devcontainer.json) is only
-# usable as root in a shell that predates fix-docker-gid.sh's group
-# fix (see the Gotchas section in SKILL.md) - so molecule runs via
-# `sudo -E`, preserving this shell's PATH so it still finds the
-# molecule virtualenv.
+# Runs inside the Dev Container. From the host, wrap it:
+#   devcontainer exec --workspace-folder . .claude/skills/run-ansible/smoke.sh
+# The host's docker socket is bind-mounted in, and `sudo host-access`
+# at container start gives builder its group (see
+# doc/environment-setup.adoc), so molecule needs no sudo.
 #
 # Usage: smoke.sh [--role=<role> ...]
 # Extra args are passed straight through to `invoke test-molecule`.
@@ -21,13 +21,13 @@ cd "$repo_root"
 echo "== invoke test-static =="
 invoke test-static
 
-if sudo -n docker info >/dev/null 2>&1; then
-  echo "== sudo invoke test-molecule $* =="
-  sudo -E env "PATH=$PATH" invoke test-molecule "$@"
+if docker info >/dev/null 2>&1; then
+  echo "== invoke test-molecule $* =="
+  invoke test-molecule "$@"
 else
-  cat <<'EOF'
-== skipping invoke test-molecule: `sudo -n docker info` failed ==
-   Either the Docker daemon isn't running, or this session has no
-   passwordless sudo. See the Gotchas section in SKILL.md.
-EOF
+  cat <<'MSG'
+== skipping invoke test-molecule: `docker info` failed ==
+   Either the socket is not mounted, or this shell started before
+   `sudo host-access` ran. See the Gotchas section in SKILL.md.
+MSG
 fi

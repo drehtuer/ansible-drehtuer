@@ -1,0 +1,9 @@
+{
+  "name": "ansible-drehtuer-docs",
+  "private": true,
+  "description": "The documentation site generator (`invoke docs`), pinned in package-lock.json and installed with `npm ci`.",
+  "devDependencies": {
+    "@antora/cli": "3.2.3",
+    "@antora/site-generator": "3.2.3"
+  }
+}
