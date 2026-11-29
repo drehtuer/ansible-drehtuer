@@ -83,7 +83,7 @@ host_pubkey() {
 
 require_kvm() {
   [[ -e /dev/kvm ]] || die "/dev/kvm is missing. The dev container needs rebuilding: devcontainer.json passes it through with --device=/dev/kvm, and that only takes effect on a rebuild (Dev Containers: Rebuild Container)."
-  [[ -r /dev/kvm && -w /dev/kvm ]] || die "/dev/kvm exists but is not readable/writable by $(id -un). Check the device's group on the WSL2 side."
+  [[ -r /dev/kvm && -w /dev/kvm ]] || die "/dev/kvm exists but is not readable/writable by $(id -un). Run 'sudo host-access' (the Dev Container's postStartCommand) and open a new shell."
   command -v qemu-system-x86_64 >/dev/null || die "qemu-system-x86_64 is missing - rebuild the dev container."
   command -v cloud-localds >/dev/null || die "cloud-localds is missing (cloud-image-utils) - rebuild the dev container."
 }

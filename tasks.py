@@ -34,6 +34,15 @@ ANTORA_BIN = 'antora'
 # same renderer as everything else rather than a second one.
 KRAMDOC_BIN = 'kramdoc'
 MOLECULE_BIN = 'molecule'
+
+# Every tool above comes from the Dev Container: the image itself, or
+# the toolchain its postCreateCommand installs into the workspace -
+# `uv sync` (uv.lock) into .venv, `npm ci` (package-lock.json) into
+# node_modules, both on PATH. See doc/environment-setup.adoc.
+TOOLCHAIN_DIRS = ('.ansible', '.venv', 'node_modules')
+TOOLCHAIN_HINT = (
+  'run `uv sync --frozen && npm ci` in the Dev Container (or rebuild it)'
+)
 INVENTORY_DIR = 'inventories'
 INVENTORY = f'{INVENTORY_DIR}/machines.yml'
 # Groups in the inventory above. Every playbook is `hosts: all`, so
@@ -261,7 +270,7 @@ def run_linter(
   """
   binary = cmd[0]
   if which(binary) is None:
-    print(f'{binary}: not found, rebuild the Dev Container')
+    print(f'{binary}: not found, {TOOLCHAIN_HINT}')
     return False
 
   return ctx.run(' '.join(cmd), warn=True).ok
@@ -326,9 +335,16 @@ def doc_files() -> list[str]:
   component deliberately contains AsciiDoc plain
   asciidoctor cannot resolve - `include::partial$...`
   is an Antora resource ID, and linting it reports a
-  missing file that is not missing.
+  missing file that is not missing. So is the
+  installed toolchain (`.venv`, `node_modules`):
+  Antora's own packages ship `.adoc` files.
   """
-  ignored = {'.git', Path(ANTORA_BUILD_DIR).parts[0], DOCS_OUT_DIR}
+  ignored = {
+    '.git',
+    Path(ANTORA_BUILD_DIR).parts[0],
+    DOCS_OUT_DIR,
+    *TOOLCHAIN_DIRS,
+  }
 
   return sorted(
     str(path)
@@ -368,7 +384,7 @@ def docs_lint_cmds() -> list[list[str]]:
       # failure. Note what it does not catch: an
       # unresolved cross-reference is rendered as
       # a dead link and reported nowhere - see
-      # .devcontainer/Dockerfile.
+      # doc/TESTING.adoc.
       '--failure-level=WARN',
       # Rendered only to find faults. Publishing
       # the pages is separate work, tracked in
@@ -757,7 +773,7 @@ def docs(
   for binary in (ANTORA_BIN, KRAMDOC_BIN):
     if which(binary) is None:
       raise Exit(
-        f'{binary}: not found, rebuild the Dev Container',
+        f'{binary}: not found, {TOOLCHAIN_HINT}',
         code=1,
       )
 
@@ -958,10 +974,9 @@ def check_ssh_keys(
 
   Only the keys in plain-text files are seen -
   a vaulted file is never decrypted for this.
-  Needs `badkeys`, which is not part of the Dev
-  Container image (`pip install badkeys` into a
-  venv), and network access for its blocklist;
-  CI runs it in .github/workflows/security.yml.
+  `badkeys` comes from uv.lock like the linters;
+  it needs network access for its blocklist. CI
+  runs it in .github/workflows/security.yml.
   """
   workdir = Path(mkdtemp())
   keys = workdir / 'ssh-keys'

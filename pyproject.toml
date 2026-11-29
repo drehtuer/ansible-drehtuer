@@ -1,10 +1,49 @@
+# The Python toolchain: Ansible itself, the linters and the test
+# runner, pinned in uv.lock and installed into .venv by `uv sync`. The
+# Dev Container puts .venv/bin on PATH, so `invoke`, `ansible-playbook`,
+# `ansible-lint` and the rest are the locked versions, and CI installs
+# the same lock. See doc/environment-setup.adoc.
+#
+# ansible-core rather than the `ansible` package: the three collections
+# the roles use are pinned in requirements.yml instead of arriving with
+# ~80 others. 2.22 needs Python 3.13+; .python-version picks the
+# image's 3.14, the same interpreter Ubuntu 26.04 - the production
+# host - runs.
+[project]
+name = "ansible-drehtuer"
+version = "0.0.0"
+description = "Ansible configuration for the domains drehtuer.de and drehtuer.net"
+requires-python = ">=3.13"
+dependencies = [
+  "ansible-core>=2.22,<2.23",
+]
+
+[dependency-groups]
+dev = [
+  "ansible-lint>=26.11.1",
+  "badkeys>=0.0.22",
+  "invoke>=3.0.3",
+  "molecule>=26.11.1",
+  "molecule-plugins[docker]>=26.11.0",
+  "ruff>=0.17.6",
+  "shellcheck-py>=0.11.0.1",
+  "yamllint>=1.38.0",
+]
+
+[tool.uv]
+# A dependency manifest, not a distributable package.
+package = false
+
 # https://docs.astral.sh/ruff
 [tool.ruff]
 exclude = [
   ".adoc",
+  ".ansible",
+  ".venv",
   ".devcontainer",
   ".vscode",
   "doc",
+  "node_modules",
 ]
 
 indent-width = 2

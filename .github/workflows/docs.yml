@@ -35,41 +35,30 @@ jobs:
   build:
     name: Render
     runs-on: ubuntu-26.04
+    # The shared `ansible` build container, like the Dev Container:
+    # kramdoc (which converts the Markdown skill definitions to
+    # AsciiDoc, the only input Antora reads) comes from the image,
+    # Antora from package-lock.json - the CLI and the site generator
+    # are separate packages and must match, or the run fails with
+    # "generator not found" - and invoke from uv.lock.
+    container:
+      # One unbreakable word on a line of its own, which yamllint
+      # allows past 80 columns.
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:feef9232c6226d66399997bacee044c910ea53fd41a4c1a8dfba26a9d7e83a30
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
-
-      # Node for Antora. The runner ships one, but naming the
-      # version keeps this build and the Dev Container on the same
-      # major - Ubuntu 26.04 packages 22 there.
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: '26'
-
-      # Keep the version in step with ANTORA_VERSION in
-      # .devcontainer/Dockerfile. The CLI and the site generator are
-      # separate packages and must match, or the run fails with
-      # "generator not found".
-      - name: Install Antora
-        run: |
-          npm install --global --no-fund --no-audit --ignore-scripts \
-            @antora/cli@3.2.3 @antora/site-generator@3.2.3
-
-      # kramdoc converts the Markdown skill definitions to AsciiDoc,
-      # which is what lets Antora render them at all - it reads
-      # AsciiDoc and nothing else. Keep in step with KRAMDOC_VERSION
-      # in .devcontainer/Dockerfile.
-      - name: Install kramdoc
-        run: sudo gem install --no-document kramdown-asciidoc -v 2.1.1
 
       # invoke drives the build rather than the workflow calling
       # antora itself, so that `invoke docs` locally and the published
       # site are produced by one piece of code. The task also
       # assembles the Antora component from the sources, which a bare
       # antora call has nothing to work from without.
-      - name: Install invoke
-        run: sudo apt-get install --no-install-recommends --yes python3-invoke
+      - name: Toolchain
+        uses: ./.github/actions/toolchain
+        with:
+          antora: 'true'
 
       - name: Render the pages
         run: invoke docs

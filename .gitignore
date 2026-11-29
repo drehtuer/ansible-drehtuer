@@ -43,3 +43,12 @@ __pycache__/
 # needs its own layout; this is where that layout is built rather than
 # imposed on the sources.
 /build/
+
+# The toolchain, installed by `uv sync` (pyproject.toml, uv.lock) and
+# `npm ci` (package.json, package-lock.json). See
+# doc/environment-setup.adoc.
+/.venv/
+/node_modules/
+# ansible-lint's cache (it installs nothing there: `offline` in
+# .ansible-lint).
+/.ansible/

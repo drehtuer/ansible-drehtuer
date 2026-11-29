@@ -3,45 +3,43 @@ name: run-ansible
 description: Build, lint, and test this Ansible role/playbook repo. Use when asked to run its tests, run molecule, lint it, render templates, check for drift, or verify a role/playbook change actually works. Not a web/desktop app — driven via the `invoke` task runner and the `.claude/skills/run-ansible/smoke.sh` driver.
 ---
 
-This repo is Ansible automation (roles + playbooks), not a running app — there's nothing to launch or screenshot. It's driven through `invoke` tasks (`tasks.py`), and the primary agent path is `.claude/skills/run-ansible/smoke.sh`, which runs the static tests and then molecule (via `sudo` — see Gotchas — if Docker is reachable). All paths below are relative to the repo root.
+This repo is Ansible automation (roles + playbooks), not a running app — there's nothing to launch or screenshot. It's driven through `invoke` tasks (`tasks.py`), and the primary agent path is `.claude/skills/run-ansible/smoke.sh`, which runs the static tests and then molecule if Docker is reachable. All paths below are relative to the repo root.
+
+## Where to run it
+
+Everything runs **inside the Dev Container** — the shared `ansible` build container plus `.devcontainer/Dockerfile`, the same image CI runs in. Claude Code runs on the host, so wrap every command in `devcontainer exec`:
+
+```bash
+devcontainer up   --workspace-folder .     # once; reuses a running container
+devcontainer exec --workspace-folder . invoke lint
+```
+
+Below, commands are written as they run *inside*; prefix them with `devcontainer exec --workspace-folder .` from the host.
 
 ## Prerequisites
 
-Nothing to install if you're inside the project's Dev Container (`.devcontainer/`) — `ansible`, `ansible-lint`, `yamllint`, `ruff`, `invoke`, `molecule` and the `docker` CLI are already on `PATH` there, and `sudo` is passwordless. Verify:
+Nothing to install by hand. The container's `postCreateCommand` installs the locked toolchain — `uv sync --frozen` (ansible-core, ansible-lint, yamllint, ruff, shellcheck, molecule, invoke, badkeys from `uv.lock`), the collections from `requirements.yml`, and Antora via `npm ci` — and `.venv/bin` and `node_modules/.bin` are on `PATH`. Verify:
 
 ```bash
-which invoke ansible ansible-playbook molecule docker
-sudo -n true && echo "passwordless sudo OK"
+which invoke ansible-playbook ansible-lint molecule docker
+docker info --format '{{.ServerVersion}}'   # the host's daemon, via the bind-mounted socket
 ```
 
-Molecule additionally needs, on this container as observed in this session (may already be fixed in a freshly rebuilt one — see Gotchas): `community.docker` installed under `/usr/share/ansible/collections`, and the `python3-requests`/`python3-docker` apt packages. Check and fix in one go:
+After a change to `uv.lock`, `requirements.yml` or `package-lock.json` (a Renovate PR, say), rerun the installs:
 
 ```bash
-sudo apt-get update            # the image ships an empty cache; without this the installs below "cannot locate" packages that do exist
-sudo ansible-galaxy collection install --requirements-file .devcontainer/ansible-galaxy.yml --collections-path /usr/share/ansible/collections --force
-sudo apt-get install -y python3-requests python3-docker
+uv sync --frozen
+ansible-galaxy collection install --requirements-file requirements.yml
+npm ci --ignore-scripts --no-fund --no-audit
 ```
-
-Both are needed again after every container rebuild — they are installed at runtime, not baked into the image. The missing-collection error appears at the `syntax` stage; the missing Python libraries surface much later, at `destroy`, after converge and idempotence have already passed, which makes it look like only cleanup broke.
 
 ## Run (agent path)
 
 ```bash
-.claude/skills/run-ansible/smoke.sh
+devcontainer exec --workspace-folder . .claude/skills/run-ansible/smoke.sh
 ```
 
-This always runs `invoke test-static` (renders every `*.j2` template and validates every `meta/argument_specs.yml` against the fake `inventories/test/` inventory — no host or container needed, takes a few seconds). Verified output ends with:
-
-```
-TASK [Report] ***
-ok: [testhost] => {
-    "msg": "10 argument specs validated, 25 templates rendered"
-}
-PLAY RECAP ***
-testhost : ok=10  changed=0  unreachable=0  failed=0  skipped=0  rescued=0  ignored=0
-```
-
-It then checks `sudo -n docker info` (see the sudo Gotcha below for why `sudo` is needed). If that succeeds it runs `sudo -E env "PATH=$PATH" invoke test-molecule` (extra args are passed through, e.g. `--role=users` to test one role); otherwise it prints why it skipped rather than hanging. Verified in this session: all three scenarios (`apt`, `cron`, `users`) pass end to end, including the idempotence check, ending with:
+This always runs `invoke test-static` (renders every `*.j2` template and validates every `meta/argument_specs.yml` against the fake `inventories/test/` inventory — no host or container needed, takes a few seconds). It then checks `docker info`; if that succeeds it runs `invoke test-molecule` (extra args are passed through, e.g. `--role=users` to test one role), otherwise it prints why it skipped rather than hanging. A scenario ends with:
 
 ```
 SCENARIO RECAP
@@ -53,22 +51,20 @@ default : actions=12  successful=7  disabled=0  skipped=0  missing=6  failed=0
 Test one role directly, bypassing the driver:
 
 ```bash
-sudo -E env "PATH=$PATH" invoke test-molecule --role=users
-# or: cd roles/users && sudo -E env "PATH=$PATH" molecule test
+invoke test-molecule --role=users
+# or: cd roles/users && molecule test
 ```
 
-`invoke test-molecule` without `--role` discovers every role under `roles/*/molecule/*/molecule.yml` (today: `apt`, `cron`, `users`) and runs each in turn.
+`invoke test-molecule` without `--role` discovers every role under `roles/*/molecule/*/molecule.yml` and runs each in turn.
 
 ## Test
 
 ```bash
-invoke test-static                            # no container, no sudo needed
-sudo -E env "PATH=$PATH" invoke test-molecule # needs sudo - see Gotchas
-invoke lint                                   # yamllint --strict, ansible-lint (production profile), ruff
-invoke lint --fix                             # same, applying what the tools can fix automatically
+invoke test-static      # no container, no docker needed
+invoke test-molecule    # needs the docker socket
+invoke lint             # yamllint --strict, ansible-lint (production profile), ruff, shellcheck, asciidoctor
+invoke lint --fix       # same, applying what the tools can fix automatically
 ```
-
-`invoke test-static`, `invoke test-molecule` and `invoke lint` (all three tools, including `ansible-lint` at the `production` profile) were run in this session and pass.
 
 ## Run (human path)
 
@@ -81,17 +77,15 @@ invoke check-drift   # --check --diff against inventories/machines.yml, local on
 
 ## Gotchas
 
-- **Docker access needs `sudo`, at least in a shell that predates the group fix.** `devcontainer.json` bind-mounts the *host's* `/var/run/docker.sock` into the container rather than running a nested `dockerd` — there's no daemon inside the container to manage. Its `postStartCommand` runs `.devcontainer/fix-docker-gid.sh`, which creates a `docker-host` group matching the socket's GID and adds the user to it (`getent group docker-host` shows the user as a member). The catch: that `usermod` only takes effect in a *new* login session — a shell that was already open when the container started (this one, most likely) keeps its old group list (`id` won't show `docker-host`) and gets `permission denied while trying to connect to the docker API`. Passwordless `sudo` is deliberately configured in the Dockerfile for exactly this gap, so `sudo docker ...` / `sudo molecule test` always works regardless of session age — that's what `smoke.sh` and every command below use. If `id` shows `docker-host` in your groups, plain `docker`/`molecule` without `sudo` will also work; there's no need to detect which case you're in, `sudo` works either way.
-- **`sudo -E env "PATH=$PATH" invoke ...`, not plain `sudo invoke ...`.** `sudo` resets `PATH` and drops the invoking user's environment by default, so a bare `sudo molecule test` fails with `molecule: command not found` (it's a symlink into `/opt/molecule`, not on root's default `PATH`). `-E` plus explicitly re-passing `PATH` is what actually works — confirmed in this session; `sudo which molecule` alone finds it (system dirs are on root's default `PATH` too), but a plain `sudo invoke test-molecule` still fails until `PATH` is preserved.
-- **`community.docker` needs to be installed to the canonical collections path, `/usr/share/ansible/collections`** — that's the one molecule's own virtualenv actually searches (confirmed: its default search list includes that path but not `/usr/lib/python3/dist-packages/ansible_collections`, the one the `ansible` apt package populates). If it's missing there — this session's container was, apparently built from an older layer than the current `.devcontainer/ansible-galaxy.yml` — plain `ansible-galaxy collection install --requirements-file .devcontainer/ansible-galaxy.yml` reports "Nothing to do" without fixing it (it's satisfied by the apt-installed copy elsewhere on the search path and doesn't realize the *target* directory is missing it). Force it into the right place: `sudo ansible-galaxy collection install --requirements-file .devcontainer/ansible-galaxy.yml --collections-path /usr/share/ansible/collections --force`. Confirmed this resolves `Collection 'community.docker' not found` for `molecule test` with no other workaround needed.
-- **`community.docker`'s Ansible modules need the `docker`/`requests` Python libraries available to *system* Python** (`/usr/bin/python3`, which `ansible-playbook` uses — not `/opt/molecule`'s venv, which is fine on its own). The Dockerfile doesn't install these today, so a container missing them fails late, on `destroy`, with `Failed to import the required Python library (requests) on dev_host's Python /usr/bin/python3` — after syntax/create/converge/idempotence already ran, which makes it look like everything worked except cleanup. Fix: `sudo apt-get install -y python3-requests python3-docker`. Confirmed this is what unblocked the full `apt`/`cron`/`users` scenarios in this session.
+- **Docker comes from the host.** `devcontainer.json` bind-mounts the host's `/var/run/docker.sock` rather than running a nested `dockerd`. Its `postStartCommand` runs `sudo host-access`, which adds `builder` to a group with the socket's GID — the only thing `builder` may do with `sudo`. Every `devcontainer exec` is a new process and has the group; a shell that was started before `host-access` ran does not (`id` lacks `docker-host`) and gets `permission denied while trying to connect to the docker API`. Use a new `devcontainer exec`, don't try `sudo docker` — there is no such rule.
+- **One environment for everything.** ansible-core, molecule, its docker driver (with `docker`/`requests`) and ansible-lint are all in `.venv`, and the collections in `~/.ansible/collections`, which both the repo's `ansible.cfg` and molecule search. There is no second ansible or second set of collections to fall out of step — if a module or collection is missing, it is missing from `uv.lock` or `requirements.yml`, and the fix goes there.
 - **Molecule needs an init-enabled image**, not a plain `ubuntu:24.04`/`26.04` — most roles use `systemd_service`, which needs PID 1 to be systemd. Scenarios already pull `geerlingguy/docker-ubuntu2404-ansible` with `privileged: true` and `/lib/systemd/systemd` as the command; don't change that.
+- **The workspace is at the host's path inside the container**, not under `/workspaces`, so paths molecule hands the host's daemon mean the same on both sides. Don't change `workspaceMount`.
 - **`invoke test-molecule --role=<name>` only accepts roles that actually have a scenario** (`roles/<name>/molecule/*/molecule.yml`). Passing an unknown name fails fast with the list of available roles rather than doing anything.
 
 ## Troubleshooting
 
-- **`permission denied while trying to connect to the docker API at unix:///var/run/docker.sock`**: this shell predates the `docker-host` group fix — use `sudo` (see the sudo Gotcha above), don't try to fix group membership in-place.
-- **`molecule: command not found` (or `invoke: command not found`) under `sudo`**: `PATH` got reset. Use `sudo -E env "PATH=$PATH" invoke ...` / `... molecule ...`, not bare `sudo invoke ...`.
-- **`ansible_compat.errors.InvalidPrerequisiteError: Collection 'community.docker' not found in [...]`**: see the collections-path Gotcha above — `sudo ansible-galaxy collection install --requirements-file .devcontainer/ansible-galaxy.yml --collections-path /usr/share/ansible/collections --force`.
-- **`Failed to import the required Python library (requests) on dev_host's Python /usr/bin/python3`**, surfacing on the `destroy` step after `converge`/`idempotence` already passed: `sudo apt-get install -y python3-requests python3-docker`.
-- **`ERROR Unable to contact the Docker daemon`**: `sudo -n docker info` itself is failing, i.e. the socket genuinely isn't mounted/reachable even as root — this is a container-configuration problem (check `devcontainer.json`'s docker.sock mount), not something a workaround in this repo fixes.
+- **`permission denied while trying to connect to the docker API at unix:///var/run/docker.sock`**: this process predates `sudo host-access` — run the command through a new `devcontainer exec`, or reload the VS Code window.
+- **`<tool>: not found, run ...`** from `invoke` or the pre-commit hook: the toolchain is not installed (a fresh clone, or a new lock) — run the three install commands under *Prerequisites*.
+- **`Collection '...' not found`**: the collections were not installed into `~/.ansible/collections` — `ansible-galaxy collection install --requirements-file requirements.yml`. A collection a new role needs belongs in `requirements.yml`.
+- **`ERROR Unable to contact the Docker daemon`**: the socket genuinely isn't mounted or the host daemon is down — a container-configuration problem (check `devcontainer.json`'s docker.sock mount), not something a workaround in this repo fixes.

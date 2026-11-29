@@ -3,6 +3,12 @@
 # the pre-commit hook does not run. See .yamllint, .ansible-lint and
 # pyproject.toml for the rules; the shell and docs jobs carry their
 # own reasoning inline.
+#
+# Every job runs in the shared `ansible` build container, the image the
+# Dev Container is built on, with the toolchain from uv.lock
+# (.github/actions/toolchain). So CI and a local `invoke lint` run the
+# same linters at the same versions, by construction rather than by
+# keeping version numbers in step by hand.
 name: Lint
 
 "on":
@@ -18,38 +24,21 @@ jobs:
   yaml:
     name: YAML and Ansible
     runs-on: ubuntu-26.04
+    container:
+      # One unbreakable word on a line of its own, which yamllint
+      # allows past 80 columns.
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:feef9232c6226d66399997bacee044c910ea53fd41a4c1a8dfba26a9d7e83a30
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
 
-      # Same Ubuntu package as the Dev Container, so CI and a local
-      # run use the same ansible version. yamllint is not installed
-      # here - see the pinned venv install below.
-      - name: Install ansible
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends --yes ansible
-
-      # The runner image ships its own, newer ansible-core outside
-      # /usr/bin. ansible-lint would call that CLI while importing the
-      # apt python module and abort with "versions do not match", so
-      # put /usr/bin first and keep the whole toolchain on one version.
-      - name: Prefer the apt-installed ansible
-        run: echo "/usr/bin" >> "${GITHUB_PATH}"
-
-      # Keep in sync with ANSIBLE_LINT_VERSION/YAMLLINT_VERSION in
-      # .devcontainer/Dockerfile, including the reasoning there for
-      # why this is a --system-site-packages venv rather than a
-      # system-Python or fully isolated install. Ubuntu's own
-      # ansible-lint package has no version pin, which previously let
-      # it drift out from under the repo silently - see doc/TODO.adoc. NOSONAR
-      - name: Install ansible-lint and yamllint
-        run: |
-          python3 -m venv --system-site-packages /opt/ansible-lint
-          /opt/ansible-lint/bin/pip install --quiet --no-cache-dir \
-            "ansible-lint==26.11.1" \
-            "yamllint==1.38.0"
-          echo "/opt/ansible-lint/bin" >> "${GITHUB_PATH}"
+      # ansible-lint needs the collections the roles use, from
+      # requirements.yml, the same as the Dev Container.
+      - name: Toolchain
+        uses: ./.github/actions/toolchain
+        with:
+          collections: 'true'
 
       # ansible.cfg points at vault/secret.txt, which is deliberately
       # never committed. ansible-lint only needs the file to exist, it
@@ -69,19 +58,15 @@ jobs:
   python:
     name: Python
     runs-on: ubuntu-26.04
+    container:
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:feef9232c6226d66399997bacee044c910ea53fd41a4c1a8dfba26a9d7e83a30
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.14'
-
-      # Keep in sync with RUFF_VERSION in .devcontainer/Dockerfile.
-      - name: Install ruff
-        run: |
-          pip install --only-binary :all: ruff==0.17.6
+      - name: Toolchain
+        uses: ./.github/actions/toolchain
 
       - name: ruff check
         run: ruff check .
@@ -92,30 +77,21 @@ jobs:
   shell:
     name: Shell
     runs-on: ubuntu-26.04
+    container:
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:feef9232c6226d66399997bacee044c910ea53fd41a4c1a8dfba26a9d7e83a30
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
 
-      # Keep in sync with SHELLCHECK_VERSION in .devcontainer/Dockerfile,
-      # and installed the same way: the upstream release binary, not
-      # the runner's own shellcheck, whose version is whatever the
-      # image happens to ship. /usr/local/bin is ahead of /usr/bin on
-      # PATH, so this one shadows it; `--version` shows which ran.
-      # Upstream publishes no checksum file, so only the version is
-      # pinned, as in the Dockerfile. Tags carry a leading v, the pin
-      # does not (see .github/renovate.json5).
-      - name: Install shellcheck
-        env:
-          # renovate: datasource=github-releases depName=koalaman/shellcheck
-          SHELLCHECK_VERSION: 0.11.0
-        run: |
-          name="shellcheck-v${SHELLCHECK_VERSION}"
-          base="https://github.com/koalaman/shellcheck/releases/download"
-          curl --proto '=https' --location --fail --silent --show-error \
-            "${base}/v${SHELLCHECK_VERSION}/${name}.linux.$(uname -m).tar.xz" \
-            | sudo tar --extract --xz --directory=/usr/local/bin \
-              --strip-components=1 "${name}/shellcheck"
-          shellcheck --version
+      # shellcheck is shellcheck-py from uv.lock: the upstream release
+      # binary in a wheel, so the version is locked like every other
+      # linter's and Renovate moves it with them.
+      - name: Toolchain
+        uses: ./.github/actions/toolchain
+
+      - name: shellcheck version
+        run: shellcheck --version
 
       # The same files `invoke lint-shell` selects (shell_files() in
       # tasks.py), and the same single invocation: tracked `*.sh`,
@@ -152,32 +128,23 @@ jobs:
   docs:
     name: AsciiDoc
     runs-on: ubuntu-26.04
+    container:
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:feef9232c6226d66399997bacee044c910ea53fd41a4c1a8dfba26a9d7e83a30
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
 
-      # Pinned as a gem rather than taken from the runner's apt, and
-      # the version is load-bearing rather than tidiness. 24.04 ships
-      # asciidoctor 2.0.20, which is *silent* on the incomplete-table
-      # error - measured against both releases, not assumed. That is
-      # the one structural fault this repository has actually had:
-      # three unescaped `|` characters inside table cells in
-      # doc/STATUS.adoc were dropping 44 KB of it from the render
-      # while the build reported success. An apt-installed check here
-      # would have passed over it, which is the vacuous-rule failure
-      # doc/STATUS.adoc keeps warning about.
-      #
-      # Keep in step with the asciidoctor apt package in
-      # .devcontainer/Dockerfile (Ubuntu 26.04 ships 2.0.26), so CI
-      # and a local run check the same things.
-      #
-      # sudo because the runner's system gem directory is root-owned -
-      # a bare `gem install` fails with Gem::FilePermissionError on
-      # /var/lib/gems. Same escalation the apt installs above use, and
-      # it puts the binstub in /usr/local/bin, which is already on
-      # PATH; --user-install would need the gem bindir added to it.
-      - name: Install asciidoctor
-        run: sudo gem install --no-document asciidoctor -v 2.0.26
+      # asciidoctor comes from the image, pinned there as a gem, and the
+      # version is load-bearing rather than tidiness. 2.0.20 (Ubuntu
+      # 24.04's package) is *silent* on the incomplete-table error -
+      # measured against both releases, not assumed. That is the one
+      # structural fault this repository has actually had: three
+      # unescaped `|` characters inside table cells in doc/STATUS.adoc
+      # were dropping 44 KB of it from the render while the build
+      # reported success. The image has 2.0.26, which reports it.
+      - name: asciidoctor version
+        run: asciidoctor --version
 
       # The same single invocation `invoke lint-docs` builds in
       # tasks.py, so CI and a local run check the same things the same
@@ -203,7 +170,11 @@ jobs:
       - name: asciidoctor
         run: |
           mapfile -d '' files < <(
-            find . -name '*.adoc' -not -path './.git/*' -print0 | sort -z
+            find . -name '*.adoc' \
+              -not -path './.git/*' \
+              -not -path './.venv/*' \
+              -not -path './node_modules/*' \
+              -print0 | sort -z
           )
           asciidoctor \
             --failure-level=WARN \

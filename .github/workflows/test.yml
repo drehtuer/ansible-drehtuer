@@ -1,5 +1,10 @@
 # Runs the same tests as `invoke test`, on the committed state.
 # See doc/TESTING.adoc for what each tier covers and why.
+#
+# Every job runs in the shared `ansible` build container with the
+# toolchain from uv.lock (.github/actions/toolchain), the same as the
+# Dev Container - one ansible-core, one molecule, one set of
+# collections, locally and here.
 name: Test
 
 "on":
@@ -15,19 +20,19 @@ jobs:
   static:
     name: Static
     runs-on: ubuntu-26.04
+    container:
+      # One unbreakable word on a line of its own, which yamllint
+      # allows past 80 columns.
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:feef9232c6226d66399997bacee044c910ea53fd41a4c1a8dfba26a9d7e83a30
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
 
-      # Same Ubuntu packages as the Dev Container, so CI and a local
-      # run use the same ansible version.
-      - name: Install ansible
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends --yes ansible
-
-      - name: Prefer the apt-installed ansible
-        run: echo "/usr/bin" >> "${GITHUB_PATH}"
+      - name: Toolchain
+        uses: ./.github/actions/toolchain
+        with:
+          collections: 'true'
 
       # The static tests read inventories/test, which is deliberately
       # not vault-encrypted, so no real vault password is needed. The
@@ -50,17 +55,19 @@ jobs:
   pins:
     name: Pinned checksums
     runs-on: ubuntu-26.04
+    container:
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:feef9232c6226d66399997bacee044c910ea53fd41a4c1a8dfba26a9d7e83a30
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
 
-      - name: Install PyYAML
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends --yes python3-yaml
+      # PyYAML comes with ansible-core.
+      - name: Toolchain
+        uses: ./.github/actions/toolchain
 
       - name: Check pinned checksums against upstream
-        run: /usr/bin/python3 tests/check_pins.py
+        run: python3 tests/check_pins.py
 
   molecule:
     name: Molecule
@@ -79,34 +86,27 @@ jobs:
           - time
           - system
           - monitoring
+    container:
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:feef9232c6226d66399997bacee044c910ea53fd41a4c1a8dfba26a9d7e83a30
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.14'
+      # The runner mounts its Docker socket into the job's container,
+      # owned by a group builder is not in. host-access adds builder to
+      # it - the same step the Dev Container takes at start. Every later
+      # step is a fresh `docker exec`, which picks the new group up.
+      - name: Docker access
+        run: sudo host-access
 
-      # Molecule and ansible go into the same environment on purpose.
-      # Installed separately, molecule brings its own ansible-core
-      # which then cannot see the other one's collections.
-      #
-      # `ansible` rather than `ansible-core`: the roles need
-      # ansible.posix and community.general, which ansible-core does
-      # not ship. Keep the molecule versions in sync with
-      # .devcontainer/Dockerfile. `ansible` itself is pinned to what CI
-      # last passed with: the Dev Container's comes from Ubuntu's
-      # package instead, so there is no version to keep it in step with.
-      - name: Install molecule and ansible
-        run: |
-          pip install \
-            --only-binary :all: \
-            'ansible==15.0.0' \
-            'molecule==26.11.1' \
-            'molecule-plugins[docker]==26.11.0'
-          ansible-galaxy collection install \
-            --requirements-file .devcontainer/ansible-galaxy.yml
+      # molecule, its docker driver and ansible-core in one environment,
+      # with the collections the roles need - the same set as the Dev
+      # Container, from the same lock.
+      - name: Toolchain
+        uses: ./.github/actions/toolchain
+        with:
+          collections: 'true'
 
       - name: Provide a placeholder vault password file
         run: |

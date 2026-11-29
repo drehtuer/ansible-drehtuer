@@ -4,11 +4,20 @@
 # way rather than lowering the profile to make a new task pass.
 profile: production
 
+# Lint against the collections installed from requirements.yml into
+# ~/.ansible/collections - the ones every run uses. Without this,
+# ansible-lint sees requirements.yml at the root and installs a second
+# copy into ./.ansible, which ruff and yamllint would then lint too.
+offline: true
+
 exclude_paths:
-  # Dev Container definition, not Ansible content. ansible-galaxy.yml in
-  # here is a requirements file and is linted via the galaxy profile
-  # anyway, so only the container config itself is skipped.
+  # Dev Container definition, not Ansible content.
   - .devcontainer/devcontainer.json
+  # The installed toolchain (`uv sync`, `npm ci`) and ansible-lint's
+  # own cache, gitignored.
+  - .ansible/
+  - .venv/
+  - node_modules/
   # CI workflows are GitHub Actions YAML, covered by yamllint alone.
   - .github/
   # Runtime output and secrets, both gitignored.

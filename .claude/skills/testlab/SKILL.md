@@ -18,7 +18,7 @@ Two disposable test hosts, both in the inventory's `testlab` group. Nothing on e
 
 ## Before the VM works: rebuild the container
 
-`devcontainer.json` passes `/dev/kvm` through and the Dockerfile installs `qemu-system-x86`, `qemu-utils`, `cloud-image-utils` and `socat`. **Both only take effect after a rebuild** (*Dev Containers: Rebuild Container*). Until then `vm.sh` stops with an explanation.
+`devcontainer.json` passes `/dev/kvm` through, `sudo host-access` (its `postStartCommand`) gives `builder` the device's group, and the shared `ansible` build container ships `qemu-system-x86`, `qemu-utils`, `cloud-image-utils` and `socat`. **The device only takes effect after a rebuild** (*Dev Containers: Rebuild Container*), the group in a shell started after `host-access` ran. Until then `vm.sh` stops with an explanation.
 
 **The VM path works** — it has run real deployments, and `doc/TESTING.adoc` records their results. (It was originally written blind, in a container that could not reach `/dev/kvm`, since the device cgroup denies access even to a hand-made node; that caveat is now history.) After a rebuild, verify in this order:
 
