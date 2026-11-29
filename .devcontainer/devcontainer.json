@@ -28,7 +28,7 @@
   // (requirements.yml) into ~/.ansible/collections, which ansible.cfg
   // points at. Rerun it after a change to uv.lock, package-lock.json or
   // requirements.yml.
-  "postCreateCommand": "uv sync --frozen && .venv/bin/ansible-galaxy collection install --requirements-file requirements.yml && npm ci --ignore-scripts --no-fund --no-audit",
+  "postCreateCommand": "uv sync --frozen --no-build && .venv/bin/ansible-galaxy collection install --requirements-file requirements.yml && npm ci --ignore-scripts --no-fund --no-audit",
   // Puts builder into the groups of the host's docker socket and
   // /dev/kvm, whose GIDs differ between machines. Takes effect in new
   // shells.

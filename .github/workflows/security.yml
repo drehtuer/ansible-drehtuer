@@ -24,6 +24,13 @@ name: Security
 permissions:
   contents: read
 
+# A `container:` job runs `run:` steps with sh, not bash as on a bare
+# runner; the steps here are bash (arrays, process substitution,
+# `[[ ]]`).
+defaults:
+  run:
+    shell: bash
+
 jobs:
   gitleaks:
     name: Secrets in history

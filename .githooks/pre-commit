@@ -68,7 +68,7 @@ run_linter() {
   local binary="$1"
 
   if ! command -v "${binary}" > /dev/null; then
-    printf 'pre-commit: %s not found, run "uv sync --frozen" in the Dev Container\n' "${binary}" >&2
+    printf 'pre-commit: %s not found, run "uv sync --frozen --no-build" in the Dev Container\n' "${binary}" >&2
     status=1
     return
   fi

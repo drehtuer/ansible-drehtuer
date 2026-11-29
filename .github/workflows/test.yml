@@ -16,6 +16,13 @@ name: Test
 permissions:
   contents: read
 
+# A `container:` job runs `run:` steps with sh, not bash as on a bare
+# runner; the steps here are bash (arrays, process substitution,
+# `[[ ]]`).
+defaults:
+  run:
+    shell: bash
+
 jobs:
   static:
     name: Static

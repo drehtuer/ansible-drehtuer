@@ -41,7 +41,8 @@ MOLECULE_BIN = 'molecule'
 # node_modules, both on PATH. See doc/environment-setup.adoc.
 TOOLCHAIN_DIRS = ('.ansible', '.venv', 'node_modules')
 TOOLCHAIN_HINT = (
-  'run `uv sync --frozen && npm ci` in the Dev Container (or rebuild it)'
+  'run `uv sync --frozen --no-build && npm ci` in the Dev Container '
+  '(or rebuild it)'
 )
 INVENTORY_DIR = 'inventories'
 INVENTORY = f'{INVENTORY_DIR}/machines.yml'

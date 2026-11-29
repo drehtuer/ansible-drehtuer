@@ -28,10 +28,13 @@ runs:
         key: uv-${{ hashFiles('uv.lock') }}
         restore-keys: uv-
 
+    # --no-build: wheels only, so no package's build script runs during
+    # the install. Everything in uv.lock has a wheel for the image's
+    # Python; a dependency without one fails here rather than compiling.
     - name: uv sync
       shell: bash
       run: |
-        uv sync --frozen
+        uv sync --frozen --no-build
         echo "${GITHUB_WORKSPACE}/.venv/bin" >> "${GITHUB_PATH}"
 
     - name: Collections

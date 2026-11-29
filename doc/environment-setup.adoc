@@ -28,7 +28,7 @@ After a change to `uv.lock`, `package-lock.json` or `requirements.yml`, run the 
 
 [source, bash]
 ----
-uv sync --frozen
+uv sync --frozen --no-build
 ansible-galaxy collection install --requirements-file requirements.yml
 npm ci --ignore-scripts --no-fund --no-audit
 ----

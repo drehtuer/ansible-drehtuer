@@ -18,7 +18,7 @@ Below, commands are written as they run *inside*; prefix them with `devcontainer
 
 ## Prerequisites
 
-Nothing to install by hand. The container's `postCreateCommand` installs the locked toolchain — `uv sync --frozen` (ansible-core, ansible-lint, yamllint, ruff, shellcheck, molecule, invoke, badkeys from `uv.lock`), the collections from `requirements.yml`, and Antora via `npm ci` — and `.venv/bin` and `node_modules/.bin` are on `PATH`. Verify:
+Nothing to install by hand. The container's `postCreateCommand` installs the locked toolchain — `uv sync --frozen --no-build` (ansible-core, ansible-lint, yamllint, ruff, shellcheck, molecule, invoke, badkeys from `uv.lock`), the collections from `requirements.yml`, and Antora via `npm ci` — and `.venv/bin` and `node_modules/.bin` are on `PATH`. Verify:
 
 ```bash
 which invoke ansible-playbook ansible-lint molecule docker
@@ -28,7 +28,7 @@ docker info --format '{{.ServerVersion}}'   # the host's daemon, via the bind-mo
 After a change to `uv.lock`, `requirements.yml` or `package-lock.json` (a Renovate PR, say), rerun the installs:
 
 ```bash
-uv sync --frozen
+uv sync --frozen --no-build
 ansible-galaxy collection install --requirements-file requirements.yml
 npm ci --ignore-scripts --no-fund --no-audit
 ```

@@ -25,6 +25,13 @@ name: Documentation
 permissions:
   contents: read
 
+# A `container:` job runs `run:` steps with sh, not bash as on a bare
+# runner; the steps here are bash (arrays, process substitution,
+# `[[ ]]`).
+defaults:
+  run:
+    shell: bash
+
 # One publish at a time, and never cancel one in flight - a cancelled
 # deployment can leave Pages serving a half-uploaded artefact.
 concurrency:
