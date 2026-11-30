@@ -10,7 +10,7 @@
 # versions.
 collections:
   - name: community.general
-    version: 14.0.1
+    version: 14.1.0
   # `authorized_key`, used by the users role.
   - name: ansible.posix
     version: 2.2.2
