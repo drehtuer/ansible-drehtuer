@@ -28,6 +28,7 @@ ANSIBLE_LINT_BIN = 'ansible-lint'
 YAMLLINT_BIN = 'yamllint'
 RUFF_BIN = 'ruff'
 SHELLCHECK_BIN = 'shellcheck'
+PREK_BIN = 'prek'
 ASCIIDOCTOR_BIN = 'asciidoctor'
 ANTORA_BIN = 'antora'
 # Converts Markdown to AsciiDoc, so the skill pages go through the
@@ -495,6 +496,25 @@ def python_lint_cmds(
   return [check, fmt]
 
 
+def hygiene_lint_cmds() -> list[list[str]]:
+  """
+  Commands to run the hygiene hooks of
+  `.pre-commit-config.yaml` via `prek`:
+  whitespace, line endings, merge markers,
+  private keys, executable bits, file syntax.
+
+  Every tracked file, like `lint-shell`.
+  `no-commit-to-branch` is skipped: it guards
+  commits in the git hook, and would fail any
+  run on `main`. The fixers are configured to
+  only report, so there is no `--fix`
+  counterpart and this takes no flag.
+  """
+  return [
+    [PREK_BIN, 'run', '--all-files', '--skip', 'no-commit-to-branch'],
+  ]
+
+
 @task
 def lint_yaml(
   ctx: context,
@@ -538,6 +558,16 @@ def lint_shell(
 
 
 @task
+def lint_hygiene(
+  ctx: context,
+) -> None:
+  """
+  Check repository hygiene via `prek`.
+  """
+  run_linters(ctx, hygiene_lint_cmds())
+
+
+@task
 def lint_docs(
   ctx: context,
 ) -> None:
@@ -557,9 +587,9 @@ def lint(
 
   With `--fix`, apply the fixes the linters
   can make on their own instead of only
-  reporting them. `lint-shell` and
-  `lint-docs` have no such mode and run
-  unchanged either way.
+  reporting them. `lint-shell`,
+  `lint-hygiene` and `lint-docs` have no
+  such mode and run unchanged either way.
   """
   run_linters(
     ctx,
@@ -567,6 +597,7 @@ def lint(
     + ansible_lint_cmds(fix)
     + python_lint_cmds(fix)
     + shell_lint_cmds(ctx)
+    + hygiene_lint_cmds()
     + docs_lint_cmds(),
   )
 

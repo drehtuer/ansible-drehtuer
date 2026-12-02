@@ -48,12 +48,14 @@ See `invoke --list` for all available tasks.
 :url-ruff: https://docs.astral.sh/ruff[ruff^]
 :url-shellcheck: https://www.shellcheck.net[shellcheck^]
 :url-asciidoctor: https://asciidoctor.org[asciidoctor^]
+:url-prek: https://prek.j178.dev[prek^]
 
 YAML is checked with link:{url-yamllint} (style, configured in `.yamllint`) and link:{url-ansible-lint} (Ansible practices, configured in `.ansible-lint`, strictest `production` profile).
 Python is checked and formatted with link:{url-ruff} (configured in `pyproject.toml`).
 Shell scripts are checked with link:{url-shellcheck} at its defaults, with no configuration file: every tracked `+*.sh+`, plus extension-less files with a sh/bash shebang such as `.githooks/pre-commit`. The `+*.sh.j2+` templates are not, since shellcheck cannot parse Jinja.
+Repository hygiene is checked with link:{url-prek}, which runs the built-in hooks configured in `.pre-commit-config.yaml` over every tracked file: whitespace and line endings, merge-conflict markers, case conflicts, Windows-illegal file names, broken symlinks, private keys, shebangs against executable bits, and YAML, JSON, JSON5, TOML and XML syntax. Like the other linters it only reports - its fixers run with `--check`. The `+*.sh.j2+` templates are exempt from the executable-bit check, since the `template` task sets the deployed mode.
 The AsciiDoc pages are checked with link:{url-asciidoctor} itself, run as `--failure-level=WARN` so that a dropped table cell, a missing include or a skipped section level fails instead of scrolling past — it needs no configuration file. Note it does *not* check cross-references: an unresolved one renders as a dead link and is reported nowhere.
-All five come with the Dev Container - asciidoctor from the shared build container it is built on, the others from `uv.lock` - and CI runs them in the same image, so a local run and CI cannot disagree about versions.
+All six come with the Dev Container - asciidoctor from the shared build container it is built on, the others from `uv.lock` - and CI runs them in the same image, so a local run and CI cannot disagree about versions.
 
 [source, bash]
 ----
@@ -66,12 +68,13 @@ invoke lint-yaml
 invoke lint-ansible
 invoke lint-python
 invoke lint-shell
+invoke lint-hygiene
 invoke lint-docs
 ----
 
 The same checks run automatically in two places:
 
-* *Before each commit*, via the hook in `.githooks/pre-commit`, which lints the staged YAML, Python and shell files — the AsciiDoc check is deliberately not in the hook yet, so it runs only via `invoke lint` and in CI. Git only picks the hook up once per clone:
+* *Before each commit*, via the hook in `.githooks/pre-commit`, which lints the staged YAML, Python and shell files and runs prek on every staged file, including `no-commit-to-branch`, which refuses a commit on `main` — the AsciiDoc check is deliberately not in the hook yet, so it runs only via `invoke lint` and in CI. Git only picks the hook up once per clone:
 +
 [source, bash]
 ----
@@ -80,6 +83,7 @@ invoke install-hooks
 +
 Use `git commit --no-verify` to bypass it for a single commit.
 * *On every push to `main` and every pull request*, via `.github/workflows/lint.yml` — the tests in `.github/workflows/test.yml`, a SonarCloud scan in `.github/workflows/sonar.yml` and the secret and SSH key checks in `.github/workflows/security.yml` run alongside it.
+
 
 Editor-side formatting is described in `.editorconfig`, which mirrors the same rules (two spaces, 80 columns, final newline, no trailing whitespace). VS Code needs the EditorConfig extension for it to take effect; it is installed by the Dev Container.
 
