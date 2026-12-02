@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Lint staged YAML, Python and shell before the commit is created.
+# Lint staged YAML, Python and shell, and check every staged file's
+# hygiene with prek, before the commit is created.
 #
 # Enable with `invoke install-hooks` (points core.hooksPath here),
 # bypass a single commit with `git commit --no-verify`.
@@ -115,6 +116,18 @@ fi
 
 if ((${#shell_files[@]})); then
   run_linter shellcheck "${shell_files[@]}"
+fi
+
+# The hygiene hooks of .pre-commit-config.yaml, on every staged file
+# that still exists - `--files` takes them as given, so deleted ones
+# have to be left out here. no-commit-to-branch runs here and only
+# here: it guards commits, and `invoke lint` and CI also run on main.
+present=()
+for file in "${staged[@]}"; do
+  [[ -f ${file} ]] && present+=("${file}")
+done
+if ((${#present[@]})); then
+  run_linter prek run --files "${present[@]}"
 fi
 
 ((status == 0)) || printf 'pre-commit: linting failed, commit aborted\n' >&2

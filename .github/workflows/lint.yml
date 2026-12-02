@@ -132,6 +132,28 @@ jobs:
           done < <(git ls-files -z)
           shellcheck "${files[@]}"
 
+  hygiene:
+    name: Hygiene
+    runs-on: ubuntu-26.04
+    container:
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:89014a307e628047b23c45548d7a41bb087d55e47fdecb9a4abdda6e6699ef19
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      # prek is the PyPI wheel from uv.lock, like the other linters.
+      - name: Toolchain
+        uses: ./.github/actions/toolchain
+
+      # The same invocation as `invoke lint-hygiene`
+      # (hygiene_lint_cmds() in tasks.py): the hooks of
+      # .pre-commit-config.yaml over every tracked file, all of them
+      # report-only. no-commit-to-branch guards commits in the git
+      # hook; on a push to main it would always fail.
+      - name: prek
+        run: prek run --all-files --skip no-commit-to-branch
+
   docs:
     name: AsciiDoc
     runs-on: ubuntu-26.04
