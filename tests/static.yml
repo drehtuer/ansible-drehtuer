@@ -45,6 +45,14 @@
     # notify_push ships one prebuilt binary per architecture, so the
     # unit file names the host's. Detected by `uname -m` at run time.
     cloud_push_arch: x86_64
+    # Whether the host's OpenSSH and OpenSSL can offer post-quantum
+    # hybrid key exchange, which sshd, http, mail and imap each detect
+    # at run time. True is production (26.04); the false branch, a
+    # 24.04 host, is rendered separately below.
+    sshd_kex_mlkem: true
+    http_tls_hybrid_kem: true
+    mail_tls_hybrid_kem: true
+    imap_tls_hybrid_kem: true
     ip_version: 4
     # roles/monitoring renders a service and a timer per textfile
     # collector, with the name and its interval passed in as
@@ -164,6 +172,54 @@
       register: firewall_diff
       changed_when: false
       failed_when: firewall_diff.rc == 0
+
+    - name: Render the key exchange settings for a host without ML-KEM
+      # The generic render above is the 26.04 branch. This is the one a
+      # 24.04 host gets, where naming the post-quantum groups would
+      # stop sshd and nginx from starting - so it is the branch that
+      # must not carry them.
+      ansible.builtin.template:
+        src: "{{ repo }}/roles/{{ item }}"
+        dest: "{{ rendered }}/no_mlkem_{{ item | basename }}"
+        mode: "0600"
+      loop:
+        - sshd/templates/sshd_config.j2
+        - http/templates/tls_groups.conf.j2
+        - mail/templates/postfix/main.cf.j2
+        - imap/templates/dovecot-2.4.conf.j2
+      vars:
+        sshd_kex_mlkem: false
+        http_tls_hybrid_kem: false
+        mail_tls_hybrid_kem: false
+        imap_tls_hybrid_kem: false
+
+    - name: Find any post-quantum group in the classical branch
+      ansible.builtin.command:
+        cmd: >-
+          grep -lE '^[^#]*(mlkem|MLKEM)' {{ rendered }}/no_mlkem_sshd_config.j2
+          {{ rendered }}/no_mlkem_tls_groups.conf.j2
+          {{ rendered }}/no_mlkem_main.cf.j2
+          {{ rendered }}/no_mlkem_dovecot-2.4.conf.j2
+      register: no_mlkem
+      changed_when: false
+      failed_when: no_mlkem.rc != 1
+
+    - name: Find the post-quantum groups in the 26.04 branch
+      # And the other way round: each of the four files does name one,
+      # so a condition that is never true fails here too.
+      ansible.builtin.command:
+        cmd: >-
+          grep -cE '^[^#]*(mlkem|MLKEM)'
+          {{ rendered }}/roles_sshd_templates_sshd_config.j2
+          {{ rendered }}/roles_http_templates_tls_groups.conf.j2
+          {{ rendered }}/roles_mail_templates_postfix_main.cf.j2
+          {{ rendered }}/roles_imap_templates_dovecot-2.4.conf.j2
+      register: with_mlkem
+      changed_when: false
+      failed_when: >-
+        with_mlkem.rc != 0
+        or with_mlkem.stdout_lines | map('regex_replace', '^.*:', '')
+           | map('int') | select('==', 0) | list | length > 0
 
     - name: Render the zone file for every zone
       # The generic render above only covers nsd.zones[0], through the

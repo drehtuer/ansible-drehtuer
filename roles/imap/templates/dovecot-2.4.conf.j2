@@ -186,6 +186,17 @@ ssl_server_key_file = {{ imap.conf.ssl.key }}
 ssl_min_protocol = TLSv1.2
 ssl_cipher_list = HIGH:!aNULL:!MD5:!3DES:!RC4:!DSS:!SHA1:!SHA256:!SHA384:!CAMELLIA128:!CAMELLIA256
 ssl_server_prefer_ciphers = server
+# Key exchange groups. The list is OpenSSL 3.5's own default, written
+# down so it no longer depends on a distribution default, and the same
+# one nginx uses (roles/http/templates/tls_groups.conf.j2 explains the
+# `/` tuples). X25519MLKEM768 is the post-quantum hybrid: X25519
+# combined with ML-KEM-768, secure as long as either half is.
+{% if imap_tls_hybrid_kem | bool %}
+ssl_curve_list = X25519MLKEM768/X25519:secp256r1/X448:secp384r1:secp521r1
+{% else %}
+# Not set: this host's OpenSSL has no X25519MLKEM768 (it arrived in
+# 3.5), so Dovecot keeps OpenSSL's classical default.
+{% endif %}
 
 # Sieve. There is no `plugin {}` block in 2.4: these are ordinary
 # settings, and each script is a named `sieve_script` with a type.

@@ -96,6 +96,25 @@ smtp_tls_protocols = !SSLv2, !SSLv3, !TLSv1, !TLSv1.1
 smtp_tls_ciphers = high
 smtp_tls_mandatory_ciphers = high
 
+# Key exchange groups, for both directions - Postfix has no smtp_ /
+# smtpd_ split for this. Its built-in default (X25519 X448 prime256v1
+# secp384r1 secp521r1 in 3.10) has no post-quantum group, and Postfix
+# passes its own list to OpenSSL where nginx and Dovecot leave
+# OpenSSL's default alone - so on 26.04 Postfix refused X25519MLKEM768
+# outright while HTTPS and IMAPS already used it. This is the same
+# list with the post-quantum hybrid in front: X25519 combined with
+# ML-KEM-768 (FIPS 203), secure as long as either half is. Mail is the
+# traffic most worth recording now to decrypt once a quantum computer
+# can break X25519, which is what this protects against. Peers without
+# the hybrid negotiate a classical group as before; at worst that
+# handshake takes one more round trip.
+{% if mail_tls_hybrid_kem | bool %}
+tls_eecdh_auto_curves = X25519MLKEM768 X25519 X448 prime256v1 secp384r1 secp521r1
+{% else %}
+# Not offered: this host's OpenSSL has no X25519MLKEM768 (it arrived
+# in 3.5), so Postfix keeps its classical default.
+{% endif %}
+
 # One line per delivery recording whether it was encrypted and with
 # what, so "was that message protected in transit" is answerable
 # afterwards rather than a guess.

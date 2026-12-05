@@ -1,0 +1,25 @@
+{{ ansible_managed | comment }}
+# TLS key exchange groups, for every TLS vhost. Lives in conf.d
+# because it belongs at http level and depends on the installed
+# OpenSSL, and nginx.conf is a static file.
+#
+# X25519MLKEM768 is the post-quantum hybrid: X25519 combined with
+# ML-KEM-768 (FIPS 203), secure as long as either half is. It protects
+# today's traffic against being recorded now and decrypted once a
+# quantum computer can break X25519. It costs about 1.1 KB more in the
+# server's handshake and no measurable CPU; data after the handshake
+# is encrypted exactly as before.
+#
+# The list is OpenSSL 3.5's own default, written down so it no longer
+# depends on a distribution default: `/` separates tuples. The server
+# takes the first tuple with a group the client supports, and within a
+# tuple prefers a group the client already sent a key share for, which
+# avoids an extra round trip. So a client that supports the hybrid
+# gets it, and every other client gets what it got before.
+# Applies to TLS 1.3 only; TLS 1.2 still uses `ssl_ciphers` (ECDHE).
+{% if http_tls_hybrid_kem | bool %}
+ssl_ecdh_curve X25519MLKEM768/X25519:secp256r1/X448:secp384r1:secp521r1;
+{% else %}
+# This host's OpenSSL has no X25519MLKEM768 (it arrived in 3.5), so
+# nginx keeps its default groups, which are all classical.
+{% endif %}

@@ -3,9 +3,24 @@
     install_recommends: false
     name:
       - postfix
+      # Detects below whether TLS can offer post-quantum key exchange.
+      - openssl
     update_cache: true
   notify:
     - Restart postfix
+- name: Check whether OpenSSL offers post-quantum key exchange
+  # X25519MLKEM768 is a TLS group from OpenSSL 3.5 on: 26.04 has it,
+  # 24.04 (3.0) does not. Asks the library Postfix is linked against
+  # rather than reading the release. Read even in check mode, so a
+  # drift check renders the same main.cf a real run would.
+  ansible.builtin.command:
+    cmd: openssl list -kem-algorithms
+  register: mail_openssl_kems
+  changed_when: false
+  check_mode: false
+- name: Set the post-quantum key exchange fact
+  ansible.builtin.set_fact:
+    mail_tls_hybrid_kem: "{{ 'X25519MLKEM768' in mail_openssl_kems.stdout }}"
 - name: Configure postfix (main.cf)
   ansible.builtin.template:
     src: templates/postfix/main.cf.j2
