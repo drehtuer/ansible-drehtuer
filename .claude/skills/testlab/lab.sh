@@ -373,6 +373,26 @@ sudo iptables -S INPUT 2>/dev/null | head -1 | grep -q 'INPUT DROP' \
   && echo "ok   INPUT policy DROP" || echo "FAIL INPUT policy not DROP"
 echo | openssl s_client -connect 127.0.0.1:443 2>/dev/null | grep -q 'Verify return code' \
   && echo "ok   TLS handshake on 443 (self-signed here)" || echo "FAIL no TLS handshake on 443"
+# Post-quantum hybrid key exchange, offered by sshd, http, mail and imap
+# wherever the host's OpenSSL/OpenSSH have it (26.04 on, not 24.04).
+# The client offers nothing else, so a pass means the server really
+# negotiated the hybrid rather than falling back.
+pq() {
+  local port="$1"; shift
+  echo | timeout 10 openssl s_client -connect "127.0.0.1:${port}" "$@" \
+      -groups X25519MLKEM768 2>/dev/null \
+    | grep -q 'Negotiated TLS1.3 group: X25519MLKEM768'
+}
+if openssl list -kem-algorithms 2>/dev/null | grep -q X25519MLKEM768; then
+  pq 443                    && echo "ok   post-quantum key exchange on 443" || echo "FAIL no post-quantum key exchange on 443"
+  pq 993                    && echo "ok   post-quantum key exchange on 993" || echo "FAIL no post-quantum key exchange on 993"
+  pq 25  -starttls smtp     && echo "ok   post-quantum key exchange on 25"  || echo "FAIL no post-quantum key exchange on 25"
+  pq 587 -starttls smtp     && echo "ok   post-quantum key exchange on 587" || echo "FAIL no post-quantum key exchange on 587"
+  sudo sshd -T 2>/dev/null | grep -q '^kexalgorithms mlkem768x25519-sha256' \
+    && echo "ok   sshd offers mlkem768x25519-sha256 first" || echo "FAIL sshd does not offer mlkem768x25519-sha256 first"
+else
+  echo "ok   post-quantum checks skipped: this OpenSSL has no X25519MLKEM768"
+fi
 REMOTE
 )" && status=0 || status=$?
 

@@ -10,6 +10,10 @@
       # Needed by the Nextcloud cron jobs, and to detect the version
       # below. Was previously relied on without ever being installed.
       - php-cli
+      # Detects below whether TLS can offer post-quantum key exchange.
+      # Present on any normal install, but nothing here depended on it
+      # by name before.
+      - openssl
   notify:
     - Restart nginx
     - Restart php-fpm
@@ -71,6 +75,29 @@
   ansible.builtin.copy:
     src: files/nginx.conf
     dest: /etc/nginx/nginx.conf
+    owner: root
+    group: root
+    mode: "0644"  # NOSONAR
+  notify:
+    - Reload nginx
+- name: Check whether OpenSSL offers post-quantum key exchange
+  # X25519MLKEM768 is a TLS group from OpenSSL 3.5 on: 26.04 has it,
+  # 24.04 (3.0) does not, and naming a group OpenSSL does not know
+  # stops nginx from loading its TLS vhosts. Asks the library nginx is
+  # linked against rather than reading the release. Read even in check
+  # mode, so a drift check renders the same file a real run would.
+  ansible.builtin.command:
+    cmd: openssl list -kem-algorithms
+  register: http_openssl_kems
+  changed_when: false
+  check_mode: false
+- name: Set the post-quantum key exchange fact
+  ansible.builtin.set_fact:
+    http_tls_hybrid_kem: "{{ 'X25519MLKEM768' in http_openssl_kems.stdout }}"
+- name: TLS key exchange groups for nginx
+  ansible.builtin.template:
+    src: templates/tls_groups.conf.j2
+    dest: /etc/nginx/conf.d/tls_groups.conf
     owner: root
     group: root
     mode: "0644"  # NOSONAR

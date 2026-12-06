@@ -17,6 +17,8 @@
       # current host anyway, but nothing declared it, so a from-scratch
       # provision would only find out at migration time.
       - rsync
+      # Detects below whether TLS can offer post-quantum key exchange.
+      - openssl
   notify:
     - Restart dovecot
 - name: Maildir import script
@@ -121,6 +123,20 @@
   register: imap_dovecot_version
   changed_when: false
   check_mode: false
+
+- name: Check whether OpenSSL offers post-quantum key exchange
+  # X25519MLKEM768 is a TLS group from OpenSSL 3.5 on: 26.04 has it,
+  # 24.04 (3.0) does not. Asks the library Dovecot is linked against
+  # rather than reading the release, for the same reason the version
+  # read above does. Read even in check mode.
+  ansible.builtin.command:
+    cmd: openssl list -kem-algorithms
+  register: imap_openssl_kems
+  changed_when: false
+  check_mode: false
+- name: Set the post-quantum key exchange fact
+  ansible.builtin.set_fact:
+    imap_tls_hybrid_kem: "{{ 'X25519MLKEM768' in imap_openssl_kems.stdout }}"
 
 - name: Configure dovecot
   ansible.builtin.template:

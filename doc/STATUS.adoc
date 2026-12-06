@@ -960,6 +960,37 @@ As of image 1.4.0 that sync also *prunes*: it records what it installed into `Be
 **The world save is backed up; the server's own hourly zips of it are not.** `/srv/valheim/config/worlds_local` is in `backup.paths`, since it is the one thing under that container no playbook can reproduce. Its sibling `backups/` directory holds three days of hourly zips of exactly the same world, which compress badly enough to defeat deduplication — including them would push the same data through restic seventy times for one extra day of history. The trade is honest rather than free: each zip is taken by the server itself and is internally consistent, while a restic snapshot of the live files can in principle catch a save in progress. The zips are still on the host if a restored world turns out to be torn.
 |===
 
+== Post-quantum key exchange
+
+**Every TLS service and sshd offer a post-quantum hybrid key exchange wherever the host's OpenSSL and OpenSSH can, which means 26.04 and not 24.04.** Written and tested on 2026-12-06 and *not yet deployed* on `carcosa`; see `doc/TODO.adoc`. The threat is traffic being recorded today and decrypted once a quantum computer can break X25519. Key exchange is what decides that, so this is the urgent half. Signatures (certificates, host keys, DKIM) can only be forged once such a machine exists, and none of them has a post-quantum option to move to yet.
+
+Each service pairs X25519 with a post-quantum KEM and stays secure as long as either half holds. None is post-quantum alone, which matters more since the lattice-cryptanalysis papers of late November 2026: those fell well short of ML-KEM, but a hybrid would survive even if they had not.
+
+[cols="1,2,3"]
+|===
+| Service | Key exchange | Where
+
+| HTTPS (nginx), IMAPS (Dovecot)
+| `X25519MLKEM768`. Already negotiated on `carcosa` before this change, from OpenSSL 3.5's default; now written down as that same list, with its `/` tuples.
+| `roles/http/templates/tls_groups.conf.j2` (`ssl_ecdh_curve`, in `conf.d` because `nginx.conf` is static); `ssl_curve_list` in `roles/imap/templates/dovecot-2.4.conf.j2`
+
+| SMTP 25 and 587 (Postfix), both directions
+| `X25519MLKEM768`, then Postfix's own classical default. The one real gap: Postfix passes its own list to OpenSSL rather than taking OpenSSL's default, and 3.10's has no post-quantum group, so `carcosa` answered a client offering only the hybrid with a handshake failure.
+| `tls_eecdh_auto_curves` in `roles/mail/templates/postfix/main.cf.j2`
+
+| SSH
+| `mlkem768x25519-sha256` first, then `sntrup761x25519-sha512` (OpenSSH 9.0 to 9.8), then the classical ones for older clients. `carcosa` already negotiated `sntrup761x25519`, the older hybrid, before this.
+| `KexAlgorithms` in `roles/sshd/templates/sshd_config.j2`
+
+| WireGuard
+| Curve25519 plus a per-peer preshared key, which is WireGuard's own post-quantum measure: a recorded handshake cannot be decrypted without the PSK. Unchanged.
+| `roles/wireguard`
+|===
+
+**Each role asks the installed software rather than the release.** `ssh -Q kex` in `roles/sshd`; `openssl list -kem-algorithms` in `roles/http`, `roles/mail` and `roles/imap`, which now install `openssl` by name for it. The setting is only written where the answer includes the hybrid. That is not caution for its own sake: 24.04's `sshd -t` rejects `mlkem768x25519-sha256` as an unsupported key exchange, so the unconditional version would fail the `sshd` role on every testlab host. Tested in Ubuntu 24.04 and 26.04 containers: each service's exact setting accepted and negotiating `X25519MLKEM768` on 26.04 with classical clients unaffected, Postfix refusing the hybrid with its default list and accepting it with the new one, and the `sshd` molecule scenario converging and idempotent on both images with the right `KexAlgorithms` on each. `tests/static.yml` renders all four files both ways and fails if the 24.04 branch names a post-quantum group or the 26.04 one does not. `lab.sh verify` checks the negotiated group on 443, 993, 25 and 587 and the order in `sshd -T`, and skips those checks where OpenSSL has no ML-KEM.
+
+**The cost is size, not CPU.** ML-KEM-768 takes tens of microseconds per handshake, about the same as X25519. A hybrid key share adds about 1.2 KB to the ClientHello and 1.1 KB to the server's reply. Session resumption and everything after the handshake are unchanged. A client that supports the hybrid but sent a key share only for a classical group gets one HelloRetryRequest, which is one extra round trip, the same as with OpenSSL's own default.
+
 == Role ordering constraints
 
 **These are now encoded in `playbooks/site.yml` and its six stages**, which is what that file is for; nothing *asserts* them, so running the individual playbooks by hand still requires knowing them. Each has bitten a from-scratch provision or would.

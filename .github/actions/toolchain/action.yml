@@ -37,11 +37,18 @@ runs:
         uv sync --frozen --no-build
         echo "${GITHUB_WORKSPACE}/.venv/bin" >> "${GITHUB_PATH}"
 
+    # --no-cache: every job starts in a fresh container, so Galaxy's
+    # server response cache never has anything to reuse, and it is what
+    # failed: "Missing expected 'results' in ansible-galaxy cache",
+    # Molecule (users) on main on 2026-12-05 and Molecule (apt) on #230
+    # the same night, each in one job while the identical install
+    # passed in the others. ansible-galaxy's own message names this
+    # flag as the workaround.
     - name: Collections
       if: ${{ inputs.collections == 'true' }}
       shell: bash
       run: >-
-        .venv/bin/ansible-galaxy collection install
+        .venv/bin/ansible-galaxy collection install --no-cache
         --requirements-file requirements.yml
 
     - name: Antora

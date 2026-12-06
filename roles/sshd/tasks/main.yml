@@ -34,6 +34,23 @@
     owner: root
     group: root
     mode: "0755"  # NOSONAR
+- name: Read the key exchange algorithms OpenSSH supports
+  # mlkem768x25519-sha256, the post-quantum hybrid, arrived in OpenSSH
+  # 9.9: 26.04 has it, 24.04 (9.6) does not, and `sshd -t` refuses a
+  # config naming a key exchange it does not know. So the template
+  # offers it where this lists it rather than where the release says
+  # it should be. `ssh` is openssh-client, which openssh-server depends
+  # on. Read even in check mode, so a drift check renders the same
+  # file a real run would.
+  ansible.builtin.command:
+    cmd: ssh -Q kex
+  register: sshd_kex_supported
+  changed_when: false
+  check_mode: false
+- name: Set the post-quantum key exchange fact
+  ansible.builtin.set_fact:
+    sshd_kex_mlkem: >-
+      {{ 'mlkem768x25519-sha256' in sshd_kex_supported.stdout_lines }}
 - name: SSHd config
   ansible.builtin.template:
     src: templates/sshd_config.j2
