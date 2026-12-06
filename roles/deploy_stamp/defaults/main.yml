@@ -1,4 +1,4 @@
-deploy_stamp:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+deploy_stamp:  # noqa: var-naming[no-role-prefix] - one dict per role
   # One file per component, named for the playbook that wrote it, each
   # holding the commit that produced it and nothing else.
   #

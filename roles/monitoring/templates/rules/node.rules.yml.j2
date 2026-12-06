@@ -224,9 +224,9 @@ groups:
 
       # Makes `systemctl list-units --state=failed` a continuously
       # checked invariant rather than something someone remembers to
-      # run. The unbound-resolvconf failure in doc/STATUS.adoc sat
-      # there long enough to make that command useless as a health
-      # check, which is the failure this prevents.
+      # run. A failed unbound-resolvconf unit once sat there long
+      # enough to make that command useless as a health check, which
+      # is the failure this prevents.
       - alert: SystemdUnitFailed
         expr: node_systemd_unit_state{state="failed"} == 1
         for: 15m

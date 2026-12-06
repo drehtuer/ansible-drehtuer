@@ -8,10 +8,10 @@
 # 78.46.107.174 - a different host. The zone below aims every name at
 # this one and gives the domain the same shape `drehtuer.net` has.
 #
-# Neither domain is DNSSEC-signed and neither has a DS record in its
-# parent (checked against the .de/.net delegations on 2026-08-16), so
-# moving a primary here breaks no chain of trust. That also means the
-# DNSSEC question in doc/TODO.adoc now covers two zones rather than one.
+# Neither parent carries a DS record for these zones yet, so their
+# DNSSEC signatures (see `dnssec` below) are not validated by anyone.
+# Publishing the DS for both is
+# openspec/changes/publish-dnssec-ds-records/.
 #
 # This host is a *hidden primary*: the NS records still point at
 # Hetzner's nameservers, which pull each zone from here by AXFR. The
@@ -31,7 +31,7 @@
 nsd:
   # Overriding the role's top-level dict replaces its defaults, so
   # every key the role requires is repeated here even where the value
-  # matches the default - see doc/STATUS.adoc.
+  # matches the default - see openspec/specs/inventory/spec.md.
   #
   # Hetzner's secondary nameservers: the only addresses allowed to
   # transfer these zones, and the ones notified when one changes. The
@@ -249,7 +249,8 @@ nsd:
             "p=+V6PEa2r3kwsHVS5GnZrVFuDuPifSk6Rw2s2fxIoKLQ="
         # The previous selector, RSA-2048, which signed from 2026-08-16
         # to 2026-12-06. Kept until no mail signed with it can still be
-        # waiting to be verified - see doc/TODO.adoc.
+        # waiting to be verified - see
+        # openspec/changes/remove-dkim-s202608-selector/.
         #
         # It replaced `mail`, an Ed25519 key on its own, removed on
         # 2026-12-06. Gmail, Microsoft 365 and Yahoo do not verify
@@ -408,7 +409,8 @@ nsd:
             "p=/vHSn5WEiJwv8lT7hQRFKaCiyAkBRDtV+XABURv5SXI="
         # The previous selector, RSA-2048, which signed from 2026-08-16
         # to 2026-12-06. Kept until no mail signed with it can still be
-        # waiting to be verified - see doc/TODO.adoc.
+        # waiting to be verified - see
+        # openspec/changes/remove-dkim-s202608-selector/.
         - name: s202608._domainkey
           type: TXT
           value: >-

@@ -1,4 +1,4 @@
-spam:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+spam:  # noqa: var-naming[no-role-prefix] - one dict per role
   controller_password: ""
   dkim:
     # Every key the host should hold, generated for every served

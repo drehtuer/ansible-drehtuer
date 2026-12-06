@@ -26,7 +26,9 @@ inputs:
     description: Install the collections from requirements.yml
     default: 'false'
   antora:
-    description: Install Antora from package-lock.json
+    description: >-
+      Install the npm toolchain from package-lock.json (Antora and
+      OpenSpec)
     default: 'false'
 
 runs:

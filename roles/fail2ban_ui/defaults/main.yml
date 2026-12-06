@@ -1,4 +1,4 @@
-fail2ban_ui:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+fail2ban_ui:  # noqa: var-naming[no-role-prefix] - one dict per role
   # swissmakers/fail2ban-ui, AGPL-3.0. The only maintained web
   # interface for fail2ban - upstream ships no official one, and the
   # older fail2web/fail2rest pair has been unmaintained for years.

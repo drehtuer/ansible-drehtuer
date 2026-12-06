@@ -531,8 +531,8 @@
 - name: Configure the grafana frontend
   # Needs roles/docker (the engine and Compose v2) and roles/http
   # (nginx plus a certificate covering the subdomain). Neither is
-  # asserted here - the repo has no umbrella playbook yet, so the
-  # ordering is recorded in doc/STATUS.adoc with the other
+  # asserted here; playbooks/site.yml runs them first, and the
+  # ordering is in openspec/specs/host-build/spec.md with the other
   # constraints.
   #
   # Tagged as a whole so the molecule scenario can skip it, the same

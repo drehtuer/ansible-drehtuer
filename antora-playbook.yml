@@ -5,11 +5,12 @@
 # rather than the documentation itself, and that is the one decision
 # worth understanding here. Antora requires pages to live in
 # `modules/<name>/pages/`; the pages in this repository live in `doc/`
-# and are referenced as `doc/STATUS.adoc` 179 times across 86 files -
-# role comments, playbooks, inventory, tasks.py, the skills. Moving
-# them to suit the tool would invalidate every one of those and make
-# each reference longer. `invoke docs` assembles the component from the
-# sources instead, so the repository keeps its own vocabulary.
+# and `openspec/` and are referenced by those paths throughout - role
+# comments, playbooks, inventory, tasks.py, the skills. Moving them to
+# suit the tool would invalidate every one of those references, and
+# OpenSpec reads its tree from `openspec/` and nowhere else. `invoke
+# docs` assembles the component from the sources instead, so the
+# repository keeps its own vocabulary.
 #
 # Antora requires the source to be a git repository, so `url` is this
 # repository and `start_path` points at the generated directory inside
@@ -35,10 +36,11 @@ content:
       # link to a machine nobody else has.
       #
       # It cannot simply be pointed back at the real sources either:
-      # the mapping is not one to one. `STATUS.adoc` came from
-      # `doc/STATUS.adoc`, but `index.adoc` came from `README.adoc`
-      # and `skill-testlab.adoc` from a Markdown file two directories
-      # away, and Antora sets this per source rather than per page.
+      # the mapping is not one to one. `TESTING.adoc` came from
+      # `doc/TESTING.adoc`, but `index.adoc` came from `README.adoc`,
+      # `skill-testlab.adoc` from a Markdown file two directories away
+      # and each `change-*.adoc` from several, and Antora sets this per
+      # source rather than per page.
       edit_url: false
 
 ui:

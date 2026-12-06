@@ -3,7 +3,8 @@
 # Spamhaus "Blocklists via DNS Query" (DQS), which replaces the public
 # zones RSpamd ships with and adds ZRD, domains first seen in the last
 # 24 hours. That is the one signal the snowshoe spam here cannot
-# authenticate its way around - see doc/STATUS.adoc.
+# authenticate its way around: it arrives from throwaway domains that
+# pass SPF, DKIM and DMARC and are on no other list.
 #
 # Taken from github.com/spamhaus/rspamd-dqs, 3.x/rbl.conf at commit
 # d71470e, and kept close to it so the two stay comparable. Differences:

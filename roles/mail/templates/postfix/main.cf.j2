@@ -167,7 +167,7 @@ relay_domains =
    handled by `relay=local`, which applies the alias and only then hands
    the rewritten address to Dovecot over LMTP. The local transport owns
    the name, so listing it here changed nothing and only kept the
-   warning in the log. See doc/STATUS.adoc. #}
+   warning in the log. See openspec/specs/mail/spec.md. #}
 {% set mailbox_domains = [domain] + domain_aliases %}
 virtual_mailbox_domains = {{ mailbox_domains | join(' ') }}
 

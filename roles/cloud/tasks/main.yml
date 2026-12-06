@@ -76,10 +76,10 @@
     owner: www-data
     group: www-data
     mode: "0755"  # NOSONAR
-# Install only, never upgrade. Unpacking a newer release over a live
-# installation without running `occ upgrade` breaks it, and that step
-# is not automated yet (see doc/TODO.adoc), NOSONAR
-# so the presence of version.php gates the whole download.
+# Fresh install only. Unpacking a newer release over a live
+# installation without running `occ upgrade` breaks it, so the
+# presence of version.php gates this download; an installed host is
+# upgraded by the "Upgrade Nextcloud" block below instead.
 - name: Check whether Nextcloud is already installed
   ansible.builtin.stat:
     path: "{{ cloud.nextcloud.path }}/version.php"
@@ -989,9 +989,9 @@
   # The value is a string Mail compares with `=== 'yes'`, not a
   # boolean, so anything else reads as off.
   #
-  # NOTE the limit of this, which is why doc/STATUS.adoc carries the
-  # rest: this is the default applied to accounts *created after* it
-  # is set. An account that already exists carries its own
+  # NOTE the limit of this (see openspec/specs/cloud/spec.md): this
+  # is the default applied to accounts *created after* it is set. An
+  # account that already exists carries its own
   # `classification_enabled` column, seeded from this default by the
   # app's own migration, and no occ command exposes it - it is the
   # toggle in Mail's account settings. So this keeps the problem from

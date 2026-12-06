@@ -1,9 +1,11 @@
 # Needs docker, fail2ban and http to have run on this host first - the
 # engine and Compose v2, the socket this is a front end for, and the
-# certificate covering the vhost. See doc/TODO.adoc. NOSONAR
+# certificate covering the vhost. See
+# openspec/specs/host-build/spec.md. NOSONAR
 #
 # On a fresh host, run playbooks/apt.yml first - the apt role is the
-# only one that refreshes the apt cache. See doc/TODO.adoc. NOSONAR
+# only one that refreshes the apt cache. See
+# openspec/changes/settle-apt-cache-refresh-policy/. NOSONAR
 - name: Fail2ban UI role
   hosts: all
   gather_facts: false

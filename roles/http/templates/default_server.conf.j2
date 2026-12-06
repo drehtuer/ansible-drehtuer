@@ -16,7 +16,7 @@
 # `uachanger.com` (open-proxy checkers), `speed.cloudflare.com`
 # (someone else's bandwidth test) and `169.254.169.254` (cloud
 # metadata probing) - 546 MB in total, 79% of every byte this host
-# sent to anyone other than itself. See doc/STATUS.adoc.
+# sent to anyone other than itself. See openspec/specs/http/spec.md.
 server {
     listen {{ http.port_http }} default_server;
     listen [::]:{{ http.port_http }} default_server;

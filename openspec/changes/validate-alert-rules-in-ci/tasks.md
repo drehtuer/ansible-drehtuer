@@ -1,0 +1,22 @@
+# Tasks
+
+## 1. Tooling
+
+- [ ] 1.1 Provide promtool in the Dev Container and CI at `monitoring.prometheus.version`, checksum-verified, from one place both use
+- [ ] 1.2 Confirm `devcontainer exec --workspace-folder . promtool --version` and the CI runner report that version
+
+## 2. Static checks
+
+- [ ] 2.1 After rendering, run `promtool check rules` on every rendered rule file and `promtool check config` on the rendered `prometheus.yml`
+- [ ] 2.2 Render the rule templates for each conditional branch, including `nsd.dnssec.enabled: true`, so every rule is checked at least once
+- [ ] 2.3 Make a deliberately broken rule fail `invoke test-static` locally, then revert
+
+## 3. Rule unit tests
+
+- [ ] 3.1 Add `promtool test rules` files for `NsdZoneNotPropagated`, `ServedCertificatesDisagree`, `KernelOutdated`, `SecurityNoticeUnpatched` and the Spamhaus failure rules, each firing on the fault and silent on the healthy case
+- [ ] 3.2 Run them from `invoke test-static` and in CI
+
+## 4. Verify
+
+- [ ] 4.1 `invoke lint` and `invoke test` pass locally in the Dev Container
+- [ ] 4.2 The CI run on the PR runs the new checks and is green

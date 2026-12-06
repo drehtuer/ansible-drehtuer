@@ -10,7 +10,8 @@ nsd:
   listen:
     - "{{ ip_v4 }}"
   # Overriding the role's top-level dict replaces its defaults, so
-  # every required key has to be repeated - see doc/STATUS.adoc.
+  # every required key has to be repeated - see
+  # openspec/specs/inventory/spec.md.
   # The host itself, so a test can actually complete a transfer and the
   # TSIG check is what decides the outcome. Pointed at an address that
   # can never connect - a documentation-range one, say - every attempt

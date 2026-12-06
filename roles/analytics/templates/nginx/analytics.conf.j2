@@ -70,7 +70,7 @@ server {
   add_header Permissions-Policy        "interest-cohort=()" always;
   # Repeated verbatim from conf-server/security.conf. Every HSTS
   # header in this repo carries this exact value, without the
-  # `preload` token - see doc/STATUS.adoc.
+  # `preload` token - see openspec/specs/http/spec.md.
   add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
   # From conf-server/security.conf, which this vhost cannot include.

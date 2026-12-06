@@ -3,7 +3,8 @@
 # too, less obviously: the vhost's name has to resolve publicly before
 # roles/http next renews, or certbot fails the challenge for it and
 # loses the whole certificate. playbooks/site-web.yml records the
-# order; doc/STATUS.adoc records why it is not interchangeable.
+# order; openspec/specs/host-build/spec.md records why it is not
+# interchangeable.
 - name: Install goaccess
   ansible.builtin.apt:
     install_recommends: false
@@ -135,7 +136,7 @@
   # inside a YAML *folded* scalar leaves the backslash intact all the way
   # into re.sub, so every path came out as the literal
   # `<dir>/\1.mmdb`, matched nothing, and the task deleted all three
-  # databases on carcosa. See doc/STATUS.adoc.
+  # databases on carcosa.
   ansible.builtin.assert:
     that:
       - >-

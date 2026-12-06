@@ -1,6 +1,6 @@
 # Mirrors roles/analytics/defaults/main.yml, because an inventory dict
 # REPLACES the role default rather than merging into it. See
-# doc/STATUS.adoc.
+# openspec/specs/inventory/spec.md.
 analytics:
   access_log: /var/log/nginx/access.log
   rotations: 14
@@ -58,7 +58,8 @@ analytics:
     # scanning the site from somebody reading it, and the database was
     # already being downloaded for nothing.
     # City first, and the order is load-bearing - see the assert in
-    # the role, and doc/STATUS.adoc for what it costs to get wrong.
+    # the role, and openspec/specs/analytics/spec.md for what it
+    # costs to get wrong.
     report_editions:
       - GeoLite2-City
       - GeoLite2-ASN

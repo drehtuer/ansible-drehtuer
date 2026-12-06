@@ -1,4 +1,4 @@
-database:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+database:  # noqa: var-naming[no-role-prefix] - one dict per role
   mysql:
     ip4: 127.0.0.1
     # Address MariaDB listens on. Loopback only: nothing outside

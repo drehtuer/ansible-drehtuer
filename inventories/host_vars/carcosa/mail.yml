@@ -13,7 +13,7 @@
 # default rather than merging into it, so the two halves cannot simply
 # be two files both declaring `mail:` - which is why the split is by
 # *variable* and joined by reference here rather than by Ansible.
-mail:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+mail:  # noqa: var-naming[no-role-prefix] - one dict per role
   aliases: "{{ mail_aliases }}"
   # MTA-STS policy, served at mta-sts.<domain> for every served domain
   # (roles/mail/templates/nginx/mta-sts.conf.j2). `testing` makes senders report

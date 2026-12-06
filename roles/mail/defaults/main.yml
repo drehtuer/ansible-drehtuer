@@ -1,4 +1,4 @@
-mail:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+mail:  # noqa: var-naming[no-role-prefix] - one dict per role
   aliases:
     - alias: postmaster
       forwards:

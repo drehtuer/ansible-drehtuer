@@ -6,8 +6,8 @@
   domain and whether a sender must refuse to deliver over a connection
   without valid TLS to one of them (`enforce`) or only report it
   (`testing`). That is the protection DANE would give, without needing
-  a DS record at the registrar - see doc/TODO.adoc on why DANE is
-  blocked.
+  a DS record at the registrar - see
+  openspec/changes/restore-dane-tlsa-records/ on why DANE is blocked.
 
   One server block per served domain, because each domain's policy
   names its own MX (`mail.<domain>`, per the MX records in nsd.zones).

@@ -9,7 +9,7 @@
 # which `unzip` warns about and exits non-zero on), with a `patchers/`
 # tree for the preloader, or with a `config/` tree. r2modman's
 # BepInEx rules are what mod authors test against, so they are what
-# this follows. See doc/STATUS.adoc.
+# this follows. See openspec/specs/valheim/spec.md.
 
 import hashlib
 import json

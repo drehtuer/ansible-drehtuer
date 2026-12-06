@@ -1,4 +1,4 @@
-nsd:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+nsd:  # noqa: var-naming[no-role-prefix] - one dict per role
   # Addresses to answer on. Public only - the recursive resolver owns
   # loopback. Empty by default so the role cannot accidentally bind
   # every interface on a host that has not declared its addresses.

@@ -196,6 +196,35 @@ jobs:
       - name: zizmor
         run: zizmor --offline .
 
+  specs:
+    name: OpenSpec
+    runs-on: ubuntu-26.04
+    container:
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:a29d522054cdad932b28c0283cb91411133ce3c186b7244ff90e32d63aa55cc5
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # openspec comes from package-lock.json, which the `antora`
+      # input installs whole.
+      - name: Toolchain
+        # Not `$/`: actionlint cannot parse it (rhysd/actionlint#711).
+        uses: ./.github/actions/toolchain  # zizmor: ignore[self-repository]
+        with:
+          antora: 'true'
+
+      # The same invocation as `invoke lint-specs` (specs_lint_cmds()
+      # in tasks.py): every spec and open change, with warnings as
+      # failures. OpenSpec reports usage to its developers unless told
+      # not to; tasks.py turns that off the same way.
+      - name: openspec validate
+        env:
+          OPENSPEC_TELEMETRY: '0'
+        run: openspec validate --all --strict --no-interactive
+
   docs:
     name: AsciiDoc
     runs-on: ubuntu-26.04
@@ -213,7 +242,7 @@ jobs:
       # 24.04's package) is *silent* on the incomplete-table error -
       # measured against both releases, not assumed. That is the one
       # structural fault this repository has actually had: three
-      # unescaped `|` characters inside table cells in doc/STATUS.adoc
+      # unescaped `|` characters inside table cells of one page
       # were dropping 44 KB of it from the render while the build
       # reported success. The image has 2.0.26, which reports it.
       - name: asciidoctor version
@@ -234,8 +263,8 @@ jobs:
       # --failure-level=WARN because a warning that does not fail is a
       # warning nobody reads, the same stance as `yamllint --strict`
       # above. Output goes to /dev/null: this renders only to find
-      # faults, and publishing the pages is separate work tracked in
-      # doc/TODO.adoc. NOSONAR
+      # faults; publishing the pages is .github/workflows/docs.yml's
+      # job.
       #
       # Collected into an array first rather than piped into xargs,
       # which would be free to split them across several invocations

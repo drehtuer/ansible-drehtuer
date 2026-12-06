@@ -7,7 +7,7 @@ http:
   # cloud and spam vhosts and Postfix's virtual aliases at once.
   # Every name has to resolve to this host before the next run, or
   # certbot's challenge fails for it and takes the whole certificate
-  # with it. See doc/STATUS.adoc.
+  # with it. See openspec/specs/served-domains/spec.md.
   domains: "{{ [domain] + domain_aliases }}"
   letsencrypt:
     email: !vault |

@@ -2,10 +2,11 @@
 # that already covers analytics.subdomain. That name also has to
 # resolve publicly before roles/http next renews, which makes nsd a
 # dependency too even though nothing here talks to it. See
-# doc/TODO.adoc. NOSONAR
+# openspec/specs/host-build/spec.md. NOSONAR
 #
 # On a fresh host, run playbooks/apt.yml first - the apt role is the
-# only one that refreshes the apt cache. See doc/TODO.adoc. NOSONAR
+# only one that refreshes the apt cache. See
+# openspec/changes/settle-apt-cache-refresh-policy/. NOSONAR
 - name: Analytics role
   hosts: all
   gather_facts: false
