@@ -12,7 +12,7 @@
 #
 # Pinned by digest; Renovate proposes the next one in its
 # "build container" pull request, together with the workflows.
-FROM ghcr.io/drehtuer/ansible:latest@sha256:716797cdb1eae6c62c055fe1e9b3e40dcc72515bd2e61d7e10f94ccc510ea540
+FROM ghcr.io/drehtuer/ansible:latest@sha256:123c473325e28a0d2559f0830368ab674837941815cc5ef53804327dd7de8725
 
 # Installing needs root; the image goes back to builder at the end.
 USER root
