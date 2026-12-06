@@ -85,7 +85,7 @@ nsd:
   zones:
     - name: "{{ domain }}"
       ttl: 3600
-      serial: 2026102301
+      serial: 2026120601
       # Shared secret authenticating the AXFR of this zone to Hetzner's
       # secondaries, so they can verify it came from here unaltered.
       # Each zone has its own key; see `drehtuer.de` below.
@@ -206,34 +206,57 @@ nsd:
           value: >-
             "v=DMARC1; p=reject; rua=mailto:postmaster@{{ domain }};
             adkim=s; aspf=s"
-        # DKIM. This is the ed25519 key generated before the signing
-        # role switched to RSA; the private half is still on the host,
-        # so the published record and the signer agree. Replacing it
-        # means generating a new key, publishing the new record, and
-        # only then removing the old one.
-        # Two quoted strings, not one: DNS concatenates them, and it
-        # keeps the base64 off an over-long line without folding a
-        # space into the middle of the key, which would break it.
-        - name: mail._domainkey
+        # DKIM, signed with two selectors at once (spam.dkim in
+        # inventories/group_vars/all/spam.yml): s202612r, RSA-4096, which
+        # every verifier checks, and s202612e, Ed25519, for the ones that
+        # check that too. Published on 2026-12-06, before signing moved
+        # to them - a signature made before its record is published
+        # fails.
+        #
+        # Not transcribed: each p= was derived from the key RSpamd signs
+        # with (`openssl pkey -pubout` for RSA, the public half of the
+        # Ed25519 key), checked against the generator's .txt, and the
+        # rendered zone was reassembled and compared back to it.
+        #
+        # Many quoted strings rather than one: DNS concatenates them with
+        # nothing between, so the split is invisible to a verifier, and
+        # each has to stay under the 255-character limit for one TXT
+        # string and this repo's 80-column YAML rule. The folded scalar
+        # joins the lines with a space that lands *between* quoted
+        # strings - a space folded into the base64 would break the key.
+        - name: s202612r._domainkey
+          type: TXT
+          value: >-
+            "v=DKIM1; k=rsa; "
+            "p=MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEApR2ovqOB"
+            "yWW481x4NLVVpwRYP4rvUve/M1Tlyy5oYjHsYCi3JivSmZYZnkJsrV"
+            "JUzyM9TQbUBs7GoTKDfO4GS+iwn98ytEjTIzajvi5fBbQkesK4DZtK"
+            "qlfs3twrwp7ZPoPWB9xfWTDmBPwS+tOtnvmYAUQYVXAfV6v221mXvB"
+            "3742nqLc3c2HnImBnHVTfKZmNQyeSPOUvT5uorZplA9ytmzAJFh4yg"
+            "itiQJCmzcCOEJi7j3BzylI/EVMWdtjFDRyuhoMeK19AGsrnVyqk1fD"
+            "SRDZ75DN77EeJCWAeSpC42wAmRuphkqbn0xwL55XOtFW1HyPL93BpD"
+            "ZI0x5h+xihKJHNvXAYr+LjokIiacX5AUPlhnKFmoggafydwQMY0Chq"
+            "bLEx6nwak2LfCeaD4ioLhdITdvw8NT1Ii7Iq8KHQWbZdu3DaybyFFN"
+            "JGO66VYclXFyDA5nbTnPz5BDbuh9ASVjIvaizQqD/+KryrFhAtWAXz"
+            "KzP8I8UT8KgNajaiHxUFXj+DcsO9PAQk/Y2eX+l2k6Sw5wlmpTh9uU"
+            "rbDraW4vsvG/gQsmJQRWpi8iQ903f9wOLUD4pydR7QpwTjuo/RgOm2"
+            "bMWLDfS9Ucqvc5zWlEUBwu0SGgv/wTdlWYlUv7LYMtqXugr9ooYglw"
+            "dDBKVjLen9H7LsMTTIQOBi3GqTsCAwEAAQ=="
+        - name: s202612e._domainkey
           type: TXT
           value: >-
             "v=DKIM1; k=ed25519; "
-            "p=9w24peXmzA+r8Z3oodRBfeYChYc/YXx2vyD0Zv5N1x4="
-        # The RSA replacement, published alongside the ed25519 record
-        # above rather than instead of it. Gmail, Microsoft 365 and
-        # Yahoo do not verify ed25519-sha256 at all - Gmail answers
-        # `dkim=neutral (no key)` - so with DMARC p=reject this domain
-        # effectively had no working DKIM at the three biggest
-        # receivers, leaving DMARC to rest entirely on SPF. SPF is what
-        # breaks when mail is forwarded, which is precisely the case
-        # DKIM exists to survive.
+            "p=+V6PEa2r3kwsHVS5GnZrVFuDuPifSk6Rw2s2fxIoKLQ="
+        # The previous selector, RSA-2048, which signed from 2026-08-16
+        # to 2026-12-06. Kept until no mail signed with it can still be
+        # waiting to be verified - see doc/TODO.adoc.
         #
-        # Both records stay published until no mail signed with the old
-        # key can still be in flight; removing the ed25519 one is
-        # tracked in doc/TODO.adoc. A new selector rather than a
-        # replacement under `mail` is what makes the switch seamless:
-        # the new name was never cached, so there is no window in which
-        # a receiver holds the old record and sees a new signature.
+        # It replaced `mail`, an Ed25519 key on its own, removed on
+        # 2026-12-06. Gmail, Microsoft 365 and Yahoo do not verify
+        # Ed25519 at all - Gmail answers `dkim=neutral (no key)` - so
+        # under p=reject this domain had no working DKIM there, and
+        # DMARC rested on SPF, which forwarding breaks. That is why
+        # Ed25519 now only ever signs beside RSA.
         - name: s202608._domainkey
           type: TXT
           value: >-
@@ -258,7 +281,7 @@ nsd:
     # while silently changing meaning if the alias list is reordered.
     - name: drehtuer.de
       ttl: 3600
-      serial: 2026102301
+      serial: 2026120601
       # A different secret from the zone above, and necessarily a
       # different name - Hetzner derives it from the zone, so the two
       # could not collide even if they shared a secret. Keeping the
@@ -342,44 +365,50 @@ nsd:
           value: >-
             "v=DMARC1; p=reject; rua=mailto:postmaster@drehtuer.de;
             adkim=s; aspf=s"
-        # DKIM. RSA-2048, generated by the spam role's key script on
-        # 2026-08-15 and published here on 2026-08-16 - the record could
-        # not exist before the key did, which is why this zone went live
-        # without it.
+        # DKIM, signed with two selectors at once (spam.dkim in
+        # inventories/group_vars/all/spam.yml): s202612r, RSA-4096, which
+        # every verifier checks, and s202612e, Ed25519, for the ones that
+        # check that too. Published on 2026-12-06, before signing moved
+        # to them - a signature made before its record is published
+        # fails.
         #
-        # Transcription is the whole risk with a record like this, so it
-        # was not transcribed: the base64 was taken from
-        # `openssl rsa -pubout -outform DER | base64` against the very
-        # key RSpamd signs with, and the rendered zone was reassembled
-        # and compared back to that value before deploying.
+        # Not transcribed: each p= was derived from the key RSpamd signs
+        # with (`openssl pkey -pubout` for RSA, the public half of the
+        # Ed25519 key), checked against the generator's .txt, and the
+        # rendered zone was reassembled and compared back to it.
         #
-        # Split across many quoted strings rather than the two the
-        # ed25519 record above needs. DNS concatenates the strings with
-        # nothing between them, so the split is invisible to a verifier,
-        # and each fragment has to stay under both the 255-character
-        # limit for one TXT character-string and this repo's 80-column
-        # YAML rule. The folded scalar joins these lines with a space,
-        # which lands *between* quoted strings and therefore outside the
-        # key - folding a space into the middle of the base64 would
-        # break it.
-        - name: mail._domainkey
+        # Many quoted strings rather than one: DNS concatenates them with
+        # nothing between, so the split is invisible to a verifier, and
+        # each has to stay under the 255-character limit for one TXT
+        # string and this repo's 80-column YAML rule. The folded scalar
+        # joins the lines with a space that lands *between* quoted
+        # strings - a space folded into the base64 would break the key.
+        - name: s202612r._domainkey
           type: TXT
           value: >-
             "v=DKIM1; k=rsa; "
-            "p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApOhJemGl+W"
-            "f/YqaYAzrZIkccjaZ3F0WcEYW5H6pxRWbMcEiMN0AZoImaOBF82UNh"
-            "mCnVzC4YXdbEvLrn8KDi5v/t29V6H8+kBAlzhi3qA4NC1zCiyvvrm2"
-            "RV9CR1i+e/4H+Xd01C9zGDwBUWAUKYe7lkqA0JXi6rVoSS2gENveXX"
-            "mO/eyQ7s5cSoQDDoU6DLxj1izpptXyFuGNFki/EeIHQgZjzcJa5F2v"
-            "m0LM7pibYZyesS1uvOfEt0F4GWdjBgZ7R09mYZSyCvCNaHabDAXXWv"
-            "YI65gDILufYobiIOybsBEwi1I2WezwZJRtuHyUHgA7GCiCuau65nhe"
-            "d4n7/E8QIDAQAB"
-        # Same rotation as drehtuer.net. This key is RSA either way, so
-        # nothing was wrong with the `mail` one - but the selector is a
-        # single global setting shared by both domains (spam.dkim), so
-        # rotating one rotates both. That is a deliberate property of
-        # the role rather than an accident: one selector means the
-        # signing config cannot drift out of step with the keys.
+            "p=MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAsZhAeTEI"
+            "Q6L/Vrc1zC7cFPr8Q73XV01CebfsX4AYmVfj0yzeSVIHJl7nq7DB0c"
+            "YoaUvEBg4wvRAK71NdvYpyCc+Ee+hU+uu7RtuZV3amTsl7/s3ZiLzO"
+            "0oKjKi1JV1wYI66Hyfvjvgj42WvuVlwTXpge1QHWAhI97S1Ec/RyEV"
+            "Nux789hh8w4qam7uLaFWlp0gby4TfJoDy9kPqrFVieS8TjGT2hJIdx"
+            "qX6L+4KHnDQzMcgL6eI07iGe+MC8Ggf6cWk7SojXslkg3IcxBh/7w9"
+            "iJNlc8zAGdzqPy6RxNuM8RzohOWh/6K9DbCoDyMo6ZwaVD7xtw3hiH"
+            "L+tnquDUVIYIOhZBzoiQJHt1/4sIYvei49dt7Yrkl/XuIB48F+XwTA"
+            "cINFstBCG4gFWnZVZAgs8zIVPDwG/9KyTEgqot5390h9YonTZFhfIt"
+            "ZU2kFb8U19jXEervOKFeThE8fLbJfsnXch6iUI+q3iVZOIdH8hAWUN"
+            "Hj/BGRVL1dn6pvjGrWuY7ylGYDbqNzhFH2X7ovT4uMuqmIGyQOxX/H"
+            "AAVcjxJZlmRZa8yWkujsNPdj+MTAyJUJf9C2+h8qNDZiJ7kLKbsC8L"
+            "ZCi8dMZuE83hZSUJvC0bMtOETCJGkpqCfZOw1/5RsoG3siLl8aXu+l"
+            "Nj7mr72ypGJdopOPKtX8lsZPbvcCAwEAAQ=="
+        - name: s202612e._domainkey
+          type: TXT
+          value: >-
+            "v=DKIM1; k=ed25519; "
+            "p=/vHSn5WEiJwv8lT7hQRFKaCiyAkBRDtV+XABURv5SXI="
+        # The previous selector, RSA-2048, which signed from 2026-08-16
+        # to 2026-12-06. Kept until no mail signed with it can still be
+        # waiting to be verified - see doc/TODO.adoc.
         - name: s202608._domainkey
           type: TXT
           value: >-
