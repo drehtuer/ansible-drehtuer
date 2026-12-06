@@ -34,10 +34,13 @@ jobs:
         ghcr.io/drehtuer/ansible:latest@sha256:123c473325e28a0d2559f0830368ab674837941815cc5ef53804327dd7de8725
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Toolchain
-        uses: ./.github/actions/toolchain
+        # Not `$/`: actionlint cannot parse it (rhysd/actionlint#711).
+        uses: ./.github/actions/toolchain  # zizmor: ignore[self-repository]
         with:
           collections: 'true'
 
@@ -67,11 +70,14 @@ jobs:
         ghcr.io/drehtuer/ansible:latest@sha256:123c473325e28a0d2559f0830368ab674837941815cc5ef53804327dd7de8725
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # PyYAML comes with ansible-core.
       - name: Toolchain
-        uses: ./.github/actions/toolchain
+        # Not `$/`: actionlint cannot parse it (rhysd/actionlint#711).
+        uses: ./.github/actions/toolchain  # zizmor: ignore[self-repository]
 
       - name: Check pinned checksums against upstream
         run: python3 tests/check_pins.py
@@ -98,7 +104,9 @@ jobs:
         ghcr.io/drehtuer/ansible:latest@sha256:123c473325e28a0d2559f0830368ab674837941815cc5ef53804327dd7de8725
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The runner mounts its Docker socket into the job's container,
       # owned by a group builder is not in. host-access adds builder to
@@ -111,7 +119,8 @@ jobs:
       # with the collections the roles need - the same set as the Dev
       # Container, from the same lock.
       - name: Toolchain
-        uses: ./.github/actions/toolchain
+        # Not `$/`: actionlint cannot parse it (rhysd/actionlint#711).
+        uses: ./.github/actions/toolchain  # zizmor: ignore[self-repository]
         with:
           collections: 'true'
 

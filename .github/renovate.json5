@@ -22,14 +22,24 @@
 //   * The shared build container (ghcr.io/drehtuer/ansible), pinned by
 //     digest in .devcontainer/Dockerfile and in every workflow's
 //     `container:` - one "build container" PR moves all of them.
-//   * GitHub Actions, natively.
+//   * GitHub Actions, natively, pinned by commit SHA with the release
+//     as a comment (`owner/action@<sha> # v1.2.3`), which zizmor
+//     requires (`invoke lint-workflows`). helpers:pinGitHubActionDigests
+//     pins an action added by tag, and SHA and comment move together.
+//   * .pre-commit-config.yaml. Every hook there is `repo: builtin`
+//     today, with nothing to pin; the manager is on so that a hook
+//     repository added later is watched like everything else.
 //
 // Deliberately NOT watched: the Valheim mods (`valheim_mods`). Thunderstore
 // is not a source Renovate knows, and `invoke valheim-mods` already
 // checks those pins - they carry no marker, so nothing here matches them.
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
-  extends: ['config:recommended'],
+  extends: [
+    'config:recommended',
+    // Actions by commit SHA, see the header.
+    'helpers:pinGitHubActionDigests',
+  ],
   timezone: 'Europe/Berlin',
   labels: ['dependencies'],
   // Flag a pin that has a known vulnerability (OSV database), and open
@@ -39,6 +49,11 @@
   // skip inventories/test/ - a copy of the pins that has to move with
   // the real ones, or the static tests check a stale version.
   ignorePaths: ['**/node_modules/**'],
+
+  // Off by default in Renovate. See the header.
+  'pre-commit': {
+    enabled: true,
+  },
 
   customManagers: [
     {

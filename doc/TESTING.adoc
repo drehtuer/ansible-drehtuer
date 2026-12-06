@@ -28,7 +28,7 @@ package from PyPI.
 | Layer | What it does | Where it runs
 
 | Linting
-| `yamllint`, `ansible-lint` (`production` profile), `ruff`, `shellcheck` and the prek hygiene hooks. Style and Ansible idiom only — it never evaluates a variable or renders a template, so the `+*.sh.j2+` templates are not shellchecked.
+| `yamllint`, `ansible-lint` (`production` profile), `ruff`, `shellcheck`, `actionlint` and `zizmor` (the workflows) and the prek hygiene hooks. Style, Ansible idiom and workflow security only — it never evaluates a variable or renders a template, so the `+*.sh.j2+` templates are not shellchecked.
 | CI + local
 
 | Security

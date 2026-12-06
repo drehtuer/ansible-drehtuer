@@ -18,7 +18,7 @@ Where each tool comes from:
 |===
 | The image | QEMU, `cloud-image-utils`, `socat` (the testlab VM), `asciidoctor`, `kramdoc`, `gitleaks`, the Docker CLI, `gh`, Node.js, `uv` and Python 3.14 | Shared with the other repositories built on it.
 | `.devcontainer/Dockerfile` | `wireguard-tools`, `qrencode` | Only `roles/wireguard/scripts/` uses them, by hand; no check needs them, so CI goes without.
-| `pyproject.toml` + `uv.lock` | `ansible-core`, `ansible-lint`, `yamllint`, `ruff`, `shellcheck` (as `shellcheck-py`), `prek`, `molecule`, `molecule-plugins`, `invoke`, `badkeys` | Installed into `.venv` by `uv sync`; Renovate keeps the lock current.
+| `pyproject.toml` + `uv.lock` | `ansible-core`, `ansible-lint`, `yamllint`, `ruff`, `shellcheck` (as `shellcheck-py`), `actionlint` (as `actionlint-py`), `zizmor`, `prek`, `molecule`, `molecule-plugins`, `invoke`, `badkeys` | Installed into `.venv` by `uv sync`, wheels only; Renovate keeps the lock current. `actionlint-py` has no wheel, so `pyproject.toml` lets uv build that one package: its build downloads the upstream actionlint release and checks it against the SHA-256 it carries.
 | `requirements.yml` | the collections `community.general`, `ansible.posix`, `community.docker` | Installed into `~/.ansible/collections`, the path `ansible.cfg` names.
 | `package.json` + `package-lock.json` | Antora (`@antora/cli`, `@antora/site-generator`) | Installed into `node_modules` by `npm ci`.
 |===
