@@ -1,8 +1,13 @@
 spam:
   controller_password: test-controller-password
   dkim:
-    selector: mail
-    bits: 2048
+    # Two keys of different types, so the static test renders both
+    # branches of the generator and a signing config with two
+    # selectors.
+    selectors:
+      - {selector: s202612r, type: rsa, bits: 4096}
+      - {selector: s202612e, type: ed25519}
+    sign: [s202612r, s202612e]
   milter_port: 11332
   http_port: 11334
   fuzzy_port: 11335
