@@ -18,7 +18,7 @@ Below, commands are written as they run *inside*; prefix them with `devcontainer
 
 ## Prerequisites
 
-Nothing to install by hand. The container's `postCreateCommand` installs the locked toolchain — `uv sync --frozen --no-build` (ansible-core, ansible-lint, yamllint, ruff, shellcheck, molecule, invoke, badkeys from `uv.lock`), the collections from `requirements.yml`, and Antora via `npm ci` — and `.venv/bin` and `node_modules/.bin` are on `PATH`. Verify:
+Nothing to install by hand. The container's `postCreateCommand` installs the locked toolchain — `uv sync --frozen --no-build` (ansible-core, ansible-lint, yamllint, ruff, shellcheck, actionlint, zizmor, prek, molecule, invoke, badkeys from `uv.lock`), the collections from `requirements.yml`, and Antora via `npm ci` — and `.venv/bin` and `node_modules/.bin` are on `PATH`. Verify:
 
 ```bash
 which invoke ansible-playbook ansible-lint molecule docker
@@ -62,7 +62,7 @@ invoke test-molecule --role=users
 ```bash
 invoke test-static      # no container, no docker needed
 invoke test-molecule    # needs the docker socket
-invoke lint             # yamllint --strict, ansible-lint (production profile), ruff, shellcheck, asciidoctor
+invoke lint             # yamllint --strict, ansible-lint (production profile), ruff, shellcheck, actionlint, zizmor, prek, asciidoctor
 invoke lint --fix       # same, applying what the tools can fix automatically
 ```
 

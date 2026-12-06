@@ -29,6 +29,8 @@ YAMLLINT_BIN = 'yamllint'
 RUFF_BIN = 'ruff'
 SHELLCHECK_BIN = 'shellcheck'
 PREK_BIN = 'prek'
+ACTIONLINT_BIN = 'actionlint'
+ZIZMOR_BIN = 'zizmor'
 ASCIIDOCTOR_BIN = 'asciidoctor'
 ANTORA_BIN = 'antora'
 # Converts Markdown to AsciiDoc, so the skill pages go through the
@@ -515,6 +517,36 @@ def hygiene_lint_cmds() -> list[list[str]]:
   ]
 
 
+def workflow_lint_cmds() -> list[list[str]]:
+  """
+  Commands to lint the GitHub Actions workflows
+  via `actionlint` and audit them via `zizmor`.
+
+  actionlint checks what yamllint cannot:
+  expressions, job wiring, the inputs of the
+  local action, and every `run:` block through
+  `shellcheck`. Its one setting is in
+  `.github/actionlint.yaml`.
+
+  zizmor checks their security: actions pinned
+  to a commit SHA, no token left in a checkout,
+  no untrusted input reaching a shell or the
+  environment. `--offline` keeps it to what the
+  files say, so a run needs neither the network
+  nor a token. Every audit is on, and there is
+  no `.github/zizmor.yml`; see
+  .claude/CLAUDE.adoc.
+
+  Both walk the repository themselves, so there
+  is no file list. Neither has a `--fix` mode
+  used here, so this takes no flag.
+  """
+  return [
+    [ACTIONLINT_BIN],
+    [ZIZMOR_BIN, '--offline', '.'],
+  ]
+
+
 @task
 def lint_yaml(
   ctx: context,
@@ -568,6 +600,17 @@ def lint_hygiene(
 
 
 @task
+def lint_workflows(
+  ctx: context,
+) -> None:
+  """
+  Lint GitHub Actions workflows via `actionlint`
+  and `zizmor`.
+  """
+  run_linters(ctx, workflow_lint_cmds())
+
+
+@task
 def lint_docs(
   ctx: context,
 ) -> None:
@@ -588,8 +631,9 @@ def lint(
   With `--fix`, apply the fixes the linters
   can make on their own instead of only
   reporting them. `lint-shell`,
-  `lint-hygiene` and `lint-docs` have no
-  such mode and run unchanged either way.
+  `lint-workflows`, `lint-hygiene` and
+  `lint-docs` have no such mode and run
+  unchanged either way.
   """
   run_linters(
     ctx,
@@ -597,6 +641,7 @@ def lint(
     + ansible_lint_cmds(fix)
     + python_lint_cmds(fix)
     + shell_lint_cmds(ctx)
+    + workflow_lint_cmds()
     + hygiene_lint_cmds()
     + docs_lint_cmds(),
   )
