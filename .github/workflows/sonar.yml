@@ -39,12 +39,14 @@ jobs:
     steps:
       # Full history, which the new-code comparison and blame need.
       - name: Check out the repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      # Pinned to a commit, since this step is given the token. Renovate
-      # keeps the version comment on the line below in step with it.
+      # Pinned to a commit like every action here, which matters most
+      # for this one, since it is given the token. Renovate keeps the
+      # version comment on the line below in step with it.
       - name: Run the scan
         # yamllint disable-line rule:line-length
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16  # v8.5.1

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# Lint staged YAML, Python and shell, and check every staged file's
-# hygiene with prek, before the commit is created.
+# Lint staged YAML, Python and shell, lint the workflows when one of
+# them changed, and check every staged file's hygiene with prek, before
+# the commit is created.
 #
 # Enable with `invoke install-hooks` (points core.hooksPath here),
 # bypass a single commit with `git commit --no-verify`.
@@ -116,6 +117,22 @@ fi
 
 if ((${#shell_files[@]})); then
   run_linter shellcheck "${shell_files[@]}"
+fi
+
+# The workflows, the local action, and the files the two workflow
+# linters read: a change to any of them runs both over the whole
+# repository, the same invocations as `invoke lint-workflows`. They are
+# quick, and a changed action can break a workflow that is not staged.
+workflow_changed=0
+for file in "${staged[@]}"; do
+  case "${file}" in
+    .github/workflows/* | .github/actions/* | .github/actionlint.yaml \
+      | .pre-commit-config.yaml) workflow_changed=1 ;;
+  esac
+done
+if ((workflow_changed)); then
+  run_linter actionlint
+  run_linter zizmor --offline .
 fi
 
 # The hygiene hooks of .pre-commit-config.yaml, on every staged file

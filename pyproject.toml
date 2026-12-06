@@ -20,6 +20,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+  "actionlint-py>=1.7.12.25",
   "ansible-lint>=26.11.1",
   "badkeys>=0.0.22",
   "invoke>=3.0.3",
@@ -29,11 +30,21 @@ dev = [
   "ruff>=0.17.6",
   "shellcheck-py>=0.11.0.1",
   "yamllint>=1.38.0",
+  "zizmor>=1.33.1",
 ]
 
 [tool.uv]
 # A dependency manifest, not a distributable package.
 package = false
+# Every install here is `uv sync --frozen --no-build`: wheels only, so
+# no package's build script runs. actionlint-py is the one exception,
+# and this is where it is made, so the call sites keep `--no-build`.
+# It ships no wheel, only an sdist whose build downloads the upstream
+# actionlint release and checks it against the SHA-256 the sdist
+# carries; the sdist itself is hash-pinned in uv.lock. Its build
+# dependencies are not locked. Drop this once a wheel is published,
+# or actionlint comes with the build container instead.
+no-binary-package = ["actionlint-py"]
 
 # https://docs.astral.sh/ruff
 [tool.ruff]

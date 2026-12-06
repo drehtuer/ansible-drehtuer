@@ -1,0 +1,9 @@
+# actionlint configuration, read by `invoke lint-workflows`
+# (https://github.com/rhysd/actionlint/blob/main/docs/config.md).
+#
+# The one setting: actionlint 1.7.12 predates GitHub's ubuntu-26.04
+# runner image and reports the label as unknown, so it is listed as an
+# extra label here. Drop the entry once an actionlint release knows it.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

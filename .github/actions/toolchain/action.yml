@@ -7,6 +7,17 @@
 #
 # In a `container:` job HOME is /github/home. uv and ansible-galaxy go
 # by $HOME, so the uv cache and ~/.ansible/collections land there.
+#
+# Both PATH writes below carry `zizmor: ignore[github-env]`. zizmor
+# reports every GITHUB_PATH write in a composite action, because it
+# cannot see which trigger the caller runs under; in a workflow it
+# reports one only under a privileged trigger such as
+# `pull_request_target` or `workflow_run`. The directories are the
+# runner's own GITHUB_WORKSPACE plus a fixed suffix, filled from the
+# lock files of the commit being tested, whose own `run:` steps the
+# job executes anyway, so nothing reaches PATH that the commit could
+# not already run. That stops holding under a privileged trigger: never
+# call this action from one.
 name: Toolchain
 description: uv sync, and optionally the collections and Antora
 
@@ -22,7 +33,7 @@ runs:
   using: composite
   steps:
     - name: Cache uv's packages
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/uv
         key: uv-${{ hashFiles('uv.lock') }}
@@ -33,7 +44,7 @@ runs:
     # Python; a dependency without one fails here rather than compiling.
     - name: uv sync
       shell: bash
-      run: |
+      run: |  # zizmor: ignore[github-env] see the header
         uv sync --frozen --no-build
         echo "${GITHUB_WORKSPACE}/.venv/bin" >> "${GITHUB_PATH}"
 
@@ -54,6 +65,6 @@ runs:
     - name: Antora
       if: ${{ inputs.antora == 'true' }}
       shell: bash
-      run: |
+      run: |  # zizmor: ignore[github-env] see the header
         npm ci --ignore-scripts --no-fund --no-audit
         echo "${GITHUB_WORKSPACE}/node_modules/.bin" >> "${GITHUB_PATH}"
