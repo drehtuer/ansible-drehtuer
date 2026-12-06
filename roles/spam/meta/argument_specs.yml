@@ -40,16 +40,38 @@ argument_specs:
             required: true
             description: Outbound DKIM signing.
             options:
-              selector:
-                type: str
+              selectors:
+                type: list
+                elements: dict
                 required: true
                 description:
-                  - Selector name, which becomes
-                    <selector>._domainkey.<domain> in DNS.
-              bits:
-                type: int
+                  - Every key the host should hold, generated for every
+                    served domain if it does not exist yet. An existing
+                    key is never regenerated.
+                options:
+                  selector:
+                    type: str
+                    required: true
+                    description:
+                      - Selector name, which becomes
+                        <selector>._domainkey.<domain> in DNS.
+                  type:
+                    type: str
+                    required: true
+                    choices: [rsa, ed25519]
+                    description: Key algorithm.
+                  bits:
+                    type: int
+                    description: RSA key size. Not used for ed25519.
+              sign:
+                type: list
+                elements: str
                 required: true
-                description: RSA key size.
+                description:
+                  - Selectors outbound mail is signed with, one
+                    signature each. Each must be listed in `selectors`, and
+                    its record must be published before it is listed
+                    here.
           milter_port:
             type: int
             required: true

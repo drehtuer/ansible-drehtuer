@@ -1,13 +1,22 @@
 {{ ansible_managed | comment }}
 #
-# Outbound signing. There is deliberately no per-domain block here:
-# the generic `path` below resolves $domain and $selector for every
-# domain this host serves, so one line covers them all and cannot
-# drift out of step with the keys the generator produced.
+# Outbound signing. Every served domain signs with every selector in
+# spam.dkim.sign, one DKIM-Signature header each: in production an
+# RSA one, which every verifier checks, and an Ed25519 one beside it
+# for those that check that too. That pairing is what RFC 8463
+# intends: a verifier without Ed25519 counts that signature as
+# unverifiable and goes on to the next, and DMARC passes on any one
+# aligned signature that verifies. Ed25519 alone is not enough -
+# Gmail, Microsoft 365 and Yahoo do not check it (see the 2026-08-16
+# rotation in doc/STATUS.adoc).
 #
-# The previous version had a block keyed on the host FQDN pointing at
-# <fqdn>.mail.key - a file the generator never creates, since keys are
-# per *domain*, not per host.
+# The domain blocks below are generated from the same
+# `[domain] + domain_aliases` list, and the paths from the same
+# <domain>.<selector>.key pattern, that dkim_keygen.sh uses, so they
+# cannot name a key the generator does not produce. An earlier
+# version had a hand-written block keyed on the host FQDN, pointing at
+# <fqdn>.mail.key - a file that never existed, since keys are per
+# *domain*, not per host.
 enabled = true;
 
 # Sign mail this host originates and mail submitted by an
@@ -25,9 +34,21 @@ sign_authenticated = true;
 # see doc/TODO.adoc on sender login maps.
 allow_username_mismatch = true;
 
-selector = "{{ spam.dkim.selector }}";
-path = "/var/lib/rspamd/dkim/$domain.$selector.key";
-
 # Do not sign as a domain we hold no key for, rather than failing the
 # message.
 allow_missing_key = false;
+
+domain {
+{% for d in [domain] + domain_aliases %}
+  "{{ d }}" {
+    selectors [
+{% for s in spam.dkim.sign %}
+      {
+        path = "/var/lib/rspamd/dkim/{{ d }}.{{ s }}.key";
+        selector = "{{ s }}";
+      },
+{% endfor %}
+    ]
+  }
+{% endfor %}
+}
