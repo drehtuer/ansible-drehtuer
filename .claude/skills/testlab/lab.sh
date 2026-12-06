@@ -371,12 +371,25 @@ sudo sshd -t       >/dev/null 2>&1 && echo "ok   sshd -t"       || echo "FAIL ss
 sudo postfix check >/dev/null 2>&1 && echo "ok   postfix check" || echo "FAIL postfix check"
 sudo iptables -S INPUT 2>/dev/null | head -1 | grep -q 'INPUT DROP' \
   && echo "ok   INPUT policy DROP" || echo "FAIL INPUT policy not DROP"
-echo | openssl s_client -connect 127.0.0.1:443 2>/dev/null | grep -q 'Verify return code' \
-  && echo "ok   TLS handshake on 443 (self-signed here)" || echo "FAIL no TLS handshake on 443"
+# 443 needs SNI: roles/http's default_server refuses a handshake for
+# any name it does not serve (ssl_reject_handshake), and a handshake
+# without SNI is one of those. Every name on the certificate is a
+# served vhost, since roles/http builds the certificate from them, so
+# the first one will do. `Cipher is (NONE)` is what s_client prints for
+# a refused handshake; it prints `Verify return code` either way, which
+# is what this check used to grep for and why it passed regardless.
+sni="$(sudo sh -c 'openssl x509 -noout -ext subjectAltName \
+         -in "$(ls /etc/letsencrypt/live/*/cert.pem | head -1)"' 2>/dev/null \
+       | grep -oE 'DNS:[^,[:space:]]+' | head -1 | cut -d: -f2)"
+echo | timeout 10 openssl s_client -connect 127.0.0.1:443 -servername "${sni:-none}" 2>/dev/null \
+  | grep -qE 'Cipher is [^(]' \
+  && echo "ok   TLS handshake on 443 as ${sni} (self-signed here)" || echo "FAIL no TLS handshake on 443 as ${sni:-<no certificate>}"
 # Post-quantum hybrid key exchange, offered by sshd, http, mail and imap
 # wherever the host's OpenSSL/OpenSSH have it (26.04 on, not 24.04).
 # The client offers nothing else, so a pass means the server really
-# negotiated the hybrid rather than falling back.
+# negotiated the hybrid rather than falling back. On 26.04 the sshd one
+# is also OpenSSH's own default; it guards against KexAlgorithms ever
+# dropping it, rather than proving roles/sshd added it.
 pq() {
   local port="$1"; shift
   echo | timeout 10 openssl s_client -connect "127.0.0.1:${port}" "$@" \
@@ -384,7 +397,7 @@ pq() {
     | grep -q 'Negotiated TLS1.3 group: X25519MLKEM768'
 }
 if openssl list -kem-algorithms 2>/dev/null | grep -q X25519MLKEM768; then
-  pq 443                    && echo "ok   post-quantum key exchange on 443" || echo "FAIL no post-quantum key exchange on 443"
+  pq 443 -servername "${sni:-none}" && echo "ok   post-quantum key exchange on 443" || echo "FAIL no post-quantum key exchange on 443"
   pq 993                    && echo "ok   post-quantum key exchange on 993" || echo "FAIL no post-quantum key exchange on 993"
   pq 25  -starttls smtp     && echo "ok   post-quantum key exchange on 25"  || echo "FAIL no post-quantum key exchange on 25"
   pq 587 -starttls smtp     && echo "ok   post-quantum key exchange on 587" || echo "FAIL no post-quantum key exchange on 587"
