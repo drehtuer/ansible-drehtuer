@@ -11,8 +11,8 @@ spam:
     3239363233393062650a303938373733393261613962386537326661333638356631353138363764
     61346239316135316434396630363432663866626165373633326562666537303333
   dkim:
-    # Being rotated from s202608 (RSA-2048) to a 4096-bit RSA key plus
-    # an Ed25519 one, both signing every message. Not a
+    # Rotated on 2026-12-06 from s202608 (RSA-2048) to a 4096-bit RSA
+    # key plus an Ed25519 one, both signing every message. Not a
     # post-quantum measure - neither algorithm is, and there is no
     # post-quantum DKIM yet. 4096 bits is a hedge against classical
     # attacks on RSA-2048, and costs a few milliseconds per message,
@@ -42,9 +42,10 @@ spam:
       - {selector: s202608, type: rsa, bits: 2048}
       - {selector: s202612r, type: rsa, bits: 4096}
       - {selector: s202612e, type: ed25519}
-    # Step one of three: s202612r and s202612e are generated, but not
-    # signed with until their records are published in nsd.zones.
-    sign: [s202608]
+    # Moved here on 2026-12-06, after both selectors' records were
+    # published in nsd.zones and served by all three secondaries.
+    # s202608 stays in `selectors` while its record is still published.
+    sign: [s202612r, s202612e]
   milter_port: 11332
   http_port: 11334
   # The local fuzzy storage worker. The port is RSpamd's own default
