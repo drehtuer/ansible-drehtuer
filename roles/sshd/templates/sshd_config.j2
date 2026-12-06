@@ -6,20 +6,30 @@
 # Restrict key exchange, cipher, and MAC algorithms, as per sshaudit.com
 # hardening guide.
 #
-# The first two key exchanges are post-quantum hybrids: each pairs
-# X25519 with a post-quantum KEM, and stays secure as long as either
-# half does. mlkem768x25519-sha256 (ML-KEM, FIPS 203) is OpenSSH's own
-# default since 10.0 and comes first; sntrup761x25519 is the older
-# hybrid, kept for clients from 9.0 to 9.8. ML-KEM is only offered
-# where the installed OpenSSH knows it (see tasks/main.yml), since
-# 24.04's sshd would refuse to start with it. The classical entries
-# after them remain for clients older than 9.0.
-KexAlgorithms {% if sshd_kex_mlkem | bool %}mlkem768x25519-sha256,{% endif %}sntrup761x25519-sha512@openssh.com,gss-curve25519-sha256-,curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group18-sha512,diffie-hellman-group-exchange-sha256,gss-group16-sha512-,diffie-hellman-group16-sha512
+# Key exchange is post-quantum only. Both entries are hybrids: each
+# pairs X25519 with a post-quantum KEM, and stays secure as long as
+# either half does. mlkem768x25519-sha256 (ML-KEM, FIPS 203) is
+# OpenSSH's own default since 10.0 and comes first; sntrup761x25519 is
+# the older hybrid, OpenSSH's default from 9.0 to 9.8 and the only one
+# 24.04's 9.6 knows. ML-KEM is only offered where the installed
+# OpenSSH knows it (see tasks/main.yml), since 24.04's sshd would
+# refuse to start with it.
+#
+# There is deliberately no classical fallback (curve25519, the DH
+# groups, GSSAPI). A client older than OpenSSH 9.0 used to get one
+# silently - a session a quantum computer could decrypt later - and
+# is now refused instead. sshd logs each refusal with what the client
+# offered: "Unable to negotiate ... no matching key exchange method
+# found. Their offer: ...". The negotiated algorithm itself is only
+# logged at DEBUG, not VERBOSE, so the refusals are the record.
+KexAlgorithms {% if sshd_kex_mlkem | bool %}mlkem768x25519-sha256,{% endif %}sntrup761x25519-sha512@openssh.com
 Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-gcm@openssh.com,aes128-ctr
 MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com
 RequiredRSASize 3072
 HostKeyAlgorithms sk-ssh-ed25519-cert-v01@openssh.com,ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,ssh-ed25519,rsa-sha2-512,rsa-sha2-256
 CASignatureAlgorithms sk-ssh-ed25519@openssh.com,ssh-ed25519,rsa-sha2-512,rsa-sha2-256
+# Only consulted with GSSAPIKeyExchange, which is off (the default).
+# Kept so the GSSAPI key exchanges stay restricted if it is turned on.
 GSSAPIKexAlgorithms gss-curve25519-sha256-,gss-group16-sha512-
 HostbasedAcceptedAlgorithms sk-ssh-ed25519-cert-v01@openssh.com,ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,ssh-ed25519,rsa-sha2-512,rsa-sha2-256
 PubkeyAcceptedAlgorithms sk-ssh-ed25519-cert-v01@openssh.com,ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,ssh-ed25519,rsa-sha2-512,rsa-sha2-256

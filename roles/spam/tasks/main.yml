@@ -6,6 +6,21 @@
     update_cache: true
   notify:
     - Restart rspamd
+- name: Check the DKIM key list
+  # argument_specs cannot express either rule. A signing selector with
+  # no key makes RSpamd skip that signature without an error, and an
+  # RSA key without a size would be generated at rspamadm's default.
+  ansible.builtin.assert:
+    that:
+      - spam.dkim.sign | length > 0
+      - spam.dkim.sign
+        is subset(spam.dkim.selectors | map(attribute='selector'))
+      - spam.dkim.selectors | selectattr('type', 'eq', 'rsa')
+        | rejectattr('bits', 'defined') | list | length == 0
+    fail_msg: >-
+      Every selector in spam.dkim.sign must be listed in spam.dkim.selectors,
+      and every RSA key there needs `bits`.
+    quiet: true
 - name: Copy DKIM key script
   ansible.builtin.template:
     src: templates/rspamd/dkim_keygen.sh.j2

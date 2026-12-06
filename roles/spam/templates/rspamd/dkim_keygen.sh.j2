@@ -1,47 +1,47 @@
 #!/usr/bin/env bash
 {{ ansible_managed | comment }}
 #
-# Generates a DKIM signing key per served domain, and writes the
-# matching DNS record next to it. Idempotent: an existing key is left
-# alone, so re-running never invalidates a record already published.
+# Generates every DKIM key in spam.dkim.selectors for every served domain,
+# and writes the matching DNS record next to each. Idempotent: an
+# existing key is left alone, so re-running never invalidates a record
+# already published.
 #
-# Prints "generated <domain>" for each new key, which is what the
-# playbook keys its changed state on.
+# Prints "generated <domain> <selector>" for each new key, which is
+# what the playbook keys its changed state on.
 
 set -eo pipefail
 
 RSPAM_DKIM_DIR="/var/lib/rspamd/dkim"
-SELECTOR="{{ spam.dkim.selector }}"
 
 mkdir -p "${RSPAM_DKIM_DIR}"
 
 generate() {
-  local domain="$1"
-  local private="${RSPAM_DKIM_DIR}/${domain}.${SELECTOR}.key"
-  local public="${RSPAM_DKIM_DIR}/${domain}.${SELECTOR}.txt"
+  local domain="$1" selector="$2" type="$3" bits="$4"
+  local private="${RSPAM_DKIM_DIR}/${domain}.${selector}.key"
+  local public="${RSPAM_DKIM_DIR}/${domain}.${selector}.txt"
 
   if [ -e "${private}" ]; then
-    echo "exists ${domain}"
+    echo "exists ${domain} ${selector}"
     return 0
   fi
 
-  # RSA rather than the Ed25519 the first draft of this script used:
-  # a verifier that does not implement ed25519-sha256 simply cannot
-  # check the signature, and DKIM exists here for deliverability, so
-  # the interoperable algorithm is the right one.
+  # --bits only means something for RSA; rspamadm ignores it for
+  # ed25519, but passing it there would read as if it mattered.
   rspamadm dkim_keygen \
     --domain "${domain}" \
-    --selector "${SELECTOR}" \
+    --selector "${selector}" \
     --privkey "${private}" \
-    --type rsa \
-    --bits {{ spam.dkim.bits }} \
+    --type "${type}" \
+    ${bits:+--bits "${bits}"} \
     > "${public}"
 
-  echo "generated ${domain}"
+  echo "generated ${domain} ${selector}"
 }
 
 {% for d in [domain] + domain_aliases %}
-generate "{{ d }}"
+{% for k in spam.dkim.selectors %}
+generate "{{ d }}" "{{ k.selector }}" "{{ k.type }}" "{{ k.bits | default('') }}"
+{% endfor %}
 {% endfor %}
 
 chown -R _rspamd:_rspamd "${RSPAM_DKIM_DIR}"
@@ -49,9 +49,11 @@ chmod 0700 "${RSPAM_DKIM_DIR}"
 find "${RSPAM_DKIM_DIR}" -name "*.key" -exec chmod 0600 {} +
 
 echo
-echo "Publish these TXT records, then verify with: rspamadm dkim_keygen -d <domain> -s ${SELECTOR} -k <key> -t"
-for f in "${RSPAM_DKIM_DIR}"/*."${SELECTOR}".txt; do
-  [ -e "$f" ] || continue
-  echo "--- $(basename "$f" ."${SELECTOR}".txt) ---"
-  cat "$f"
-done
+echo "Publish these TXT records before listing a selector in spam.dkim.sign."
+echo "Check a published one with: rspamadm dkim_keygen -d <domain> -s <selector> -k <key> -t"
+{% for d in [domain] + domain_aliases %}
+{% for k in spam.dkim.selectors %}
+echo "--- {{ d }} {{ k.selector }} ---"
+cat "${RSPAM_DKIM_DIR}/{{ d }}.{{ k.selector }}.txt" 2>/dev/null || echo "(no .txt - key generated elsewhere)"
+{% endfor %}
+{% endfor %}
