@@ -1,4 +1,4 @@
-cloud:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+cloud:  # noqa: var-naming[no-role-prefix] - one dict per role
   mysql:
     nextcloud:
       database: nextcloud
@@ -161,10 +161,10 @@ cloud:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
     #
     # Off here, because a classifier that writes into shared IMAP
     # state should be opted into rather than out of. See
-    # doc/STATUS.adoc for what this does *not* cover: the app default
-    # governs accounts created after it is set, while an existing
-    # account carries its own `classification_enabled` column that no
-    # occ command exposes.
+    # openspec/specs/cloud/spec.md for what this does *not* cover:
+    # the app default governs accounts created after it is set, while
+    # an existing account carries its own `classification_enabled`
+    # column that no occ command exposes.
     classify_importance: false
   # How Nextcloud itself sends mail (templates/smtp.config.php.j2):
   # notifications, password resets, invitations. Not the Mail app,

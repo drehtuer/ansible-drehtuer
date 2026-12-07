@@ -8,7 +8,7 @@
 # simply never matches until it does. Checked on the host rather than
 # assumed.
 #
-# See doc/STATUS.adoc.
+# See openspec/specs/wireguard/spec.md.
 - name: WireGuard role
   hosts: all
   gather_facts: false

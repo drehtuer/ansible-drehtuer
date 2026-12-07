@@ -4,7 +4,7 @@
 #
 # An inventory dict REPLACES the role default rather than merging into
 # it, so this file has to repeat every key the role reads - not only
-# the one that differs. See doc/STATUS.adoc.
+# the one that differs. See openspec/specs/inventory/spec.md.
 monitoring:
   subdomain: status
   prometheus:
@@ -180,7 +180,7 @@ monitoring:
     repeat_interval: 24h
     resolve_timeout: 5m
     # The always-firing Watchdog is mailed on this interval and its
-    # absence is the signal. See doc/STATUS.adoc.
+    # absence is the signal. See openspec/specs/monitoring/spec.md.
     watchdog_interval: 24h
   node_exporter:
     listen_address: 127.0.0.1

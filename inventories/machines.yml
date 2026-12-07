@@ -37,10 +37,9 @@ all:
           domain_aliases:
             - drehtuer.de
           hostname_fqdn: carcosa.drehtuer.net
-          # Not read by any role yet. Kept for documentation and for a
-          # role that needs to bind to this host's actual address rather
-          # than the 0.0.0.0/:: wildcard (e.g. the `dns` role, once it
-          # serves the zone authoritatively - see doc/TODO.adoc).
+          # Read by roles/system (/etc/hosts, only where the host
+          # really holds the address), roles/cloud (trusted proxies)
+          # and roles/monitoring (the Spamhaus listing check).
           ip_v4: 88.198.12.17
           ip_v6: 2a01:4f8:222:1fcb::2
     testlab:

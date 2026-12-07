@@ -1,6 +1,6 @@
 # `hostname_fqdn` has no default on purpose - it is host specific and
 # comes from the inventory. See meta/argument_specs.yml.
-system:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+system:  # noqa: var-naming[no-role-prefix] - one dict per role
   # Extra names for this host's *own* addresses, added beside the
   # hostname on each line that is written.
   #
@@ -22,7 +22,8 @@ system:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
   # nginx worker included - that opens an SCTP socket. Blocking it
   # costs nothing and removes the bug from reach. It can stay once
   # the kernel fix ships - an unused protocol is attack surface all
-  # the same. See the `system` row in doc/STATUS.adoc.
+  # the same. See openspec/specs/system/spec.md, and for the open
+  # decision openspec/changes/decide-sctp-block-after-kernel-fix/.
   kernel_modules_disabled:
     - sctp
   locales:

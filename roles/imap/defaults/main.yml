@@ -1,4 +1,4 @@
-imap:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+imap:  # noqa: var-naming[no-role-prefix] - one dict per role
   conf:
     # Where mail is stored, in the form Dovecot's mail_location wants.
     # Read by maildir-import as well, so that a migration cannot put

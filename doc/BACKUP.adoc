@@ -3,7 +3,7 @@ include::.attributes-page.adoc[]
 
 What is backed up, what deliberately is not, and why — plus the restore order, which is the part that decides whether any of it was worth doing.
 
-**The local tier is implemented and running on `carcosa` since 2026-08-22.** `roles/backup` does what <<local-tier,the local snapshot tier>> below describes. The first production backup read 201913 files and 103.4 GiB in 29 minutes into a 95.8 GiB repository, holding Nextcloud's maintenance mode for 8 seconds of that; the repository verifies clean and a restore has been performed from it. `doc/STATUS.adoc` carries the numbers and `doc/TESTING.adoc` what the lab run did and did not establish beforehand.
+**The local tier is implemented and running on `carcosa` since 2026-08-22.** `roles/backup` does what <<local-tier,the local snapshot tier>> below describes. The first production backup read 201913 files and 103.4 GiB in 29 minutes into a 95.8 GiB repository, holding Nextcloud's maintenance mode for 8 seconds of that; the repository verifies clean and a restore has been performed from it. `doc/TESTING.adoc` records what the lab run did and did not establish beforehand.
 
 The off-site tier and <<deploy-stamp,the deploy stamp>> remain design only. Everything that exists today is one repository on `carcosa`'s own disk.
 
@@ -143,8 +143,8 @@ The most likely thing to go wrong is a bad upgrade or a mistaken deletion, and n
 
 Two things follow from having it:
 
-* `roles/cloud` should take a snapshot before it extracts a release over the top, alongside the database dump it already takes. STATUS records that the dump "is the only thing that makes an upgrade reversible" because a schema migration cannot be undone by re-extracting a tarball — a file snapshot closes the other half.
-* The "extract over the top and delete nothing" decision in `roles/cloud` was explicitly justified there by there being *no backup strategy in this repo yet*. Snapshots now exist and cover that directory, so the trade *can* be revisited — `doc/STATUS.adoc` records that alongside the decision. Noted as a consequence, not proposed as a change, and nothing has been changed there.
+* `roles/cloud` should take a snapshot before it extracts a release over the top, alongside the database dump it already takes. The dump is the only thing that makes an upgrade reversible, because a schema migration cannot be undone by re-extracting a tarball — a file snapshot closes the other half.
+* The "extract over the top and delete nothing" decision in `roles/cloud` was explicitly justified there by there being *no backup strategy in this repo yet*. Snapshots now exist and cover that directory, so the trade *can* be revisited — `openspec/specs/cloud/spec.md` holds the decision. Noted as a consequence, not proposed as a change, and nothing has been changed there.
 
 === RSpamd's Bayes classifier is not backed up
 
@@ -154,7 +154,7 @@ It can be retrained, and the corpus is the restored mail: `rspamd-train-bulk` se
 
 * The result is a *different* classifier, not the same one. `carcosa`'s current counters (`learns_spam` 20147, `learns_ham` 11778) include a one-sided skew of roughly 1910 from the 2026-08-16 seeding incident, deliberately accepted; a fresh seed would not reproduce it, which is arguably an improvement.
 * Filtering is weaker until the seed completes. A classifier at zero learns contributes nothing, and everything else in the pipeline — SPF, DKIM, DMARC, RBLs, `force_actions.conf` — carries the load meanwhile.
-* The STATUS lesson applies unchanged and is the one way to make this worse: **do not re-send a corpus to chase a shortfall.** An immediate second pass over an identical corpus re-learned 6% of it on an idle lab guest.
+* The rule in `openspec/specs/spam/spec.md` applies unchanged and is the one way to make this worse: **do not re-send a corpus to chase a shortfall.** An immediate second pass over an identical corpus re-learned 6% of it on an idle lab guest.
 
 [#valheim-world]
 === The Valheim world is backed up; the server's own backups of it are not
@@ -169,9 +169,9 @@ It can be retrained, and the corpus is the restored mail: `rspamd-train-bulk` se
 
 Live data. Losing it is acceptable.
 
-Worth knowing what that costs, so the decision is made with the price visible: Prometheus holds 90 days of history and the alert rules are largely written from *this host's own past*, so a rebuild starts with no baseline — which lands directly on the open TODO item asking for the traffic thresholds to be set from a fortnight of real observation. Grafana's database holds nothing but what the role provisions from files, so that half genuinely costs nothing.
+Worth knowing what that costs, so the decision is made with the price visible: Prometheus holds 90 days of history and the alert rules are largely written from *this host's own past*, so a rebuild starts with no baseline — which lands directly on the open `baseline-traffic-alert-thresholds` change, asking for the traffic thresholds to be set from a fortnight of real observation. Grafana's database holds nothing but what the role provisions from files, so that half genuinely costs nothing.
 
-RSpamd's log is a separate small note: it keeps four daily generations, and TODO already records that an empty log is not proof that nothing was rejected. That is unchanged by this decision, because the log was never going to be retained long enough to be evidence anyway.
+RSpamd's log is a separate small note: it keeps four daily generations, and the `prove-dkim-reject-path` change already records that an empty log is not proof that nothing was rejected. That is unchanged by this decision, because the log was never going to be retained long enough to be evidence anyway.
 
 === Mail is backed up, although the clients hold it too
 
@@ -190,13 +190,13 @@ The host should move forward to current versions rather than being restored to w
 [#deploy-stamp]
 == The deploy stamp
 
-**Implemented as of 2026-08-23** in `roles/deploy_stamp`, which every playbook runs after the role it deploys. What follows is the design it was built to; `doc/STATUS.adoc` records what the lab run proved about it.
+**Implemented as of 2026-08-23** in `roles/deploy_stamp`, which every playbook runs after the role it deploys. What follows is the design it was built to; `openspec/specs/deploy-stamp/spec.md` states what it guarantees.
 
 **Record on the host which state of this repository was deployed to it.** Re-running that commit reproduces the setup the backup was taken from; re-running `main` might not.
 
 === Shape
 
-A file per playbook rather than one file for the host, because there is no umbrella playbook yet (`doc/TODO.adoc`) and "this host runs commit X" is therefore not a true statement — only some playbooks were run, possibly at different times:
+A file per playbook rather than one file for the host, because playbooks are also run one at a time rather than only through `playbooks/site.yml`, and "this host runs commit X" is therefore not a true statement — only some playbooks were run, possibly at different times:
 
 ----
 /var/lib/ansible/deployed/<playbook>.commit
@@ -251,7 +251,7 @@ Rejected, with reasons, so this is not researched twice:
 The LAN machine has 1 TB and could be woken on a schedule, which is genuinely attractive and free. It is recorded here as an option with its objections rather than adopted:
 
 * **It is a `testlab` host, and `inventories/machines.yml` says in as many words that nothing on them is backed up.** Test machines get reset; that is their purpose. Making one load-bearing for backups puts two contradictory jobs on one box.
-* **It has no console**, and its `lab.sh reinstall-stage`/`reinstall-arm` path is recorded in `doc/TODO.adoc` as unverified and able to strand the machine.
+* **It has no console**, and its `lab.sh reinstall-stage`/`reinstall-arm` path is recorded in the testlab skill as unverified and able to strand the machine.
 * **The scheduling collision is real but smaller than it looks.** An unattended-upgrades reboot landing mid-run — at either end, since `carcosa` reboots at 04:00 for exactly that — does *not* corrupt a restic repository: an interrupted run leaves it consistent and the next run re-uses the blobs already written. The residual risk is not corruption, it is a machine that was off and backed up nothing while nobody noticed. That is a monitoring problem, and <<proving,Proving it worked>> is the answer to it.
 
 If it is used, it should be **pull-based**: `nyarlathotep` runs restic against `carcosa` over SSH, so `carcosa` never holds a credential that can delete the copy. The cost is an SSH key onto `carcosa` with broad read access, which needs restricting with a forced command rather than being left general — and note that `roles/sshd` sets `AllowAgentForwarding no`, so the key has to live on the machine.
@@ -286,7 +286,7 @@ The repository's own doctrine applies here more sharply than anywhere else: *sch
 * **A systemd timer with `Persistent=true`**, not cron — this host reboots at 04:00 for unattended upgrades and cron silently skips a run whose moment passed while it was down. Same reasoning as `nsd-resign.timer`.
 * **A textfile collector**, reusing the pattern in `roles/monitoring/templates/textfile/`: `backup_last_success_timestamp_seconds`, `backup_duration_seconds`, `backup_repo_bytes`, `backup_snapshot_count`, and a separate `backup_check_last_success_timestamp_seconds` for the integrity run. The off-site repository size is what makes the 10 GB review trigger above automatic rather than remembered.
 * **An alert on staleness rather than on failure.** A run that fails loudly is the easy case; a run that never happens emits nothing at all, which is the `nyarlathotep` risk and the powered-off-host gap in one. `BackupStale` at >36 h covers both, because it is keyed on the *absence* of a success rather than the presence of an error.
-* Note the collector caveat STATUS already records: node_exporter reads a textfile whatever its age, so a stopped collector leaves its last values in place looking current. `node_textfile_mtime_seconds` is what gives that away.
+* Note the collector caveat: node_exporter reads a textfile whatever its age, so a stopped collector leaves its last values in place looking current. `node_textfile_mtime_seconds` is what gives that away.
 
 [#restore-order]
 == Restore order
@@ -318,4 +318,4 @@ The ordering is the part that will cost time under pressure if it is not written
 * **Compromise with propagation.** An attacker on `carcosa` holds the credentials that reach the off-site copy, and a deletion or encryption of Nextcloud's data propagates to every sync client by design. The local snapshots are on the same machine. Closing this needs either append-only remote storage (a B2 application key without `deleteFiles`, or object lock) or the pull model described under `nyarlathotep` — neither is chosen here, and the gap is real.
 * **The 104 GB has no off-site copy** other than the sync clients, which is a deliberate decision and not an accident. Its limits are set out under <<nextcloud-clients,the Nextcloud decision above>>; the ones that matter are versions, trash, and any folder a user does not fully sync.
 * **No restore has ever been performed.** Everything above is design. Until a restore into the lab produces a Nextcloud that answers and a mailbox Dovecot will serve, this is a plan and should be read as one.
-* **The host prerequisites are still undocumented** — base image, disk layout, and the bootstrap access needed before Ansible can connect. That gap is already recorded in `doc/TODO.adoc` and a restore runs straight into it.
+* **The host prerequisites are still undocumented** — base image, disk layout, and the bootstrap access needed before Ansible can connect. That gap is already recorded as the `document-production-host-prerequisites` change, and a restore runs straight into it.

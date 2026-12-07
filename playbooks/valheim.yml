@@ -2,10 +2,11 @@
 # and Compose v2, and the certificate covering the map's vhost.
 # It also needs firewall to have run with the three UDP game ports in
 # `firewall.docker.published`, or the server comes up and nobody can
-# reach it. See doc/STATUS.adoc.
+# reach it. See openspec/specs/host-build/spec.md.
 #
 # On a fresh host, run playbooks/apt.yml first - the apt role is the
-# only one that refreshes the apt cache. See doc/TODO.adoc. NOSONAR
+# only one that refreshes the apt cache. See
+# openspec/changes/settle-apt-cache-refresh-policy/. NOSONAR
 #
 # DELIBERATELY NOT PART OF playbooks/site.yml. Every other role there
 # builds the host; this one runs a game on it, and the first run costs

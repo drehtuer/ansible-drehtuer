@@ -22,6 +22,7 @@ collections:
   # and user in it (cloud, monitoring). Held at 4.x, the last line that
   # contains the modules: 5.x only redirects them to `ansible.mysql`,
   # and ansible-lint's fqcn rule then asks for every call to be renamed.
-  # That rename is its own change - see doc/TODO.adoc.
+  # That rename is its own change - see
+  # openspec/changes/migrate-mysql-modules-to-ansible-mysql/.
   - name: community.mysql
     version: 4.3.0

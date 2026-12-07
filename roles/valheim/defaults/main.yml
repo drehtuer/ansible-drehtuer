@@ -1,4 +1,4 @@
-valheim:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+valheim:  # noqa: var-naming[no-role-prefix] - one dict per role
   # community-valheim-tools/valheim-server, the continuation of
   # lloesche/valheim-server-docker under the same maintainers. It is
   # the image the WebMap mod documents its own Docker install against,
@@ -90,7 +90,7 @@ valheim:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
 # BepInEx packages from Thunderstore, staged by library/
 # thunderstore_package.py into config_dir/bepinex, where the image's
 # bootstrap syncs plugins/ and patchers/ into the live tree on every
-# start. See doc/STATUS.adoc.
+# start. See openspec/specs/valheim/spec.md.
 #
 # A top-level variable rather than a key of `valheim` above, so the
 # inventories do not have to repeat it: a `valheim` dict there

@@ -11,7 +11,8 @@
 #     `firewall.docker.published.udp` is what admits this traffic, and
 #     without matching entries there the DOCKER-USER chain's trailing
 #     DROP swallows it however the allow-list reads. That lesson cost a
-#     day on the Satisfactory server; see doc/STATUS.adoc.
+#     day on the Satisfactory server; see
+#     openspec/specs/firewall/spec.md.
 #   * The map's TCP port is published to 127.0.0.1 and nowhere else, so
 #     it never reaches DOCKER-USER from the WAN interface at all and
 #     needs no entry. nginx is the only way to it, and the basic-auth

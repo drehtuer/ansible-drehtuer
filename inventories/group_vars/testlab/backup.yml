@@ -1,7 +1,7 @@
 # Mirrors roles/backup/defaults/main.yml, because an inventory dict
 # REPLACES the role default rather than merging into it - so this file
 # has to repeat every key the role reads, not only the ones that
-# differ. See doc/STATUS.adoc.
+# differ. See openspec/specs/inventory/spec.md.
 #
 # Split per environment rather than living in group_vars/all, for the
 # reason inventories/machines.yml gives: the repository password is a

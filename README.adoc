@@ -108,17 +108,20 @@ Pins outside role defaults and inventories carry a `# renovate: datasource=... d
 :url-skill-run-ansible: .claude/skills/run-ansible/SKILL.md[run-ansible^]
 
 :url-antora: https://antora.org[Antora^]
+:url-openspec: https://github.com/Fission-AI/OpenSpec[OpenSpec^]
 
-Every page under `doc/` is AsciiDoc and renders to a static site with link:{url-antora}:
+What the host does and what is still to do are kept with link:{url-openspec} under `openspec/`: one spec per capability in `openspec/specs/` - requirements, each with the scenarios that show it - and one change per piece of open work in `openspec/changes/`. `openspec list` is the backlog, and `invoke lint-specs` (part of `invoke lint`) validates the tree with `--strict`. A change is archived once its outcome is verified on the host, not when its code is written.
+
+Every page under `doc/` is AsciiDoc and renders, with the specs and changes, to a static site with link:{url-antora}:
 
 [source, bash]
 ----
 invoke docs      # -> public/
 ----
 
-Antora wants its pages under `modules/<name>/pages/`. Moving `doc/` there would invalidate the more than 240 references to `doc/*.adoc` spread across over 100 files - role comments, playbooks, inventory, `tasks.py` - so the build assembles that layout under `build/` from the sources instead, and the repository keeps its own vocabulary. What it costs is Antora's *Edit this Page* link, which cannot be mapped back: `index.adoc` came from `README.adoc` and the skill pages from Markdown two directories away.
+Antora wants its pages under `modules/<name>/pages/`. Moving `doc/` and `openspec/` there would invalidate the references to them spread across role comments, playbooks, inventory and `tasks.py`, so the build assembles that layout under `build/` from the sources instead, and the repository keeps its own vocabulary. What it costs is Antora's *Edit this Page* link, which cannot be mapped back: `index.adoc` came from `README.adoc` and the skill pages from Markdown two directories away.
 
-The two `.claude/skills/*/SKILL.md` files are converted by `kramdoc` on the way in, since Antora reads AsciiDoc and nothing else. They are included because the AsciiDoc pages lean on them - `doc/TESTING.adoc` alone points at `.claude/skills` ten times:
+The Markdown sources are converted by `kramdoc` on the way in, since Antora reads AsciiDoc and nothing else: each spec becomes a page, each open change one page holding its proposal, design, tasks and spec deltas, and each gets an index page. So are the two `.claude/skills/*/SKILL.md` files, included because the AsciiDoc pages lean on them - `doc/TESTING.adoc` alone points at `.claude/skills` ten times:
 
 * link:{url-skill-testlab} - the disposable hosts a role is proven on before production sees it.
 * link:{url-skill-run-ansible} - how this repository is linted and tested.
@@ -185,7 +188,7 @@ Players find the list, and an r2modman profile to import, in `roles/valheim/CLIE
 invoke run-playbook --playbook=playbooks/valheim.yml --hosts=production
 ----
 
-The first run is long and mostly waiting: around half a gigabyte of mods, then the server container downloads the game. Three UDP ports have to be open in `firewall.docker.published` - 2456 for the game, 2457 for Steam's query protocol and 2458 for the RPC the map needs - and the map's own port is published to loopback, so nginx is the only route to it. See `doc/STATUS.adoc` for the rest.
+The first run is long and mostly waiting: around half a gigabyte of mods, then the server container downloads the game. Three UDP ports have to be open in `firewall.docker.published` - 2456 for the game, 2457 for Steam's query protocol and 2458 for the RPC the map needs - and the map's own port is published to loopback, so nginx is the only route to it. See `openspec/specs/valheim/spec.md` for the rest.
 
 == License
 
@@ -206,7 +209,7 @@ See link:{url-doc-environment-setup} for details.
 
 == Project Status
 
-:url-doc-status: doc/STATUS.adoc[Status]
-:url-doc-todo: doc/TODO.adoc[TODO]
+:url-openspec-specs: openspec/specs[Specifications]
+:url-openspec-changes: openspec/changes[Changes]
 
-See link:{url-doc-status} for the current state of the implementation, and link:{url-doc-todo} for outstanding work.
+See link:{url-openspec-specs} for what the host does, one capability at a time, and link:{url-openspec-changes} for outstanding work, one change per item (`openspec list` in a checkout). Both are OpenSpec, see <<Documentation>>.

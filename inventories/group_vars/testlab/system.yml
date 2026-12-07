@@ -1,6 +1,6 @@
 # Mirrors roles/system/defaults/main.yml, because an inventory dict
 # REPLACES the role default rather than merging into it. See
-# doc/STATUS.adoc.
+# openspec/specs/inventory/spec.md.
 system:
   # Same as the role default - see there for why.
   kernel_modules_disabled:

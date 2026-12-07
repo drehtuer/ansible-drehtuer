@@ -7,8 +7,8 @@
 # intends: a verifier without Ed25519 counts that signature as
 # unverifiable and goes on to the next, and DMARC passes on any one
 # aligned signature that verifies. Ed25519 alone is not enough -
-# Gmail, Microsoft 365 and Yahoo do not check it (see the 2026-08-16
-# rotation in doc/STATUS.adoc).
+# Gmail, Microsoft 365 and Yahoo do not check it, and answer
+# `dkim=neutral (no key)` as if nothing were published.
 #
 # The domain blocks below are generated from the same
 # `[domain] + domain_aliases` list, and the paths from the same
@@ -31,7 +31,7 @@ sign_authenticated = true;
 # no error. Turning it on loses little: allow_hdrfrom_mismatch stays
 # false, so the From domain must match the envelope's, and a domain with
 # no key is not signed. What this check would add is already missing -
-# see doc/TODO.adoc on sender login maps.
+# see openspec/changes/bind-header-from-to-login/.
 allow_username_mismatch = true;
 
 # Do not sign as a domain we hold no key for, rather than failing the

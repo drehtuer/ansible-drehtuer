@@ -2,9 +2,8 @@
 {{ ansible_managed | comment }}
 # An additional config file, not config.php. Nextcloud reads every
 # config/*.config.php after config.php and only ever writes back to
-# config.php itself, so these settings survive the (still manual, see
-# doc/TODO.adoc) web installer and any occ run without this role
-# having to own the whole configuration.
+# config.php itself, so these settings survive the installer and any
+# occ run without this role having to own the whole configuration.
 #
 # APCu is the local cache; Redis is the shared instance from the
 # database role and provides the distributed cache and the file

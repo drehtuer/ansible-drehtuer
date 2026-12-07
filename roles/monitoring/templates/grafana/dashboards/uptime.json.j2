@@ -24,7 +24,8 @@
   a process has been running. That is a deliberate limit rather than
   an oversight: per-unit start times would need node_exporter's
   `--collector.systemd.enable-start-time-metrics`, which is off by
-  default and unverified on this host. See doc/TODO.adoc.
+  default and unverified on this host. See
+  openspec/changes/add-unit-start-time-metrics/.
 
   Read the percentages with one caveat: they average the samples
   Prometheus actually recorded, so a window in which Prometheus itself

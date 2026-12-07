@@ -1,8 +1,8 @@
 # Needs roles/docker (the engine and Compose v2), roles/fail2ban (the
 # socket this is a front end for) and roles/http (nginx and the
 # certificate covering fail2ban_ui.subdomain). None of that is asserted
-# here - the repo has no umbrella playbook yet, so the ordering is
-# recorded in doc/TODO.adoc with the other constraints. NOSONAR
+# here - playbooks/site.yml runs them in that order, and the constraint
+# is in openspec/specs/host-build/spec.md with the others. NOSONAR
 - name: Create fail2ban-ui directories
   ansible.builtin.file:
     path: "{{ item.path }}"

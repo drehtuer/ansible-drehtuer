@@ -1,0 +1,50 @@
+schema: spec-driven
+
+# Replaces doc/STATUS.adoc (now openspec/specs/, one spec per capability)
+# and doc/TODO.adoc (now openspec/changes/, one change per piece of open
+# work). `invoke lint-specs` validates the tree with --strict, and
+# `invoke docs` renders both into the documentation site.
+
+context: |
+  Ansible configuration for one production host, `carcosa` (Ubuntu 26.04),
+  serving drehtuer.net and drehtuer.de, plus disposable lab hosts in the
+  `testlab` group (see .claude/skills/testlab). .claude/CLAUDE.adoc holds
+  the repository's rules; the hard ones for any artifact here:
+  - Never read, print or copy vault/secret.txt, and never write a secret,
+    private key, personal name or email address into a spec or change.
+    Public material (DS records, public DKIM keys, host names) is fine.
+  - Capabilities are named after the role they describe (kebab-case:
+    `deploy-stamp`, `fail2ban-ui`), plus a few cross-cutting ones
+    (`served-domains`, `host-build`, `tooling-and-ci`, `testing`,
+    `secrets`, `inventory`, `post-quantum-key-exchange`, `documentation`).
+    Reuse an existing capability rather than adding a near-duplicate.
+  - Every playbook is `hosts: all`; deploys go through `invoke run-playbook
+    --playbook=playbooks/<role>.yml --hosts=<group>`, lab first
+    (`testlab_vm`), production (`production`) only once the lab run is good.
+  - Work happens on a branch, never on main; documentation prose outside
+    openspec/ stays AsciiDoc.
+
+rules:
+  proposal:
+    - Keep every fact needed to do the work - values, commands, file
+      paths, ordering warnings and traps - and drop the story of how it
+      was found.
+    - Say which host the change is verified on, and whether it needs a
+      maintenance window or an ordering across several playbooks.
+  specs:
+    - Specs state current, verified behavior of the configured host and
+      the roles' guarantees, grounded in the role code. No dates,
+      measurements or verification anecdotes - git history keeps those.
+    - Keep operational traps and ordering constraints as requirements;
+      they are the reason most requirements exist.
+  tasks:
+    - End with the verification on the host that lets the change be
+      archived (lab first where the lab can show it, then production).
+    - Include `invoke lint` and, where templates change, `invoke
+      test-static`.
+
+operations:
+  archive:
+    guidance:
+      - Archive a change only once its outcome is verified on the host,
+        not when the code is written or merged.

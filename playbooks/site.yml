@@ -1,11 +1,11 @@
 # Every role this host needs, in an order that works on a machine with
 # nothing on it yet.
 #
-# This is the umbrella `doc/TODO.adoc` has wanted for a long time. What
-# it replaces is not "running the playbooks by hand" but the ordering
-# living in someone's memory and in a shell array inside a Claude
-# skill: six constraints are recorded in `doc/STATUS.adoc` and each has
-# bitten a from-scratch provision or would.
+# What it replaces is not "running the playbooks by hand" but the
+# ordering living in someone's memory and in a shell array inside a
+# Claude skill. The ordering constraints are requirements in
+# openspec/specs/host-build/spec.md, and each has bitten a
+# from-scratch provision or would.
 #
 # The order below is that array's, with two changes, and both are
 # corrections rather than preferences:

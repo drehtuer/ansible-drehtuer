@@ -1,4 +1,4 @@
-dns:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+dns:  # noqa: var-naming[no-role-prefix] - one dict per role
   vpn:
     # Off by default: unbound answers on loopback alone, which is what
     # every host that is not a VPN gateway wants. Switched on, it also

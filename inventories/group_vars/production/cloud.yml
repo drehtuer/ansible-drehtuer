@@ -90,7 +90,8 @@ cloud:
     port: 7867
   # Off, after the Mail app's importance classifier was found tagging
   # inbound mail with the IMAP keyword `$label1` - which Thunderbird
-  # renders as its own "Important" tag. See doc/STATUS.adoc.
+  # renders as its own "Important" tag. See
+  # openspec/specs/cloud/spec.md.
   apps:
     - calendar
     - checksum

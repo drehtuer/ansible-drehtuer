@@ -1,8 +1,8 @@
 # Needs roles/docker (the engine and Compose v2) and roles/http
 # (nginx, the WebSocket upgrade map, and the certificate covering
 # valheim.webmap.subdomain). Neither is asserted here - the ordering
-# lives in playbooks/valheim.yml and in doc/STATUS.adoc with the other
-# constraints.
+# lives in playbooks/valheim.yml and in
+# openspec/specs/host-build/spec.md with the other constraints.
 #
 # It also needs the three UDP game ports in firewall.docker.published,
 # which belongs to roles/firewall and is deliberately not duplicated

@@ -1,5 +1,5 @@
 # Override with own variables
-apt:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+apt:  # noqa: var-naming[no-role-prefix] - one dict per role
   unattended:
     # Take -updates as well as -security. Ubuntu does not always put a
     # security fix in -security first: the kernel for CVE-2026-98432

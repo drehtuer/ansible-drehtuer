@@ -1,4 +1,4 @@
-pro:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+pro:  # noqa: var-naming[no-role-prefix] - one dict per role
   # The Pro services to have enabled. esm-apps is the reason this role
   # exists: Canonical publishes security fixes for packages from
   # universe - NSD, ImageMagick among them - only there. esm-infra is

@@ -11,12 +11,11 @@
 #   nginx-404        /var/log/nginx/access.log   roles/http
 #   dovecot          /var/log/dovecot.log        roles/imap
 #
-# `doc/STATUS.adoc` has recorded the nginx half of that for some time.
-# The Dovecot half is the same constraint and was not written down: it
-# exists because `roles/imap` sets `log_path` in dovecot.conf, which is
-# what moves Dovecot off syslog and into a file of its own. So fail2ban
-# has to follow `site-mail.yml` as well as `site-web.yml`, and that is
-# why it is not in either.
+# The Dovecot log exists only because `roles/imap` sets `log_path` in
+# dovecot.conf, which moves Dovecot off syslog and into a file of its
+# own. So fail2ban has to follow `site-mail.yml` as well as
+# `site-web.yml`, and that is why it is not in either. The constraint
+# is a requirement in openspec/specs/host-build/spec.md.
 #
 # `fail2ban_ui` last, needing the engine from `site-platform.yml`, the
 # control socket from the role above it, and nginx plus a certificate

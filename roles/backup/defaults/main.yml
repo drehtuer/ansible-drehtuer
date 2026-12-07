@@ -1,4 +1,4 @@
-backup:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+backup:  # noqa: var-naming[no-role-prefix] - one dict per role
   # Where restic keeps its repository. A local path today, on the same
   # 3.6 TB disk the data is on - which is the deliberate scope of this
   # tier and not an oversight: it covers a bad upgrade and a mistaken

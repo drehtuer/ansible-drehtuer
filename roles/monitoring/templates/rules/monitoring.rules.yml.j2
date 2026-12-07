@@ -19,7 +19,8 @@ groups:
       #
       # The gap this does not close: a host that is off, or off the
       # network, sends nothing at all and the silence looks the same.
-      # Closing that needs something off-host. See doc/TODO.adoc.
+      # Closing that needs something off-host. See
+      # openspec/changes/add-off-host-dead-mans-switch/.
       - alert: Watchdog
         expr: vector(1)
         labels:

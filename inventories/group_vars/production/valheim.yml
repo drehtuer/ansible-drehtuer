@@ -2,7 +2,8 @@
 # exposed; the mods it runs are in valheim_mods, in the role defaults.
 # Mirrors roles/valheim/defaults/main.yml, because an inventory
 # dict REPLACES the role default rather than merging into it - so this
-# file has to repeat every key the role reads. See doc/STATUS.adoc.
+# file has to repeat every key the role reads. See
+# openspec/specs/inventory/spec.md.
 #
 # It lives in group_vars/production/ rather than group_vars/all/
 # because of what is vaulted in it: the join password and the admin
@@ -24,7 +25,9 @@ valheim:
     #
     # Yggdrasil since 2026-10-05, generated fresh with the mods in
     # valheim_mods. Its vanilla predecessor, Midgard, is still in
-    # worlds_local and archived beside it - see doc/STATUS.adoc.
+    # worlds_local, and kept vanilla as
+    # config_dir/archive/Midgard-20261005-vanilla.tar.gz - loading it
+    # here would load it with the mods.
     world: Yggdrasil
     # The only way in: the server is not listed, so players reach it
     # with Join by IP and this. Rotate with
@@ -75,7 +78,7 @@ valheim:
     # server takes them here and nowhere else, since the client's
     # world-settings screen only appears when creating a world
     # locally and a player joining this one never sees it. See
-    # doc/STATUS.adoc.
+    # openspec/specs/valheim/spec.md.
     #
     # ORDER MATTERS AND FAILS SILENTLY. A `-preset` overwrites every
     # modifier that came before it, logging nothing, so `-preset`

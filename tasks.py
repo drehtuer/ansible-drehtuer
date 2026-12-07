@@ -11,6 +11,7 @@ for complex parameters.
 import hashlib
 import io
 import json
+import os
 import re
 import time
 import urllib.error
@@ -33,9 +34,16 @@ ACTIONLINT_BIN = 'actionlint'
 ZIZMOR_BIN = 'zizmor'
 ASCIIDOCTOR_BIN = 'asciidoctor'
 ANTORA_BIN = 'antora'
-# Converts Markdown to AsciiDoc, so the skill pages go through the
-# same renderer as everything else rather than a second one.
+# Converts Markdown to AsciiDoc, so the skill pages and the OpenSpec
+# tree go through the same renderer as everything else rather than a
+# second one.
 KRAMDOC_BIN = 'kramdoc'
+# Validates the OpenSpec tree, from package-lock.json like antora.
+OPENSPEC_BIN = 'openspec'
+# OpenSpec reports usage to its developers unless told not to. Nothing
+# about this repository is theirs to collect, so every openspec run
+# started from here has it off.
+os.environ.setdefault('OPENSPEC_TELEMETRY', '0')
 MOLECULE_BIN = 'molecule'
 
 # Every tool above comes from the Dev Container: the image itself, or
@@ -83,11 +91,11 @@ SHELL_SHEBANG = re.compile(r'^#! ?/[^ ]*/(env +)?(ba)?sh( |$)')
 # tool: `playbooks/site.yml` builds a *host*, and these two must not be
 # confused when someone greps for "site".
 DOCS_OUT_DIR = 'public'
-# Antora insists on `modules/<name>/pages/`, and moving doc/ into it
-# would invalidate 179 references to `doc/*.adoc` spread over 86 files
-# - role comments, playbooks, inventory, this file. The component is
-# therefore assembled here from the sources rather than the sources
-# being rearranged to suit the tool.
+# Antora insists on `modules/<name>/pages/`, and moving doc/ and
+# openspec/ into it would invalidate the references to them spread over
+# roles, playbooks, inventory and this file. The component is therefore
+# assembled here from the sources rather than the sources being
+# rearranged to suit the tool.
 ANTORA_BUILD_DIR = 'build/antora'
 ANTORA_PLAYBOOK = 'antora-playbook.yml'
 LICENSE = 'LICENSE'
@@ -95,6 +103,14 @@ DOCS_DIR = 'doc'
 README = 'README.adoc'
 SKILLS_DIR = '.claude/skills'
 SKILLS_GLOB = '*/SKILL.md'
+# What the host does and what is still to do, as OpenSpec: one spec per
+# capability, one change per piece of open work. Markdown, because
+# OpenSpec reads nothing else. Changes under `archive/` are finished
+# work and are not published.
+OPENSPEC_DIR = 'openspec'
+SPECS_GLOB = 'specs/*/spec.md'
+CHANGES_DIR = f'{OPENSPEC_DIR}/changes'
+CHANGES_ARCHIVE = 'archive'
 ATTRIBUTES_PAGE = 'doc/.attributes-page.adoc'
 ASK_PASS = '--ask-pass'
 ASK_BECOME_PASS = '--ask-become-pass'
@@ -390,9 +406,8 @@ def docs_lint_cmds() -> list[list[str]]:
       # a dead link and reported nowhere - see
       # doc/TESTING.adoc.
       '--failure-level=WARN',
-      # Rendered only to find faults. Publishing
-      # the pages is separate work, tracked in
-      # doc/TODO.adoc.
+      # Rendered only to find faults; `invoke
+      # docs` is what publishes them.
       '--out-file',
       '/dev/null',
       *files,
@@ -547,6 +562,28 @@ def workflow_lint_cmds() -> list[list[str]]:
   ]
 
 
+def specs_lint_cmds() -> list[list[str]]:
+  """
+  Commands to validate the OpenSpec tree.
+
+  `--strict` turns OpenSpec's warnings into
+  failures - a scenario with no WHEN/THEN, an
+  over-long requirement, a too-brief Purpose -
+  for the same reason as `yamllint --strict`.
+  `--no-interactive` because a linter must
+  never stop to ask.
+  """
+  return [
+    [
+      OPENSPEC_BIN,
+      'validate',
+      '--all',
+      '--strict',
+      '--no-interactive',
+    ],
+  ]
+
+
 @task
 def lint_yaml(
   ctx: context,
@@ -621,6 +658,17 @@ def lint_docs(
 
 
 @task
+def lint_specs(
+  ctx: context,
+) -> None:
+  """
+  Validate the OpenSpec specs and changes via
+  `openspec validate`.
+  """
+  run_linters(ctx, specs_lint_cmds())
+
+
+@task
 def lint(
   ctx: context,
   fix: bool = False,
@@ -631,9 +679,9 @@ def lint(
   With `--fix`, apply the fixes the linters
   can make on their own instead of only
   reporting them. `lint-shell`,
-  `lint-workflows`, `lint-hygiene` and
-  `lint-docs` have no such mode and run
-  unchanged either way.
+  `lint-workflows`, `lint-hygiene`,
+  `lint-docs` and `lint-specs` have no such
+  mode and run unchanged either way.
   """
   run_linters(
     ctx,
@@ -643,7 +691,8 @@ def lint(
     + shell_lint_cmds(ctx)
     + workflow_lint_cmds()
     + hygiene_lint_cmds()
-    + docs_lint_cmds(),
+    + docs_lint_cmds()
+    + specs_lint_cmds(),
   )
 
 
@@ -690,7 +739,7 @@ def antora_page(
   """
   Adapt one source page to what Antora expects.
 
-  Five rewrites, each covering something Antora resolves differently
+  Six rewrites, each covering something Antora resolves differently
   from a bare asciidoctor run, and all of them done here rather than in
   the sources - because the sources are also read on GitHub, where the
   current form is the one that works.
@@ -704,8 +753,8 @@ def antora_page(
   component.
 
   The rest turn `link:` into `xref:`. The links are written through
-  attributes - `:url-doc-status: doc/STATUS.adoc[Status]` and then
-  `link:{url-doc-status}` - so the path has to be stripped in the
+  attributes - `:url-doc-testing: doc/TESTING.adoc[Testing]` and then
+  `link:{url-doc-testing}` - so the path has to be stripped in the
   attribute *definition* while the macro is switched at the point of
   use. A regex over the macro alone would never see the path.
   """
@@ -721,15 +770,209 @@ def antora_page(
       r'(^:url-skill-[a-z-]+:\s*)\.claude/skills/([a-z-]+)/SKILL\.md',
       r'\1skill-\2.adoc',
     ),
+    # `:url-openspec-specs: openspec/specs[..]` -> the index page the
+    # OpenSpec tree is rendered into. On GitHub it is the directory.
+    (r'(^:url-openspec-([a-z]+):\s*)openspec/[a-z]+', r'\1\2.adoc'),
     # The trailing hyphen matters: without it this also matches
     # `link:{url-docker}`, which is an external URL, and Antora then
     # reports "target of xref not found: https://www.docker.com".
-    (r'link:\{url-(doc|skill)-', r'xref:{url-\1-'),
+    (r'link:\{url-(doc|skill|openspec)-', r'xref:{url-\1-'),
   ]
   for pattern, replacement in rules:
     text = re.sub(pattern, replacement, text, flags=re.M)
 
   return text
+
+
+def spec_sources() -> list[Path]:
+  """
+  List the OpenSpec main specs, one per capability.
+  """
+  return sorted(Path(OPENSPEC_DIR).glob(SPECS_GLOB))
+
+
+def change_dirs() -> list[Path]:
+  """
+  List the open OpenSpec changes.
+
+  A directory counts once it has a proposal, which is the artifact every
+  other one builds on; `archive/` holds finished work and is skipped.
+  """
+  root = Path(CHANGES_DIR)
+  if not root.is_dir():
+    return []
+
+  return sorted(
+    path
+    for path in root.iterdir()
+    if path.is_dir()
+    and path.name != CHANGES_ARCHIVE
+    and (path / 'proposal.md').is_file()
+  )
+
+
+def nest_headings(
+  markdown: str,
+  top: int,
+) -> str:
+  """
+  Shift the Markdown headings so the shallowest becomes level `top`.
+
+  A change is published as one page, so its design, tasks and spec
+  deltas - each a document with its own top heading - have to become
+  sections of the proposal. Shifting by the shallowest heading rather
+  than by a fixed amount keeps the levels contiguous whether or not a
+  file opens with a title, which asciidoctor requires. Lines inside a
+  fenced code block are left alone.
+  """
+  heading = re.compile(r'^(#{1,6}) ')
+  fenced = False
+  levels = []
+  for line in markdown.splitlines():
+    if line.startswith('```'):
+      fenced = not fenced
+    elif not fenced and (match := heading.match(line)):
+      levels.append(len(match.group(1)))
+  if not levels:
+    return markdown
+
+  shift = top - min(levels)
+  lines = []
+  fenced = False
+  for line in markdown.splitlines():
+    if line.startswith('```'):
+      fenced = not fenced
+    elif not fenced and (match := heading.match(line)):
+      depth = min(len(match.group(1)) + shift, 6)
+      line = '#' * depth + line[len(match.group(1)) :]
+    lines.append(line)
+
+  return '\n'.join(lines) + '\n'
+
+
+def change_markdown(
+  change: Path,
+) -> str:
+  """
+  Join one change into a single Markdown document.
+
+  The proposal comes first and supplies the page title, then the design
+  and the task list, then each spec delta the change carries.
+  """
+  proposal = (change / 'proposal.md').read_text()
+  if not proposal.startswith('# '):
+    proposal = f'# {change.name}\n\n{nest_headings(proposal, 2)}'
+  parts = [proposal]
+  for name in ('design.md', 'tasks.md'):
+    path = change / name
+    if path.is_file():
+      parts.append(nest_headings(path.read_text(), 2))
+  for delta in sorted((change / 'specs').glob('**/spec.md')):
+    capability = delta.parent.relative_to(change / 'specs')
+    parts.append(f'## Spec delta: {capability}\n')
+    parts.append(nest_headings(delta.read_text(), 3))
+
+  return '\n'.join(parts)
+
+
+def markdown_title(
+  markdown: str,
+  fallback: str,
+) -> str:
+  """
+  Return the first level-one heading of a Markdown document.
+  """
+  match = re.search(r'^# (.+)$', markdown, flags=re.M)
+  return match.group(1).strip() if match else fallback
+
+
+def spec_purpose(
+  markdown: str,
+) -> str:
+  """
+  Return the first paragraph of a spec's `## Purpose` section.
+  """
+  match = re.search(r'^## Purpose\n+(.+?)(?:\n\n|\n#|$)', markdown, re.M | re.S)
+  return ' '.join(match.group(1).split()) if match else ''
+
+
+def kramdoc(
+  ctx: context,
+  markdown: str,
+) -> str:
+  """
+  Convert Markdown to AsciiDoc with kramdoc.
+  """
+  work = Path(mkdtemp())
+  source = work / 'page.md'
+  converted = work / 'page.adoc'
+  source.write_text(markdown)
+  ctx_run(ctx, [KRAMDOC_BIN, '--output', str(converted), str(source)])
+  text = converted.read_text()
+  rmtree(work, ignore_errors=True)
+
+  return text
+
+
+def openspec_pages(
+  ctx: context,
+  pages: Path,
+) -> list[str]:
+  """
+  Render the OpenSpec tree into pages and return their names.
+
+  Each spec becomes `spec-<capability>.adoc` and each open change
+  `change-<name>.adoc`, with an index page for each kind. The Markdown
+  is the source of truth and is never edited to suit the site: the
+  conversion happens here, through kramdoc, like the skills.
+  """
+  written = []
+
+  specs = []
+  for source in spec_sources():
+    capability = source.parent.name
+    markdown = source.read_text()
+    name = f'spec-{capability}.adoc'
+    (pages / name).write_text(kramdoc(ctx, markdown))
+    specs.append((name, capability, spec_purpose(markdown)))
+    written.append(name)
+
+  changes = []
+  for change in change_dirs():
+    markdown = change_markdown(change)
+    name = f'change-{change.name}.adoc'
+    (pages / name).write_text(kramdoc(ctx, markdown))
+    changes.append((name, markdown_title(markdown, change.name)))
+    written.append(name)
+
+  # Plain text from the specs goes into list items below. A `[` or `]`
+  # there would read as part of the xref macro, so it is escaped.
+  def item(text: str) -> str:
+    return text.replace('[', '&#91;').replace(']', '&#93;')
+
+  (pages / 'specs.adoc').write_text(
+    '= Specifications\n\n'
+    'What the host does, one capability per page: requirements, each '
+    'with the scenarios that show it. The source is '
+    '`openspec/specs/<capability>/spec.md`, and it changes through the '
+    'changes in xref:changes.adoc[].\n\n'
+    + ''.join(
+      f'* xref:{name}[{capability}]'
+      + (f' - {item(purpose)}' if purpose else '')
+      + '\n'
+      for name, capability, purpose in specs
+    )
+  )
+  (pages / 'changes.adoc').write_text(
+    '= Changes\n\n'
+    'Open work, one change per page: why, what, the tasks and how it is '
+    'verified, and any spec deltas. The source is '
+    '`openspec/changes/<name>/`. A change is archived once its outcome '
+    'is verified on the host, not when the code is written.\n\n'
+    + ''.join(f'* xref:{name}[{item(title)}]\n' for name, title in changes)
+  )
+
+  return ['specs.adoc', 'changes.adoc', *written]
 
 
 def antora_component(
@@ -738,8 +981,9 @@ def antora_component(
   """
   Assemble the Antora component and return its page names.
 
-  README becomes `index.adoc`, each page under doc/ keeps its name, and
-  each Markdown skill is converted by kramdoc into `skill-<name>.adoc`.
+  README becomes `index.adoc`, each page under doc/ keeps its name, each
+  Markdown skill is converted by kramdoc into `skill-<name>.adoc`, and
+  the OpenSpec tree into the pages `openspec_pages` names.
   """
   root = Path(ANTORA_BUILD_DIR)
   rmtree(root, ignore_errors=True)
@@ -779,6 +1023,8 @@ def antora_component(
     rmtree(converted.parent, ignore_errors=True)
     written.append(name)
 
+  written.extend(openspec_pages(ctx, pages))
+
   return written
 
 
@@ -789,22 +1035,36 @@ def antora_nav(
   Build the navigation Antora renders down the side.
 
   Ordered deliberately rather than alphabetically: the overview first,
-  then what the host *is*, then how it is worked on, then the skills.
-  A page that appears here and nowhere else is still reachable, which
-  is what stops a new page becoming an orphan by omission.
+  then what the host *is* (the specs), then what is still to do (the
+  changes), then how it is worked on, then the skills. Specs and
+  changes are nested under their index pages. A page that appears here
+  and nowhere else is still reachable, which is what stops a new page
+  becoming an orphan by omission.
   """
+  nested = {
+    'specs.adoc': sorted(name for name in pages if name.startswith('spec-')),
+    'changes.adoc': sorted(
+      name for name in pages if name.startswith('change-')
+    ),
+  }
   order = [
     'index.adoc',
-    'STATUS.adoc',
+    'specs.adoc',
+    'changes.adoc',
     'BACKUP.adoc',
     'TESTING.adoc',
-    'TODO.adoc',
     'environment-setup.adoc',
   ]
+  children = {name for names in nested.values() for name in names}
   known = [name for name in order if name in pages]
-  rest = sorted(set(pages) - set(known))
+  rest = sorted(set(pages) - set(known) - children)
 
-  return ''.join(f'* xref:{name}[]\n' for name in known + rest)
+  lines = []
+  for name in known + rest:
+    lines.append(f'* xref:{name}[]\n')
+    lines.extend(f'** xref:{child}[]\n' for child in nested.get(name, []))
+
+  return ''.join(lines)
 
 
 def strip_local_edit_links(

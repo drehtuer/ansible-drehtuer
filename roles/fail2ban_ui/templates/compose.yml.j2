@@ -25,7 +25,8 @@
 # experimental and advises against on production systems - and here it
 # would fight `roles/fail2ban`, which owns jail.local and re-templates
 # it on every run. Note that the UI writes to that same file for its
-# Global Settings even without the flag; see doc/STATUS.adoc.
+# Global Settings even without the flag; see
+# openspec/specs/fail2ban-ui/spec.md.
 #
 # `CONTAINER` is deliberately not set: the image's own Dockerfile sets
 # it, and upstream documents that setting or unsetting it by hand

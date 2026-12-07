@@ -1,4 +1,4 @@
-monitoring:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+monitoring:  # noqa: var-naming[no-role-prefix] - one dict per role
   # Collection and mail alerting (phase 1) plus the Grafana frontend
   # at status.<domain> (phase 2). Every listener is still on loopback
   # and roles/firewall opens no port for any of them - nginx is the
@@ -8,7 +8,8 @@ monitoring:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
   # which exists because the Grafana admin password belongs in
   # inventory rather than in a role default. That file REPLACES this
   # dict rather than merging into it, so anything added here has to be
-  # added there too or the role stops seeing it. See doc/STATUS.adoc.
+  # added there too or the role stops seeing it. See
+  # openspec/specs/inventory/spec.md.
   # The vhost all three of these are served under. Promoted out of
   # the grafana block once Prometheus and Alertmanager joined it there:
   # it names the site, not any one of the apps on it.
@@ -109,8 +110,7 @@ monitoring:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
     # installed and running. unattended-upgrades is what installs
     # fixes; this is what notices when it stops doing so. The
     # nginx2root fix arrived on its own, but CVE-2026-98432 sat in
-    # noble-updates for nights with nothing to say so - see
-    # doc/STATUS.adoc.
+    # noble-updates for nights with nothing to say so.
     #
     # The notices come from Canonical's OVAL feed, checked locally
     # with oscap. Fetched only when it changed upstream, and evaluated
@@ -308,8 +308,9 @@ monitoring:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
     # and on by default in 1.10 (26.04), and passing the flag is a
     # no-op where it is already on. It is what turns "no unit is in
     # the failed state" into a continuously checked invariant instead
-    # of something someone remembers to run - see the
-    # unbound-resolvconf story in doc/STATUS.adoc.
+    # of something someone remembers to run. A failed
+    # unbound-resolvconf unit once sat unnoticed for months because
+    # nothing checked.
     collectors:
       - systemd
     # Where a script may drop a .prom file for anything that has no

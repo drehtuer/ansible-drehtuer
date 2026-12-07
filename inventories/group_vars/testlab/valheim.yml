@@ -2,7 +2,7 @@
 # proven on a disposable host before carcosa sees it (see
 # .claude/skills/testlab/). Mirrors roles/valheim/defaults/main.yml,
 # because an inventory dict REPLACES the role default rather than
-# merging into it. See doc/STATUS.adoc.
+# merging into it. See openspec/specs/inventory/spec.md.
 #
 # Its own password, its own world: nothing here is shared with
 # production, which is the whole point of the file existing separately.

@@ -1,4 +1,4 @@
-wireguard:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+wireguard:  # noqa: var-naming[no-role-prefix] - one dict per role
   interface: wg0
   # The registered WireGuard port. `redirect_port` below is the
   # fallback for networks that allow nothing but 443 outbound; the

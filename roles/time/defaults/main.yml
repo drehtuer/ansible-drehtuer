@@ -1,4 +1,4 @@
-time:  # noqa: var-naming[no-role-prefix] - see doc/STATUS.adoc
+time:  # noqa: var-naming[no-role-prefix] - one dict per role
   ntp:
     server:
       - 0.de.pool.ntp.org

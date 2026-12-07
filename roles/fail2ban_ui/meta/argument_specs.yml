@@ -13,7 +13,7 @@ argument_specs:
       - The UI also writes its Global Settings into the same
         jail.local that roles/fail2ban templates, so changes made
         there are reverted by the next run of that role. See
-        doc/STATUS.adoc.
+        openspec/specs/fail2ban-ui/spec.md.
     options:
       http:
         type: dict

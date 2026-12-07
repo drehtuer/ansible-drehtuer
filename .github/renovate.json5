@@ -100,7 +100,7 @@
       separateMultipleMajor: true,
       prBodyNotes: [
         '**Update `checksum` by hand before merging**, in every file this PR touches - Renovate cannot compute it. Take it from `https://download.nextcloud.com/server/releases/nextcloud-{{{newVersion}}}.tar.bz2.sha256`. Without it the deploy fails at the download, before anything on the host is changed. The *Pinned checksums* check fails this PR until it is done.',
-        'Check every enabled app has a release for the new version first: the 35 upgrade disabled KeeWeb. See `doc/TODO.adoc`.',
+        'Check every enabled app has a release for the new version first: the 35 upgrade disabled KeeWeb. See `openspec/changes/resolve-keeweb-after-nextcloud-35/`.',
       ],
     },
     {
@@ -121,7 +121,8 @@
     },
     {
       // 5.x is a redirect to ansible.mysql. Moving there means renaming
-      // every community.mysql.* call in the roles - doc/TODO.adoc.
+      // every community.mysql.* call in the roles - see
+      // openspec/changes/migrate-mysql-modules-to-ansible-mysql/.
       matchDatasources: ['galaxy-collection'],
       matchPackageNames: ['community.mysql'],
       allowedVersions: '<5',
