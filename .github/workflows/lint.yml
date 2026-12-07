@@ -35,7 +35,7 @@ jobs:
       # One unbreakable word on a line of its own, which yamllint
       # allows past 80 columns.
       image: >-
-        ghcr.io/drehtuer/ansible:latest@sha256:a29d522054cdad932b28c0283cb91411133ce3c186b7244ff90e32d63aa55cc5
+        ghcr.io/drehtuer/ansible:latest@sha256:18185bfb14ce5f4d1ba51bc6756b3309f634bc8ace7229e5f3e2597c92167a6b
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -70,7 +70,7 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: >-
-        ghcr.io/drehtuer/ansible:latest@sha256:a29d522054cdad932b28c0283cb91411133ce3c186b7244ff90e32d63aa55cc5
+        ghcr.io/drehtuer/ansible:latest@sha256:18185bfb14ce5f4d1ba51bc6756b3309f634bc8ace7229e5f3e2597c92167a6b
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,7 +92,7 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: >-
-        ghcr.io/drehtuer/ansible:latest@sha256:a29d522054cdad932b28c0283cb91411133ce3c186b7244ff90e32d63aa55cc5
+        ghcr.io/drehtuer/ansible:latest@sha256:18185bfb14ce5f4d1ba51bc6756b3309f634bc8ace7229e5f3e2597c92167a6b
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,7 +146,7 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: >-
-        ghcr.io/drehtuer/ansible:latest@sha256:a29d522054cdad932b28c0283cb91411133ce3c186b7244ff90e32d63aa55cc5
+        ghcr.io/drehtuer/ansible:latest@sha256:18185bfb14ce5f4d1ba51bc6756b3309f634bc8ace7229e5f3e2597c92167a6b
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -171,7 +171,7 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: >-
-        ghcr.io/drehtuer/ansible:latest@sha256:a29d522054cdad932b28c0283cb91411133ce3c186b7244ff90e32d63aa55cc5
+        ghcr.io/drehtuer/ansible:latest@sha256:18185bfb14ce5f4d1ba51bc6756b3309f634bc8ace7229e5f3e2597c92167a6b
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -201,7 +201,7 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: >-
-        ghcr.io/drehtuer/ansible:latest@sha256:a29d522054cdad932b28c0283cb91411133ce3c186b7244ff90e32d63aa55cc5
+        ghcr.io/drehtuer/ansible:latest@sha256:18185bfb14ce5f4d1ba51bc6756b3309f634bc8ace7229e5f3e2597c92167a6b
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
