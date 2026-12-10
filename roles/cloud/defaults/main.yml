@@ -11,7 +11,7 @@ cloud:  # noqa: var-naming[no-role-prefix] - one dict per role
     # Pinned rather than tracking `latest`, so a rebuild produces the
     # same version and the checksum below can be verified.
     # renovate: datasource=github-releases depName=nextcloud/server
-    version: "35.0.3"
+    version: "35.0.4"
     checksum: "58401440ce81b7f8d445a8c2a8027572b616ef83592f96b121fd15ec8a1aed35"
     path: /var/www/nextcloud
     # Nextcloud's own recommendation for the background job.
