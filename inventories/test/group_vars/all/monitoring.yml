@@ -16,7 +16,7 @@ monitoring:
     # Upstream release rather than the distro package: the packaged
     # server ships no modern web UI. See roles/monitoring/tasks.
     # renovate: datasource=github-releases depName=prometheus/prometheus
-    version: "3.16.0"
+    version: "3.17.0"
     checksums:
       amd64: 68727009472a2c02e1ff7f062fd5b3e637285bffc8fc2d340c76fb449d6e0f34
       arm64: fd8571b8162f4020232d886f17340bcf92e1722985ae3b4c1d096157826c0fbe
