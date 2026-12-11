@@ -40,8 +40,8 @@ cloud:
     # updater, or the host runs ahead of this pin - see the guard there.
     # Checksum from download.nextcloud.com/server/releases/<archive>.sha256.
     # renovate: datasource=github-releases depName=nextcloud/server
-    version: "35.0.3"
-    checksum: "58401440ce81b7f8d445a8c2a8027572b616ef83592f96b121fd15ec8a1aed35"
+    version: "35.0.4"
+    checksum: "512ba61a58aa033d42c1fe672637c26c3826b78684e18260f1447a55d3d1d5ec"
     path: /var/www/nextcloud
     cron_minute: "*/5"
     # Overriding `cloud` replaces the role default wholesale, so

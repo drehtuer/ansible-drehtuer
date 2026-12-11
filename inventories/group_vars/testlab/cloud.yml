@@ -21,9 +21,9 @@ cloud:
         34343965666531643161623262626632373131633232636432313837656338356463
   nextcloud:
     # renovate: datasource=github-releases depName=nextcloud/server
-    version: "35.0.3"
+    version: "35.0.4"
     checksum: >-
-      58401440ce81b7f8d445a8c2a8027572b616ef83592f96b121fd15ec8a1aed35
+      512ba61a58aa033d42c1fe672637c26c3826b78684e18260f1447a55d3d1d5ec
     path: /var/www/nextcloud
     cron_minute: "*/5"
     # Overriding `cloud` replaces the role default wholesale, so
