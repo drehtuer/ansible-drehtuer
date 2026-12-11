@@ -11,7 +11,7 @@ Generating the replacements also showed that `new-peer-local.sh` no longer works
 - `new-peer-local.sh` reads the inventory with `ansible-inventory --host <host> --output <tempfile>` (the `--output` file is not masked), follows bare `{{ var }}` references itself and decrypts vaulted values with `ansible-vault decrypt --output -` straight into `wg pubkey`.
 - `new-peer-local.sh ... --lan <router-lan-address>/<prefix>` generates a router configuration for the FRITZ!Box import: `Address` is the router's own LAN address, `AllowedIPs` is the tunnel network `10.7.0.0/24` only, no `DNS`, no `MTU`, no comments, IPv4 only. The printed inventory entry carries the LAN as `networks`.
 - `wireguard.peers[].networks` (optional, default `[]`): added to that peer's server-side `AllowedIPs`, so `carcosa` accepts traffic from the router's LAN and wg-quick routes the LAN back into the tunnel. The duplicate-address check covers networks too.
-- New keys and preshared keys for `Cthugha` (renamed from the misspelt `Chtugha`), `Hastur`, `Sho-Gath`, and a new peer `M_HvP` (`10.7.0.5`, LAN `192.168.178.0/24`), in `inventories/group_vars/production/wireguard.yml`. The server key is unchanged, so its public half in the configurations is the same as before.
+- New keys and preshared keys for `Cthugha` (renamed from the misspelt `Chtugha`), `Hastur`, `Sho-Gath`, and a new peer `M_HvP` (`10.7.0.5`, LAN `192.168.89.0/24`, router address `192.168.89.1`), in `inventories/group_vars/production/wireguard.yml`. The server key is unchanged, so its public half in the configurations is the same as before.
 
 ## Capabilities
 

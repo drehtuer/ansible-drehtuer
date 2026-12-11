@@ -10,7 +10,7 @@
 
 ## 2. Deploy
 
-- [ ] 2.1 Confirm the FRITZ!Box LAN is `192.168.178.0/24` and its address `192.168.178.1`; if not, delete `roles/wireguard/keys/M_HvP.conf`, re-run the generator with the right `--lan` and replace the entry.
+- [x] 2.1 Generate `M_HvP` for the FRITZ!Box's real LAN, `192.168.89.1/24`.
 - [ ] 2.2 `invoke run-playbook --playbook=playbooks/wireguard.yml --hosts=production`.
 - [ ] 2.3 Import the new configurations: `show-peer.sh Sho-Gath --qr` for the phone, the `.conf` files on `Cthugha` and `Hastur` (replacing the old tunnels), `M_HvP.conf` through the FRITZ!Box's WireGuard import for another router.
 
