@@ -47,10 +47,10 @@ monitoring:  # noqa: var-naming[no-role-prefix] - one dict per role
     # Checksums are the sha256 from upstream's own
     # sha256sums.txt, one per build.
     # renovate: datasource=github-releases depName=prometheus/prometheus
-    version: "3.16.0"
+    version: "3.17.0"
     checksums:
-      amd64: 68727009472a2c02e1ff7f062fd5b3e637285bffc8fc2d340c76fb449d6e0f34
-      arm64: fd8571b8162f4020232d886f17340bcf92e1722985ae3b4c1d096157826c0fbe
+      amd64: 9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
+      arm64: 149efa3659ecb9b656f49ed1c3f6527e5d069730a0f7f54e072afa8f2377ae04
     install_dir: /opt
     # The path the packaged binary defaulted to, kept so that the
     # history collected under the package carries over.
