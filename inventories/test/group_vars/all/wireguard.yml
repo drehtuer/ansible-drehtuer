@@ -22,8 +22,9 @@ wireguard:
   dns:
     - 10.7.0.1
     - fd9c:a40e:a2a8::1
-  # Two peers rather than one: a template that quietly assumed a
-  # single peer renders identically for one and wrongly for two.
+  # Two devices rather than one: a template that quietly assumed a
+  # single peer renders identically for one and wrongly for two. The
+  # router covers `networks`, which only a router peer has.
   peers:
     - name: test-laptop
       public_key: test-laptop-public-key
@@ -35,3 +36,10 @@ wireguard:
       preshared_key: test-phone-preshared-key
       ip4: 10.7.0.3
       ip6: fd9c:a40e:a2a8::3
+    - name: test-router
+      public_key: test-router-public-key
+      preshared_key: test-router-preshared-key
+      ip4: 10.7.0.4
+      ip6: fd9c:a40e:a2a8::4
+      networks:
+        - 192.168.178.0/24

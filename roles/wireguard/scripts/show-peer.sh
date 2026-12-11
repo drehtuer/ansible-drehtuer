@@ -7,7 +7,7 @@
 #
 # e.g.
 #
-#   roles/wireguard/scripts/show-peer.sh Chtugha
+#   roles/wireguard/scripts/show-peer.sh Cthugha
 #   roles/wireguard/scripts/show-peer.sh Sho-Gath --qr
 #
 # --qr renders it as a QR code, which the WireGuard app on Android and
