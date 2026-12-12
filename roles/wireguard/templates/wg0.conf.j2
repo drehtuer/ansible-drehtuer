@@ -27,10 +27,11 @@ PublicKey = {{ peer.public_key }}
 # protects traffic recorded today against a future attacker who can
 # break Curve25519.
 PresharedKey = {{ peer.preshared_key }}
-# Exactly the two addresses this peer owns, and nothing wider. On the
-# server side AllowedIPs is a routing *and* an authorisation
-# statement: a packet arriving from this peer with any other source
-# address is dropped, and traffic for these addresses is sent here.
-# One peer with 0.0.0.0/0 would claim every destination.
-AllowedIPs = {{ peer.ip4 }}/32, {{ peer.ip6 }}/128
+# Exactly the two addresses this peer owns, plus the LAN behind it if
+# it is a router, and nothing wider. On the server side AllowedIPs is
+# a routing *and* an authorisation statement: a packet arriving from
+# this peer with any other source address is dropped, and traffic for
+# these addresses is sent here - wg-quick adds the routes. One peer
+# with 0.0.0.0/0 would claim every destination.
+AllowedIPs = {{ ([peer.ip4 ~ '/32', peer.ip6 ~ '/128'] + peer.networks | default([])) | join(', ') }}
 {% endfor %}

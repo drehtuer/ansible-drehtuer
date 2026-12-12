@@ -4,7 +4,8 @@ argument_specs:
     description:
       - Terminates a full-tunnel WireGuard VPN for a small, fixed set
         of personal devices, dual stack, with peers able to reach each
-        other through this host.
+        other through this host. A peer can also be a router joining
+        its LAN to the tunnel, routing only the tunnel network.
       - Owns the interface configuration only. Forwarding rules,
         masquerading and the udp/443 redirect belong to the firewall
         role, and the resolver peers are pointed at belongs to the dns
@@ -111,3 +112,17 @@ argument_specs:
                 type: str
                 required: true
                 description: Its address in network.ip6.
+              networks:
+                type: list
+                elements: str
+                required: false
+                default: []
+                description:
+                  - For a router peer, the LAN behind it in CIDR form.
+                    Added to its AllowedIPs, so this host accepts
+                    traffic from that LAN and routes replies back
+                    through the tunnel. The role refuses a network
+                    that another peer lists too. Overlapping but
+                    different networks are not refused, as WireGuard
+                    routes those by longest prefix, so nothing is lost
+                    silently.

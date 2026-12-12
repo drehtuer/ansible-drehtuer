@@ -17,17 +17,22 @@
   # A duplicate is not rejected by wg(8) in any useful way - the second
   # peer simply never receives traffic, because AllowedIPs is a routing
   # table and the last match wins. That failure looks like one device
-  # being mysteriously unreachable, which is a bad afternoon.
+  # being mysteriously unreachable, which is a bad afternoon. A
+  # router's LAN counts too: two routers announcing the same
+  # 192.168.178.0/24 - the FRITZ!Box default - is the likeliest
+  # duplicate of all.
   ansible.builtin.assert:
     that:
       - addresses | length == addresses | unique | length
     fail_msg: >-
-      Two peers share an address in wireguard.peers.
+      Two peers share an address or a network in wireguard.peers.
     quiet: true
   vars:
     addresses: >-
       {{ (wireguard.peers | map(attribute='ip4') | list)
-         + (wireguard.peers | map(attribute='ip6') | list) }}
+         + (wireguard.peers | map(attribute='ip6') | list)
+         + (wireguard.peers | map(attribute='networks', default=[])
+            | flatten) }}
 
 - name: Install WireGuard
   # The kernel module is in-tree since 5.6, so only the userspace tools

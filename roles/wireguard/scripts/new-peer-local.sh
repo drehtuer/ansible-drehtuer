@@ -1,14 +1,32 @@
 #!/usr/bin/env bash
 #
 # Add a device that cannot run new-peer.sh on itself - a Windows box,
-# a phone - to the tunnel.
+# a phone, a router - to the tunnel.
 #
 #   new-peer-local.sh <inventory-host> <name> <tunnel-ipv4> <tunnel-ipv6>
+#     [--lan <router-lan-address>/<prefix>]
 #
 # e.g.
 #
 #   roles/wireguard/scripts/new-peer-local.sh \
-#     carcosa Chtugha 10.7.0.2 fd9c:a40e:a2a8::2
+#     carcosa Cthugha 10.7.0.2 fd9c:a40e:a2a8::2
+#   roles/wireguard/scripts/new-peer-local.sh \
+#     carcosa M_HvP 10.7.0.5 fd9c:a40e:a2a8::5 --lan 192.168.178.1/24
+#
+# Without --lan the peer is a device and gets a full tunnel: all of its
+# traffic, both families, goes through this host.
+#
+# With --lan the peer is a router joining its LAN to the tunnel, the
+# way a FRITZ!Box imports a WireGuard configuration ("Netzwerke
+# koppeln"). Only the tunnel network is routed through it - the router
+# and the machines behind it reach this host at its tunnel address and
+# use their own line for everything else. The configuration is shaped
+# for that import rather than for wg-quick: its Address is the router's
+# own LAN address, it carries no DNS or MTU, and no comments, since
+# FRITZ!OS treats the file as a LAN-LAN description and is not
+# documented to accept anything beyond the plain keys. IPv4 only, for
+# the same reason. The inventory entry gets the LAN as `networks`, so
+# the server accepts and routes it.
 #
 # The one difference from new-peer.sh is where the device's private
 # key is born: there on the device, here on the controller. What comes
@@ -36,9 +54,17 @@
 # the vault password.
 set -euo pipefail
 
-if [[ "$#" -ne 4 ]]; then
-  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2
+usage() {
+  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 1
+}
+
+if [[ "$#" -eq 4 ]]; then
+  lan=""
+elif [[ "$#" -eq 6 ]] && [[ "$5" == "--lan" ]]; then
+  lan="$6"
+else
+  usage
 fi
 
 host="$1"
@@ -57,51 +83,121 @@ for tool in wg ansible python3; do
   }
 done
 
+# The router's own address, with the prefix of the LAN it serves. The
+# network part is what the server routes to it.
+if [[ -n "${lan}" ]]; then
+  lan_network="$(
+    python3 -c '
+import ipaddress
+import sys
+
+lan = ipaddress.ip_interface(sys.argv[1])
+assert lan.version == 4
+assert lan.network.prefixlen < 31
+assert lan.ip not in (lan.network.network_address, lan.network.broadcast_address)
+print(lan.network)
+' "${lan}" 2>/dev/null
+  )" || {
+    echo "--lan wants the router's own IPv4 LAN address with its" >&2
+    echo "prefix, e.g. 192.168.178.1/24." >&2
+    exit 1
+  }
+fi
+
 out="roles/wireguard/keys/${name}.conf"
 [[ -e "${out}" ]] && {
   echo "${out} exists. Delete it first to re-key ${name}." >&2
   exit 1
 }
 
-# Everything the peer needs from the inventory, in one templated
-# read. `ansible-inventory` is not enough: it prints the variables
-# unresolved, so `wireguard.server.private_key` comes back as the
-# literal `{{ wireguard_server_private_key }}`.
+# Everything the peer needs from the inventory, read with
+# `ansible-inventory`, which prints the variables as they are written:
+# a reference like `{{ wireguard_server_private_key }}` stays a
+# reference, and a vaulted value stays ciphertext. `get` below follows
+# the one and decrypts the other.
 #
-# ANSIBLE_LOG_PATH matters as much as the command does. ansible.cfg
-# points log_path at log/ansible.log, and an ad-hoc `debug` writes its
-# whole result there - which for this call would mean the server's
-# private key in plaintext, in a file, indefinitely.
-settings="$(
-  ANSIBLE_LOG_PATH=/dev/null ansible -i inventories/machines.yml "${host}" \
-    -m ansible.builtin.debug \
-    -a "msg={{ {'domain': domain, 'wg': wireguard} | to_json }}"
-)"
+# Not an ad-hoc `debug` of the templated values, which is what this
+# used to be: since ansible-core 2.22 every value that came out of the
+# vault is masked as `$REDACTED$` in Ansible's own output - and so is
+# every occurrence of such a value inside another string, which turns
+# the endpoint into `vpn.$REDACTED$.net` when a vaulted value happens
+# to be part of the domain. That masking covers ansible-inventory's
+# stdout too, but not its --output file, hence the detour through one.
+# It holds nothing the repository does not already: public values and
+# ciphertext.
+#
+# ANSIBLE_LOG_PATH matters all the same: ansible.cfg points log_path
+# at log/ansible.log, and nothing that touches the vault from here
+# should leave anything there.
+export ANSIBLE_LOG_PATH=/dev/null
+inventory="$(mktemp)"
+trap 'rm -f "${inventory}"' EXIT
+ansible-inventory -i inventories/machines.yml --host "${host}" \
+  --output "${inventory}"
+settings="$(cat "${inventory}")"
 
-# One key of that result, dotted. Lists come back joined, which is the
-# form both `DNS =` and `Address =` want.
+# One variable, dotted. Lists come back joined, which is the form both
+# `DNS =` and `Address =` want. A vaulted value is decrypted onto
+# stdout and nowhere else, so it can go straight into a pipe.
+#
+# `|| return` is not decoration. Every caller runs this inside a
+# command substitution, where bash drops `set -e`, so without it a
+# missing key or a refused template would print an empty line and
+# return 0 - and the configuration would be written with
+# `Endpoint = vpn.:`.
 get() {
   local key_path="$1"
-  printf '%s' "${settings}" | python3 -c '
+  local value
+  value="$(
+    printf '%s' "${settings}" | python3 -c '
 import json
+import re
 import sys
 
-# "host | SUCCESS => {json}" - cut the banner at the first brace,
-# then unwrap the JSON string "debug" wrapped the value in.
-result = sys.stdin.read()
-value = json.loads(json.loads(result[result.index("{"):])["msg"])
+top = json.load(sys.stdin)
+reference = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
+
+
+def resolve(value):
+  # A bare "{{ name }}" is another inventory variable; anything more
+  # than that would need Jinja, and is refused below.
+  while isinstance(value, str) and reference.fullmatch(value):
+    value = top[reference.fullmatch(value).group(1)]
+  return value
+
+
+value = top
 for key in sys.argv[1].split("."):
-  value = value[key]
-print(", ".join(value) if isinstance(value, list) else value)
+  value = resolve(resolve(value)[key])
+if isinstance(value, dict) and "__ansible_vault" in value:
+  print(value["__ansible_vault"])
+  sys.exit()
+if isinstance(value, list):
+  value = ", ".join(str(resolve(item)) for item in value)
+if "{{" in str(value):
+  sys.exit(sys.argv[1] + " is a template this script cannot resolve.")
+print(value)
 ' "${key_path}"
+  )" || return
+  if [[ "${value}" == "\$ANSIBLE_VAULT"* ]]; then
+    printf '%s\n' "${value}" | ansible-vault decrypt --output -
+  else
+    printf '%s\n' "${value}"
+  fi
 }
 
 # The public half is what peers need; the private half stays in the
 # pipe and is never assigned to a variable.
-server_public="$(get wg.server.private_key | wg pubkey)"
+server_public="$(get wireguard.server.private_key | wg pubkey)"
 endpoint="vpn.$(get domain)"
-listen_port="$(get wg.listen_port)"
-redirect_port="$(get wg.redirect_port)"
+listen_port="$(get wireguard.listen_port)"
+redirect_port="$(get wireguard.redirect_port)"
+# Read here rather than inside the heredocs below, where a failed `get`
+# would not stop anything, and before a key exists or a file is
+# written.
+network_ip4="$(get wireguard.network.ip4)"
+dns="$(get wireguard.dns)"
+mtu="$(get wireguard.mtu)"
 
 private="$(wg genkey)"
 public="$(printf '%s' "${private}" | wg pubkey)"
@@ -113,7 +209,24 @@ chmod 0700 "$(dirname "${out}")"
 # readable by anyone else, not even for the moment between the two.
 touch "${out}"
 chmod 0600 "${out}"
-cat > "${out}" <<CONF
+if [[ -n "${lan}" ]]; then
+  # Only the tunnel network: this host, and through it the other
+  # peers. Not this host's public addresses - those are the Endpoint,
+  # and routing the endpoint into its own tunnel loops.
+  cat > "${out}" <<CONF
+[Interface]
+PrivateKey = ${private}
+Address = ${lan}
+
+[Peer]
+PublicKey = ${server_public}
+PresharedKey = ${preshared}
+AllowedIPs = ${network_ip4}
+Endpoint = ${endpoint}:${listen_port}
+PersistentKeepalive = 25
+CONF
+else
+  cat > "${out}" <<CONF
 # ${name}, on the ${endpoint} tunnel. Generated by
 # roles/wireguard/scripts/new-peer-local.sh; the matching [Peer] entry
 # is in inventories/group_vars/*/wireguard.yml.
@@ -123,8 +236,8 @@ Address = ${ip4}/32, ${ip6}/128
 # The resolver on the far end of the tunnel. With a full tunnel this
 # matters: without it the device keeps using the local network's
 # resolver, which then sees every name looked up.
-DNS = $(get wg.dns)
-MTU = $(get wg.mtu)
+DNS = ${dns}
+MTU = ${mtu}
 
 [Peer]
 PublicKey = ${server_public}
@@ -144,6 +257,7 @@ Endpoint = ${endpoint}:${listen_port}
 # another peer work.
 PersistentKeepalive = 25
 CONF
+fi
 echo "wrote ${out} - carry it to ${name}, it is not stored anywhere else" >&2
 
 cat <<YAML
@@ -154,6 +268,9 @@ cat <<YAML
     ip4: ${ip4}
     ip6: ${ip6}
 YAML
+if [[ -n "${lan}" ]]; then
+  printf '    networks:\n      - %s\n' "${lan_network}"
+fi
 # encrypt_string indents the block scalar to line up under its own
 # key. Re-indent to the repo's 2-space style, nested one level deeper
 # than the `- name:` above.
