@@ -139,7 +139,14 @@ settings="$(cat "${inventory}")"
 # One variable, dotted. Lists come back joined, which is the form both
 # `DNS =` and `Address =` want. A vaulted value is decrypted onto
 # stdout and nowhere else, so it can go straight into a pipe.
+#
+# `|| return` is not decoration. Every caller runs this inside a
+# command substitution, where bash drops `set -e`, so without it a
+# missing key or a refused template would print an empty line and
+# return 0 - and the configuration would be written with
+# `Endpoint = vpn.:`.
 get() {
+  local key_path="$1"
   local value
   value="$(
     printf '%s' "${settings}" | python3 -c '
@@ -170,8 +177,8 @@ if isinstance(value, list):
 if "{{" in str(value):
   sys.exit(sys.argv[1] + " is a template this script cannot resolve.")
 print(value)
-' "$1"
-  )"
+' "${key_path}"
+  )" || return
   if [[ "${value}" == "\$ANSIBLE_VAULT"* ]]; then
     printf '%s\n' "${value}" | ansible-vault decrypt --output -
   else
@@ -185,6 +192,12 @@ server_public="$(get wireguard.server.private_key | wg pubkey)"
 endpoint="vpn.$(get domain)"
 listen_port="$(get wireguard.listen_port)"
 redirect_port="$(get wireguard.redirect_port)"
+# Read here rather than inside the heredocs below, where a failed `get`
+# would not stop anything, and before a key exists or a file is
+# written.
+network_ip4="$(get wireguard.network.ip4)"
+dns="$(get wireguard.dns)"
+mtu="$(get wireguard.mtu)"
 
 private="$(wg genkey)"
 public="$(printf '%s' "${private}" | wg pubkey)"
@@ -208,7 +221,7 @@ Address = ${lan}
 [Peer]
 PublicKey = ${server_public}
 PresharedKey = ${preshared}
-AllowedIPs = $(get wireguard.network.ip4)
+AllowedIPs = ${network_ip4}
 Endpoint = ${endpoint}:${listen_port}
 PersistentKeepalive = 25
 CONF
@@ -223,8 +236,8 @@ Address = ${ip4}/32, ${ip6}/128
 # The resolver on the far end of the tunnel. With a full tunnel this
 # matters: without it the device keeps using the local network's
 # resolver, which then sees every name looked up.
-DNS = $(get wireguard.dns)
-MTU = $(get wireguard.mtu)
+DNS = ${dns}
+MTU = ${mtu}
 
 [Peer]
 PublicKey = ${server_public}

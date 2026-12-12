@@ -22,6 +22,24 @@ Each server-side `[Peer]` SHALL have `AllowedIPs` set to exactly that peer's `/3
 - **WHEN** a machine in a router peer's listed LAN connects to the server's tunnel address
 - **THEN** the server accepts it and the reply goes back through the tunnel to that router
 
+### Requirement: Endpoint is a name with both address families
+Peer configurations SHALL name the endpoint as `vpn.<domain>` (A and AAAA), never a literal address, so a device picks the family its network has, and SHALL carry `PersistentKeepalive = 25`. Device configurations SHALL also carry `AllowedIPs = 0.0.0.0/0, ::/0` (full tunnel), and those from `new-peer-local.sh` the udp/443 fallback endpoint as a commented alternative. Router configurations route only the tunnel network instead.
+
+#### Scenario: Device on an IPv6-only network
+- **WHEN** a peer connects from a network with no IPv4
+- **THEN** it reaches the tunnel over IPv6 and gets working IPv4 through it, NATed by this host
+
+### Requirement: Peers resolve through this host
+Device configurations SHALL use the server's tunnel addresses (`wireguard.dns`) as their resolver, which the `dns` role serves with unbound, so the local network a device is on does not see its lookups. Router configurations SHALL carry no resolver, so the router's own name resolution does not depend on the tunnel.
+
+#### Scenario: Roaming device
+- **WHEN** a connected device looks up a name
+- **THEN** the query goes through the tunnel to unbound on `10.7.0.1` or `fd9c:a40e:a2a8::1`
+
+#### Scenario: Tunnel to a router is down
+- **WHEN** the tunnel to a router peer is down
+- **THEN** the router and the machines behind it still resolve names through their own resolver
+
 ## ADDED Requirements
 
 ### Requirement: Router peers route only the tunnel

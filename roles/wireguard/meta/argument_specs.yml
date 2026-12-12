@@ -121,5 +121,8 @@ argument_specs:
                   - For a router peer, the LAN behind it in CIDR form.
                     Added to its AllowedIPs, so this host accepts
                     traffic from that LAN and routes replies back
-                    through the tunnel. Must not overlap another
-                    peer's.
+                    through the tunnel. The role refuses a network
+                    that another peer lists too. Overlapping but
+                    different networks are not refused, as WireGuard
+                    routes those by longest prefix, so nothing is lost
+                    silently.

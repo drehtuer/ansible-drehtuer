@@ -19,3 +19,7 @@
 - [ ] 3.1 `wg show wg0` on `carcosa` shows a recent handshake for all four peers.
 - [ ] 3.2 From a full-tunnel peer, the public address seen by the internet is `carcosa`'s, and names resolve through `10.7.0.1`.
 - [ ] 3.3 From a machine in the `M_HvP` LAN, `10.7.0.1` answers (ping, SSH), while its public address stays the FRITZ!Box's own.
+
+## 4. Archive
+
+- [ ] 4.1 After `openspec archive rekey-wireguard-peers`, edit the Purpose of `openspec/specs/wireguard/spec.md` by hand: it says "full-tunnel ... personal devices", and a delta cannot change it. It should also name router peers joining their LAN with a split tunnel.
