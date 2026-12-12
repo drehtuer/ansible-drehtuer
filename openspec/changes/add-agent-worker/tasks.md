@@ -9,7 +9,7 @@
 
 - [ ] 2.1 Create a lab GitHub App on a scratch repository, then the production App. Both get contents, pull requests and issues read/write, metadata read, **no** `workflows`, and the `issues` webhook event, and are installed on the listed repositories only. Done when `gh api /repos/<r>/installation` answers for each listed repository and for no other.
 - [ ] 2.2 Create the `agent` label and a `ci-secrets` environment with the owner as required reviewer in each listed repository, through `ansible-github` where it manages the settings. Done when both exist.
-- [ ] 2.3 Gate every secret-reading job behind `ci-secrets` for PRs authored by the App's bot: the vault-password jobs of `test.yml` and `lint.yml` here, and `claude-review.yml` in `ansible-github`. Run `invoke lint` (actionlint and zizmor). Done when a scratch PR from the bot shows the secret jobs waiting and the rest running.
+- [ ] 2.3 Gate every secret-reading job behind `ci-secrets` for PRs authored by the App's bot. Here that is `sonar.yml`'s scan (`SONAR_TOKEN`); `test.yml` and `lint.yml` read no secret, and `claude-review.yml` already skips bot PRs. Check every other listed repository's workflows the same way. Run `invoke lint` (actionlint and zizmor). Done when a scratch PR from the bot shows the secret jobs waiting and the rest running.
 - [ ] 2.4 Confirm the App is not a bypass actor of the `main` ruleset (`gh api repos/<r>/rulesets/<id>`).
 
 ## 3. DNS and certificate (ordering: zone first)

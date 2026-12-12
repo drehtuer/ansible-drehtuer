@@ -1,5 +1,3 @@
-# Spec Delta
-
 ## ADDED Requirements
 
 ### Requirement: Key options per authorized_keys entry

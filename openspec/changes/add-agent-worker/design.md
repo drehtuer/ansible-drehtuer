@@ -9,7 +9,7 @@ See `proposal.md` for why. What shapes the approach:
 - The repositories are public, and an issue body is the agent's prompt, so the agent is treated as compromised from the start. The application is our own code and trusted; **the confinement must not depend on it being correct**. That is why the guest launcher, the egress lists and the account restrictions belong to this role.
 - Existing patterns: a loopback service behind an nginx vhost per served domain (`fail2ban_ui`, `valheim`), a pinned upstream artefact verified by sha256 and bumped by Renovate (`monitoring.prometheus`), and a QEMU guest on a qcow2 overlay (`.claude/skills/testlab/vm.sh`).
 - `roles/users` is the only writer of group membership and of `authorized_keys`. `roles/firewall` owns every persistent rule. `sshd_config` has no `AllowGroups`.
-- `ansible-drehtuer`'s own workflows hand secrets to jobs that run repository code: `test.yml` and `lint.yml` write the vault password, and `claude-review.yml` uses a Claude token.
+- In `ansible-drehtuer`, one workflow hands a secret to a job on a same-repository PR: `sonar.yml`'s scan gets `SONAR_TOKEN` while it reads the PR's files, its scanner configuration included. `test.yml` and `lint.yml` write only a placeholder vault password. `claude-review.yml` uses a Claude token but skips PRs whose author is a bot, so it never runs for the App's PRs.
 
 ## Goals / Non-Goals
 
@@ -56,7 +56,7 @@ The daemon listens on `127.0.0.1:9000`. nginx serves `agent.<domain>` for every 
 
 - `agent-worker.path` watches the spool (`DirectoryNotEmpty=`) and starts `agent-worker.service`, a oneshot running `agent-worker dispatch` as `agent-worker`. It has `SupplementaryGroups=kvm`, `CPUWeight=20`, `IOWeight=20`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `NoNewPrivileges=yes`, and `ReadWritePaths=` for its own directories. `ExecStopPost=` runs `agent-guest stop --all`, so a crashed dispatcher leaves no guest or overlay behind. A non-zero exit fails the unit, and `SystemdUnitFailed` fires.
 - `webhook.service` (override of the packaged unit) runs as `agent-hook` on loopback, with the same sandboxing.
-- `agent-hook` holds only the webhook secret and can only write the spool. `agent-worker` holds the App key and the Claude token. `agent-attach` is a `users.users` entry whose key in `users.authorized_keys` carries `key_options` (the `users` delta): `restrict,pty,from="10.7.0.0/24,fd9c:a40e:a2a8::/64",command="/opt/agent-worker/current/agent-worker attach"`. It holds nothing.
+- `agent-hook` holds only the webhook secret and can only write the spool. `agent-worker` holds the App key and the Claude token. `agent-attach` is a `users.users` entry whose key in `users.authorized_keys` carries `key_options` (the `users` delta): `restrict,pty,from="10.7.0.0/24,fd9c:a40e:a2a8::/64",command="/opt/agent-worker/current/agent-worker attach"`. It holds nothing at rest: the one credential it handles, a Claude token from `renew-token` (see Credentials), it passes into `token/incoming/` and does not keep.
 - The accounts share files through POSIX default ACLs set by the role on `sessions/` and `token/incoming/`, not through group membership. `roles/users` stays the only writer of `/etc/group`, and no sudo rule is needed. Which account reads or writes which file is part of the contract.
 
 ### Guest launcher: confinement in the role
@@ -110,7 +110,7 @@ For `renew-token`, the role also installs a pinned Claude Code on the host under
 
 ### CI secrets wait for a human
 
-A PR from a branch of the same repository gets `pull_request` workflows with the repository's secrets. An agent commit to `tasks.py`, a molecule scenario or a test script would otherwise run next to the vault password in CI. So in every listed repository, each secret-reading job runs in a GitHub Environment `ci-secrets` with a required reviewer for PRs authored by the App's bot: `environment: ${{ github.event.pull_request.user.login == '<app>[bot]' && 'ci-secrets' || '' }}`. The App has no `workflows` permission and is no bypass actor. Alternatives considered: pushing to a fork (an App cannot own one), and skipping secret jobs for bot PRs (failures would surface after merge).
+A PR from a branch of the same repository gets `pull_request` workflows with the repository's secrets. An agent commit would otherwise reach a job holding a secret (here `sonar.yml`'s scan with `SONAR_TOKEN`) without a human looking first. So in every listed repository, each secret-reading job runs in a GitHub Environment `ci-secrets` with a required reviewer for PRs authored by the App's bot: `environment: ${{ github.event.pull_request.user.login == '<app>[bot]' && 'ci-secrets' || '' }}`. The App has no `workflows` permission and is no bypass actor. Alternatives considered: pushing to a fork (an App cannot own one), and skipping secret jobs for bot PRs (failures would surface after merge). `claude-review.yml` already skips bot PRs, for its own reasons; if agent PRs are to be reviewed, that skip is dropped and its job joins the gated ones.
 
 ### What the application provides (hand-off to `drehtuer/agent-worker`)
 
@@ -126,7 +126,7 @@ Worked out while planning this change, and to be carried into that repository's 
 
 ## Risks / Trade-offs
 
-- **Contract drift between role and application.** A release that changes an entry point, the config schema or the launcher interface breaks the deployment. → The contract is versioned in the application repository, Renovate bumps arrive as PRs here, and the lab deploy (task 11.1) is the gate before production.
+- **Contract drift between role and application.** A release that changes an entry point, the config schema or the launcher interface breaks the deployment. → The contract is versioned in the application repository, Renovate bumps arrive as PRs here, and the lab deploy (task 9.1) is the gate before production.
 - **Subscription token with the Agent SDK is not documented.** The SDK documents API keys, and its policy forbids third-party products from offering claude.ai login. This is the owner's own token, for personal self-hosted use. → The application's first spike confirms it works. If it stops working, an `ANTHROPIC_API_KEY` goes in the same slot.
 - **The Claude token is inside a guest whose prompt is public text.** → It lives on tmpfs in a destroyed guest. Egress is limited to the API and the repository's registries, the application scans commits for it, and it can be replaced from the phone.
 - **The application is trusted with the App key and the token.** → It is our code, reviewed in its own repository, and runs sandboxed as an unprivileged account. The confinement of the *agent* does not rely on it.

@@ -1,5 +1,3 @@
-# Spec Delta
-
 ## Purpose
 
 Deploys and confines the agent worker on the host. The worker is an application maintained in its own repository: it turns a labelled GitHub issue into a Claude Code session, steered from a phone, whose result returns as a pull request. This capability covers what the host guarantees around it: the trigger, the disposable guest and its egress, the accounts and credentials, and the GitHub-side guards.
@@ -125,7 +123,7 @@ The role SHALL build the golden image from the Ubuntu cloud image pinned by URL 
 - **THEN** none is found
 
 ### Requirement: Clients connect through a restricted account
-Clients SHALL reach sessions only by SSH to the host's WireGuard address as `agent-attach`, whose keys carry `restrict,pty`, `from=` limited to the WireGuard ranges, and a forced command running the application's attach entry point. The account SHALL hold no credential.
+Clients SHALL reach sessions only by SSH to the host's WireGuard address as `agent-attach`, whose keys carry `restrict,pty`, `from=` limited to the WireGuard ranges, and a forced command running the application's attach entry point. The account SHALL hold no credential at rest: a Claude token renewed from a client passes through it into `token/incoming/` and is not kept.
 
 #### Scenario: Host shell or forwarding
 - **WHEN** a client with the `agent-attach` key asks for a host shell or a port forward
@@ -150,7 +148,7 @@ The GitHub App SHALL NOT hold the `workflows` permission and SHALL NOT be a bypa
 - **THEN** GitHub rejects it
 
 #### Scenario: Agent PR runs CI
-- **WHEN** a pull request opened by the App triggers a workflow whose job reads the vault password
+- **WHEN** a pull request opened by the App triggers a workflow whose job reads a repository secret
 - **THEN** that job waits for approval, while jobs without secrets run unattended
 
 ### Requirement: Infrastructure failures surface as failed units

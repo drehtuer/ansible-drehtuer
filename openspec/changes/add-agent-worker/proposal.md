@@ -34,7 +34,7 @@ The worker's application lives in its own repository, `drehtuer/agent-worker`, b
 - **Credentials:** the webhook secret, the GitHub App key and the initial Claude subscription token are vault-encrypted per environment and deployed `0600`. The token is seeded only (`force: false`), so a renewal from the phone survives later deploys. Nothing secret goes into the golden image. A pinned Claude Code on the host serves the application's `renew-token`.
 - **GitHub guards:**
   - The App has no `workflows` permission and is no ruleset bypass actor.
-  - In each listed repository, every CI job that reads a secret runs for the App's PRs only after approval through a protected `ci-secrets` environment. In `ansible-drehtuer` those are the vault password in `test.yml` and `lint.yml`, and the Claude token in `claude-review.yml`. Without that, an agent commit to `tasks.py` or a test script would run in CI next to the production vault password.
+  - In each listed repository, every CI job that reads a secret runs for the App's PRs only after approval through a protected `ci-secrets` environment. In `ansible-drehtuer` that is `sonar.yml`'s scan, which holds `SONAR_TOKEN` while it reads the PR's files. `test.yml` and `lint.yml` use only a placeholder vault password, and `claude-review.yml` skips bot-authored PRs. Without the gate, an agent commit would reach that token unreviewed.
 
 ## Capabilities
 
@@ -69,13 +69,13 @@ The worker's application lives in its own repository, `drehtuer/agent-worker`, b
   - The `agent-attach` account and key in the users inventory.
   - `agent` in `http.letsencrypt.subdomains` (`host_vars/carcosa/http.yml`).
   - A CNAME for `agent` in both zones in `nsd.zones`.
-  - `.github/workflows/{test,lint}.yml`: the environment gate.
-  - `renovate.json`: the cloud image, the application release, Claude Code and `claude-agent-sdk`.
+  - `.github/workflows/sonar.yml`: the environment gate.
+  - `.github/renovate.json5`: the cloud image, the application release, Claude Code and `claude-agent-sdk`.
 - **Ordering:** `drehtuer/agent-worker` needs a first release before the role can deploy. The zone change is deployed (`playbooks/nsd.yml`) and resolves for both domains before `http` runs with the new subdomain. Otherwise certbot's HTTP-01 challenge fails and takes the whole certificate with it.
 - **Outside this repository:**
   - The new `drehtuer/agent-worker` repository.
   - A GitHub App with contents, pull requests and issues read/write, metadata read, no `workflows`, and the `issues` webhook event, installed on exactly the listed repositories.
-  - The `agent` label and the `ci-secrets` environment per repository, through `ansible-github` where it manages the settings, which includes `claude-review.yml`'s gate.
+  - The `agent` label and the `ci-secrets` environment per repository, through `ansible-github` where it manages the settings.
   - The Android app, a separate project.
 - **Packages,** all from the Ubuntu 26.04 archive: `webhook`, `squid`, `qemu-system-x86`, `qemu-utils`, `cloud-image-utils`, `socat`, `gitleaks`, `python3-jwt`.
 - **Host load:** one guest at a time, capped at 4 vCPUs and 16 GiB, with low `CPUWeight` and `IOWeight`.
