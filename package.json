@@ -5,6 +5,6 @@
   "devDependencies": {
     "@antora/cli": "3.2.3",
     "@antora/site-generator": "3.2.3",
-    "@fission-ai/openspec": "2.3.0"
+    "@fission-ai/openspec": "2.4.0"
   }
 }
