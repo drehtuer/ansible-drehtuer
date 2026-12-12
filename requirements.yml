@@ -17,7 +17,7 @@ collections:
   # Used by molecule's docker driver to create and destroy the test
   # containers. Not used by any role.
   - name: community.docker
-    version: 5.4.1
+    version: 5.4.2
   # The database role, and the roles that create their own database
   # and user in it (cloud, monitoring). Held at 4.x, the last line that
   # contains the modules: 5.x only redirects them to `ansible.mysql`,
