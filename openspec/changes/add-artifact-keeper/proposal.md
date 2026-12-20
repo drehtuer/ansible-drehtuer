@@ -18,12 +18,12 @@ Artifact Keeper (MIT, Rust) covers all of these formats, has a `no_downloads_day
 ## What Changes
 
 - **Backend.** A new role `artifact_keeper` installs the backend from the pinned `linux-amd64` release tarball, verified against its `.sha256`; the release also has a cosign-signed `checksums.txt`. It runs as a systemd service under its own user.
-  - `BIND_ADDRESS` is set to `127.0.0.1:8080`. The upstream default is `0.0.0.0:8080`, so leaving it unset would listen on every address.
+  - `BIND_ADDRESS` is set to `127.0.0.1` on a port other than 8080, which `http.stub_status` already uses. The upstream default is `0.0.0.0:8080`, so leaving it unset would listen on every address.
   - It uses a PostgreSQL database and account from `add-postgresql`.
   - OpenSearch is not used: search falls back to PostgreSQL's full-text search.
   - The vulnerability scanners (Trivy, Grype, OpenSCAP) are not used.
 - **Web interface.** The Next.js server ships as a container image. It runs on the system Docker (`roles/docker`), pinned by digest and bound to `127.0.0.1`, like Grafana.
-- **Reachable only through WireGuard.** nginx serves `artifacts.<domain>` for every served domain on the tunnel addresses only, with the same ACME-only public listener and split DNS as `add-forgejo`.
+- **Reachable only through WireGuard.** nginx serves `artifacts.<domain>` for every served domain on the tunnel addresses only, with the same split DNS as `add-forgejo`. Publicly it gets what every certificate name gets: on port 80 the port-80 redirect vhost, which declares every certificate name, answers the ACME challenge and redirects everything else with 301 to `https://`, where the default server rejects the handshake.
 - **Download headers.** Package download paths get `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment` and `Content-Security-Policy: sandbox`. Cached upstream files and uploaded packages share an origin with the web interface, and an HTML or SVG file among them must not run as a page while someone is logged in.
 - **Repositories:**
   - *Remote (proxy):* Maven Central, Google's Maven repository, the Gradle Plugin Portal, PyPI, the npm registry, Docker Hub, `ghcr.io` and crates.io.

@@ -63,7 +63,13 @@ There is no `trust` line and no non-loopback line. Alternatives considered:
 
 When `do-release-upgrade` installs the next release's `postgresql` metapackage, it pulls in the new major. The running cluster still needs the old major's binaries.
 
-The role marks `postgresql-<running major>` as manually installed (`apt-mark manual`) before the pre-upgrade autoremove and the release upgrade. After the reboot and the release check, it runs `pg_upgradecluster <old> main`, using the default dump-and-restore method, which is fine at this size and safe with a different major. It then fails unless the new cluster is online.
+The role marks `postgresql-<running major>` as manually installed (`apt-mark manual`) before the pre-upgrade autoremove and the release upgrade. After the reboot and the release check, it moves the cluster:
+
+1. Installing `postgresql-<new>` for the first time makes `postgresql-common` create an empty `<new>/main` (`create_main_cluster` defaults to true). `pg_upgradecluster` stops with "target cluster <new>/main already exists" while it is there. The role lists that cluster's databases, asserts they are only `postgres`, `template0` and `template1`, and then runs `pg_dropcluster --stop <new> main`. Anything else fails the role before a drop.
+2. It runs `pg_upgradecluster <old> main`, using the default dump-and-restore method, which is fine at this size and safe with a different major.
+3. It fails unless the new cluster is online *and* lists the same databases as the old one. Being online alone proves nothing, since the empty auto-created cluster was online too.
+
+*Alternative:* set `create_main_cluster = false` in `/etc/postgresql-common/createcluster.conf` before `do-release-upgrade`, so the empty cluster is never created. Rejected: it depends on a conffile edit surviving the release upgrade's conffile prompts, and it would silently change what a fresh install does too. Dropping an asserted-empty cluster works whatever the package did.
 
 The old cluster is kept, stopped, and named in the role's final message. It is dropped by hand (`pg_dropcluster <old> main`) once the consuming services are verified.
 

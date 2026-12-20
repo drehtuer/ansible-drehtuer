@@ -28,7 +28,7 @@
   - `artifacts.<domain>` for every `http.domains` entry on `10.7.0.1:443` and `[fd9c:a40e:a2a8::1]:443`;
   - API and format paths go to the backend, everything else to the web interface;
   - the download locations carry `nosniff`, `attachment` and `sandbox`;
-  - the public `:80` server answers only `/.well-known/acme-challenge/`.
+  - no public server block: on `:80` the existing redirect vhost answers the ACME challenge and redirects the rest with 301, and on `:443` the default server rejects the handshake. Verify from outside the tunnel: `curl -sI http://artifacts.<domain>/` gives a 301, and `https://artifacts.<domain>/` fails the handshake.
 
   Verify `nginx -t` in the role and `invoke test-static`.
 - [ ] 3.3 Add `artifacts` to `http.letsencrypt.subdomains` and to both zones in `nsd.zones` (public addresses). Verify the certificate renews with the new names on `yuggoth`'s lab certificate path.

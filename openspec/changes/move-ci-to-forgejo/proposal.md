@@ -19,7 +19,7 @@ Agents push branches in this same repository, so any workflow on such a branch r
   - Workflows that need valuable secrets (the Claude review, agent tasks, release publishing) live in ansible-forgejo, as ansible-github writes `claude-review.yml` and `dependency-review.yml` today.
   - `.github/workflows/` is removed once the Forgejo checks have been green on `main`.
 - **Jobs.** `lint`, `test`, `security` and the checks from `add-pr-security-checks` run on the `build` label in the shared `ansible` image, pinned by digest as today.
-  - The molecule scenarios need a container engine inside the job: rootless Podman, through Docker API compatibility or molecule's Podman driver. Which one is decided in `design.md`.
+  - The molecule scenarios need a container engine. They get one started inside the job container, never the runner's own socket, which `add-forgejo-runners` keeps out of every job. How is decided in `design.md`.
   - The vault password still never reaches CI.
 - **Sonar runs on `main` only** (push events) with the existing `sonar-project.properties`. `sonar.qualitygate.wait=true` is already set. The SonarQube Cloud project stays bound to the GitHub mirror, and `SONAR_TOKEN` is the only secret this repository holds, since it can do no more than upload an analysis.
 - **The Claude review is ported.** `anthropics/claude-code-action`, `gh` and the code-review plugin's `gh pr diff` work only with GitHub.
@@ -54,7 +54,8 @@ None.
 - `tooling-and-ci`:
   - "Linting runs in three places", "Hardened workflows", "Static analysis by SonarQube Cloud" (`main` only) and "Secret scanning of the whole history" name Forgejo workflows.
   - New requirements: the agent identity, the protected files, the gate-integrity check, and the rule that jobs with secrets never run code from other refs.
-- `testing`: "CI runs the molecule scenarios" names `.forgejo/workflows/test.yml` and the rootless container engine CI uses. "CI order" stays as it is.
+- `testing`: "CI runs the molecule scenarios" names `.forgejo/workflows/test.yml` and the engine nested in the job container. It keeps the role discovery that `derive-ci-molecule-matrix-from-scenarios` introduces, so that change is archived first. "CI order" stays as it is.
+- `documentation`: "Rendered with Antora" publishes through the `gh-pages` branch and the mirror instead of `.github/workflows/docs.yml`.
 
 ## Impact
 

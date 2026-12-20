@@ -4,8 +4,9 @@
 
 - [ ] 1.1 On the lab Forgejo, create a test `agent` account with the `agent/*` protection rule and the protected file patterns from `design.md`. Push a branch that adds `.forgejo/workflows/x.yml` and one that changes `pyproject.toml`. Verify: both pushes are rejected and no workflow run starts.
 - [ ] 1.2 On the lab Forgejo, check that a repository with both `.forgejo/workflows/` and `.github/workflows/` runs only the former. Verify: one test workflow in each, and only the `.forgejo` one appears in the run list. Record the result in `design.md`.
-- [ ] 1.3 On the lab runner, run the `monitoring` molecule scenario in a `build` job with `DOCKER_HOST` pointed at the runner user's Podman socket. Verify: the scenario passes, idempotence included; otherwise apply the fallback from `design.md` and record it.
+- [ ] 1.3 On the lab runner, run the `monitoring` molecule scenario in an unprivileged `build` job, against a Podman service started inside the job container (`DOCKER_HOST` pointing at that nested socket, no host socket mounted). Verify: the scenario passes, idempotence included, and the job container is still unprivileged with no engine socket from the host. If it does not work without a host socket or a privileged container, stop and take the decision described in `design.md` to the owner; do not relax the runner spec here.
 - [ ] 1.4 On the lab Forgejo, check whether a `main`-only job can push a `gh-pages` branch with the automatic job token. Verify: a commit appears on `gh-pages`; otherwise switch to the ansible-forgejo fallback in `design.md`.
+- [ ] 1.5 On the lab Forgejo, with `main` protected and two required checks, fail one check on a test pull request and merge it as an admin. Verify: record in `design.md` whether the admin merge waives all required checks or only the failing one, and whether Forgejo records the override.
 
 ## 2. Port the checks (this repository)
 
@@ -13,9 +14,9 @@
 - [ ] 2.2 Create `.forgejo/workflows/sonar.yml` with `push` to `main` (and a `workflow_dispatch` guarded by `github.ref == 'refs/heads/main'`) as its only triggers, keeping `concurrency` with `cancel-in-progress: false`. Verify: no `pull_request` trigger in the file.
 - [ ] 2.3 Point `workflow_lint_cmds()` in `tasks.py` and the workflow block of `.githooks/pre-commit` at `.forgejo/workflows/*.yml`, `.github/actions` and `.pre-commit-config.yaml` explicitly, and declare `build`, `claude` and `llm-local` in `.github/actionlint.yaml`. Verify: `invoke lint-workflows` passes, and fails on a scratch workflow with an undeclared label.
 - [ ] 2.4 Write the shell-script selection rule into `.forgejo/workflows/lint.yml` identically to `tasks.py` and the hook. Verify: the three copies match, and `invoke lint-shell` passes.
-- [ ] 2.5 Add the gate-integrity job to `.forgejo/workflows/lint.yml`: fail when `git diff --name-only base...head` touches a protected gate file, `tasks.py`, `.githooks/**` or `tests/opengrep/**`. Verify: on the lab, a pull request changing `tasks.py` fails the check, and one changing only `roles/` passes.
+- [ ] 2.5 Add the gate-integrity job to `.forgejo/workflows/lint.yml`: for a pull request whose head is `agent/*`, fail when `git diff --name-only base...head` touches a protected gate file, `tasks.py`, `.githooks/**` or `tests/opengrep/**`; pass for any other head. Verify: on the lab, an `agent/*` pull request changing `tasks.py` fails the check, one changing only `roles/` passes, and a `renovate/*` pull request changing a workflow pin passes.
 - [ ] 2.6 Add a rule to `tests/opengrep/local/` that reports a job using `secrets.*` with any trigger other than `push` to `main`, `schedule`, or `workflow_dispatch` with a `main` guard, with a test file. Verify: `opengrep scan --test` passes, and the rule fires on a scratch `pull_request` job that uses `SONAR_TOKEN`.
-- [ ] 2.7 Port `docs.yml` to `.forgejo/workflows/docs.yml`: on `push` to `main`, run `invoke docs`, then replace the `gh-pages` branch content with `public/` plus `.nojekyll` and push. Verify: `invoke lint-workflows` passes.
+- [ ] 2.7 Port `docs.yml` to `.forgejo/workflows/docs.yml`: on `push` to `main` and on a `workflow_dispatch` guarded by `github.ref == 'refs/heads/main'`, run `invoke docs`, then replace the `gh-pages` branch content with `public/` plus `.nojekyll` and push. Verify: `invoke lint-workflows` passes.
 - [ ] 2.8 Switch the pull request security job's reviewdog reporter to `gitea-pr-review` with the Forgejo API URL. Verify: on the lab, a pull request with a finding gets an inline comment.
 - [ ] 2.9 Update `doc/` where it names `.github/workflows/` or GitHub Actions as the CI, and the Purpose of `openspec/specs/tooling-and-ci/spec.md` ("checks that run on GitHub") at archive time. Verify: `invoke lint-docs` passes, and `grep -rn "github/workflows" doc/` lists only historical mentions.
 
@@ -47,5 +48,6 @@
 
 ## Workflow follow-up
 
-- Archive `add-pr-security-checks` before this change (see `design.md`, spec ordering), then `openspec archive move-ci-to-forgejo` once 6.1-6.5 hold.
+- Archive `add-pr-security-checks` and `derive-ci-molecule-matrix-from-scenarios` before this change (see `design.md`, spec ordering), then `openspec archive move-ci-to-forgejo` once 6.1-6.5 hold. Both earlier changes modify requirements this change modifies again (`tooling-and-ci` and `testing` "CI runs the molecule scenarios"), and each delta carries the whole requirement. If either is still open when this one is archived, copy its requirement text again first.
+- `derive-ci-molecule-matrix-from-scenarios` adds the discovery job to `.github/workflows/test.yml`; task 2.1 ports that job, not the hand-kept list.
 - `self-host-renovate` goes live with or after this change; until then no Renovate pull requests reach Forgejo.

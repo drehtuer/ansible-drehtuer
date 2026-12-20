@@ -4,7 +4,7 @@
 
 - [ ] 1.1 Create `roles/forgejo` (`defaults/main.yml`, `meta/argument_specs.yml`, `tasks/main.yml`, `handlers/main.yml`, `templates/`), with `forgejo.version` and the per-architecture sha256 carrying a `# renovate:` comment. Verify: `ansible-lint roles/forgejo` passes.
 - [ ] 1.2 Add the pin to `.github/renovate.json5` (Forgejo releases on `codeberg.org/forgejo/forgejo`, LTS line only) and the upstream `.sha256` source to `tests/check_pins.py`. Verify: `invoke check-pins` passes and fails when the checksum is altered by one character.
-- [ ] 1.3 Add the inventory keys to `inventories/group_vars/production/forgejo.yml`, `inventories/group_vars/testlab/forgejo.yml` and `inventories/test/group_vars/all/forgejo.yml`. The vaulted values (`SECRET_KEY`, `INTERNAL_TOKEN`, JWT secrets, database password, admin password, metrics token) are separate per environment, and the test copy uses throwaway values allowlisted in `.gitleaks.toml` with a reason. Verify: `invoke lint` passes, including gitleaks.
+- [ ] 1.3 Add the inventory keys to `inventories/group_vars/production/forgejo.yml`, `inventories/group_vars/testlab/forgejo.yml` and `inventories/test/group_vars/all/forgejo.yml`. The vaulted values (`SECRET_KEY`, `INTERNAL_TOKEN`, JWT secrets, database password, admin password, metrics token) are separate per environment, and the test copy uses throwaway values allowlisted in `.gitleaks.toml` with a reason. Verify: `invoke lint` passes, and `gitleaks git --redact` in the Dev Container reports nothing; `invoke lint` does not run gitleaks, so the `security.yml` run on the pull request is the final check.
 
 ## 2. Install and configure Forgejo
 
@@ -21,10 +21,10 @@
 - [ ] 2.5 Install the systemd unit `forgejo` (User `git`), enabled and started, with a restart handler on binary or `app.ini` changes. Verify: `ss -ltn` shows `127.0.0.1:3001` and Grafana still on `127.0.0.1:3000`.
 - [ ] 2.6 Create the first administrator with `forgejo admin user create --admin` only when no administrator exists (`no_log`). Verify: a second run reports no change.
 
-## 3. Exposure: nginx, sysctl, certificate, DNS
+## 3. Exposure: nginx, certificate, DNS
 
-- [ ] 3.1 Set `net.ipv4.ip_nonlocal_bind=1` and `net.ipv6.ip_nonlocal_bind=1` through a sysctl drop-in. Verify on the lab: with `wg-quick@wg0` stopped, `systemctl restart nginx` succeeds and the public sites answer.
-- [ ] 3.2 Add the vhost `git.<domain>` for every served domain, listening only on `10.7.0.1:443` and `[fd9c:a40e:a2a8::1]:443`, proxying to `127.0.0.1:3001` with the shared TLS settings and the HSTS header. Verify: `nginx -t` passes and `ss -ltn` shows no wildcard listener added.
+- [ ] 3.1 Add the vhost `git.<domain>` for every served domain, listening only on `10.7.0.1:443` and `[fd9c:a40e:a2a8::1]:443`, proxying to `127.0.0.1:3001` with the shared TLS settings and the HSTS header. The `listen` directives carry no `bind` parameter. Verify: `nginx -t` passes and `ss -ltn` shows the same listening sockets as before.
+- [ ] 3.2 On the lab, with the vhost from 3.1 in place and `wg-quick@wg0` stopped, restart nginx. Verify: `systemctl restart nginx` succeeds, the public sites answer, and `ss -ltn` shows no socket on `10.7.0.1:443` or `[fd9c:a40e:a2a8::1]:443`, only the wildcard ones. Only if the restart fails, add `net.ipv4.ip_nonlocal_bind=1` and `net.ipv6.ip_nonlocal_bind=1` through a sysctl drop-in and record why in `design.md`.
 - [ ] 3.3 Add `git` to `http.letsencrypt.subdomains` and the `git` A/AAAA records (public addresses) to both zones in `nsd.zones`. Bump the serials. Verify: `dig git.drehtuer.net @<a public resolver>` returns the public address before certbot runs.
 - [ ] 3.4 Add `dns.vpn.local_names` to `roles/dns` (defaults, argument spec, every `dns.yml` inventory copy) and render a `local-zone`/`local-data` per name with the tunnel addresses. Verify: `unbound-checkconf` passes and `invoke test-static` asserts no override is rendered when `dns.vpn.enabled` is false.
 - [ ] 3.5 Add `playbooks/forgejo.yml` and import it into the `site-*.yml` stage that runs after `database`, `http` and `dns`. Verify: `invoke lint` passes.

@@ -46,11 +46,13 @@ The workflows that need valuable secrets live in ansible-forgejo: the Claude rev
 
 The `build` runner has no Docker socket, only the runner user's rootless Podman (`add-forgejo-runners`). The molecule scenarios use the Docker driver with systemd-enabled, privileged containers.
 
-**Decision:** point the Docker driver at Podman's Docker-compatible socket inside the job (`DOCKER_HOST`), so `molecule.yml` and the Dev Container setup stay unchanged.
+The runner's own Podman socket is not an option. `add-forgejo-runners` forbids an engine socket in any job container, and for good reason: `test.yml` runs pull request code, so an `agent/*` branch holding the `runner` user's socket could start sibling containers as `runner`, mount the runner's registration and take over the runner.
 
-*Alternative:* molecule's Podman driver. It would need a second driver configuration per scenario, and the Dev Container uses Docker.
+**Decision:** molecule starts its own Podman service *inside* the job container and points the Docker driver at that (`DOCKER_HOST=unix:///run/user/<uid>/podman/podman.sock` inside the container), so `molecule.yml` and the Dev Container setup stay unchanged. The nested engine is rootless inside an already rootless, unprivileged job container. Whatever a scenario starts lives inside the job's own user namespace and is gone when the job ends. The runner spec is not relaxed by this change.
 
-The risk is a systemd container under rootless "privileged", which grants only the user's own capabilities. Prove it on the lab runner with the `monitoring` scenario before porting `test.yml`. If it fails, the fallback is a dedicated `molecule` label on a rootless runner with cgroup delegation enabled for the runner user (`Delegate=yes` on its user slice).
+*Alternative:* molecule's Podman driver. It would need a second driver configuration per scenario, and the Dev Container uses Docker. It also still needs an engine, so it does not remove the nesting.
+
+The risk is that nested rootless Podman with a systemd container does not run in an unprivileged job container: it needs user namespaces inside the container, `newuidmap` with a subordinate ID range, and possibly `/dev/fuse`. Prove it on the lab runner with the `monitoring` scenario before porting `test.yml`. If it only works with a privileged job container or an engine socket from the host, stop there. That is a decision for the owner, taken as a change to the `forgejo-runner` spec with its threat stated, not a silent exception. The candidate then is a separate runner under its own user with its own registration, carrying only the molecule jobs, so a compromised job reaches nothing but that runner.
 
 ### The Claude review
 
@@ -80,17 +82,19 @@ A second rule on `main` allows no pushes except the owner's and requires the che
 
 A job compares the pull request's changed paths (`git diff --name-only base...head`) against both lists and fails if any path matches. It runs from the pull request's workflow file, but `.forgejo/workflows/` cannot change on an agent branch, so the job definition is the one from `main`.
 
-The owner overrides it by merging with admin rights, which Forgejo records. *Alternative:* required review approval by the owner. That would need a second account, since nobody can approve their own pull request.
+**Scope: `agent/*` heads only.** The check exists because agents run unattended. The owner's own branches and Renovate's `renovate/*` branches pass it: the owner reads and merges both anyway, and Renovate changes gate files all the time (action pins in `.forgejo/workflows/`, tool versions in `pyproject.toml` and `.pre-commit-config.yaml`). Failing those would make the override routine, and a routine override stops meaning anything. Renovate's pull requests are not automerged (`self-host-renovate`), so a gate-file bump still waits for the owner.
+
+**Override.** The owner overrides by merging with admin rights, which Forgejo records. That override is not per check: as far as Forgejo's branch protection goes, it waives every required check on that pull request, lint, test and security included. So the rule is that the owner overrides only when every other required check is green. Lab task 1.5 confirms how Forgejo's admin merge behaves. *Alternative:* required review approval by the owner. That would need a second account, since nobody can approve their own pull request.
 
 ### Secrets only on `main`
 
-Every job is checked against the rule "a job that references `secrets.*` has only `push` (branches: `main`) or `schedule` triggers, and a `workflow_dispatch` trigger only together with a job condition `github.ref == 'refs/heads/main'`". A manual dispatch can name any branch, so without that condition it would run a branch's code with the secret:
+Every job is checked against the rule "a job that references `secrets.*` has only `push` (branches: `main`) or `schedule` triggers, and a `workflow_dispatch` trigger only together with a job condition `github.ref == 'refs/heads/main'`". Tags are not on the list: nothing here holds a secret on a tag, and a release job belongs to ansible-forgejo. A manual dispatch can name any branch, so without that condition it would run a branch's code with the secret:
 - by review now;
 - by an Opengrep rule over `.forgejo/workflows/` (added to `tests/opengrep/local/`), so it is enforced rather than remembered.
 
 ### Documentation site
 
-`docs.yml` becomes a `main`-only job:
+`docs.yml` becomes a `main`-only job, run on `push` to `main` and on a `workflow_dispatch` guarded by `github.ref == 'refs/heads/main'`, so the "on demand" publishing of today stays:
 - it runs `invoke docs`;
 - it checks out `gh-pages`, replaces its content with `public/` (`DOCS_OUT_DIR` in `tasks.py`, the same directory the Pages workflow uploads today) plus an empty `.nojekyll`, since GitHub Pages would otherwise run Jekyll over the branch and drop Antora's `_` directories, and commits and pushes with the job's own token;
 - only that job can push the branch: it is protected against everyone but the Actions bot.

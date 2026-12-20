@@ -35,7 +35,7 @@ When `config/config.php` does not exist, the role SHALL run `occ maintenance:ins
 - **THEN** the installer is skipped
 
 ### Requirement: Database dump before every schema migration
-Each upgrade SHALL dump the Nextcloud database, after maintenance mode is on, with `pg_dump --format=custom` run as the system user `postgres` over the socket, to `cloud.nextcloud.upgrade.dump_dir` (root-owned, mode 0700) as `nextcloud-<installed>-to-<pinned>.dump`. `pg_dump` reads one consistent snapshot, and `peer` needs no password.
+Each upgrade SHALL dump the Nextcloud database, after maintenance mode is on, with `pg_dump --format=custom` run as the system user `postgres` over the socket, to `cloud.nextcloud.upgrade.dump_dir` (root-owned, mode 0700) as `nextcloud-<installed>-to-<pinned>.dump`. Root SHALL open the dump file and receive `pg_dump`'s output, since `postgres` cannot write into that directory. `pg_dump` reads one consistent snapshot, and `peer` needs no password.
 
 #### Scenario: Upgrade from 34.0.3 to 34.0.4
 - **WHEN** the upgrade runs

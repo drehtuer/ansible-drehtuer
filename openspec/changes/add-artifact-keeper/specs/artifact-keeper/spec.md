@@ -50,7 +50,7 @@ The web interface SHALL run with `docker compose` from an image pinned by tag an
 - **THEN** the host keeps running the pinned digest until the pin is changed in the repository
 
 ### Requirement: Reachable only through the tunnel
-nginx SHALL serve `artifacts.<domain>` for every entry in `http.domains` over TLS only on the tunnel addresses (`10.7.0.1`, `fd9c:a40e:a2a8::1`), proxying the API and package paths to the backend and everything else to the web interface. On the public addresses the name SHALL answer only `/.well-known/acme-challenge/`.
+nginx SHALL serve `artifacts.<domain>` for every entry in `http.domains` over TLS only on the tunnel addresses (`10.7.0.1`, `fd9c:a40e:a2a8::1`), proxying the API and package paths to the backend and everything else to the web interface. No server block SHALL serve the name on a public address: there the port-80 redirect vhost, which declares every certificate name, answers the ACME challenge and redirects everything else with 301 to `https://`, where the default server rejects the handshake.
 
 #### Scenario: Request from the internet
 - **WHEN** a client on the internet requests `https://artifacts.<domain>/`

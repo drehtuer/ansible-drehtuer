@@ -29,18 +29,33 @@ A push to an `agent/*` branch that adds, changes or deletes `.forgejo/workflows/
 - **THEN** the push is rejected and no workflow run starts
 
 ### Requirement: Gate-integrity check
-A required check SHALL fail any pull request that changes the protected gate files or the code the checks run (`tasks.py`, `.githooks/**`, `tests/opengrep/**`), so such a change reaches `main` only after the owner has read it and overridden the check.
+A required check SHALL fail any pull request from an `agent/*` branch that changes the protected gate files or the code the checks run (`tasks.py`, `.githooks/**`, `tests/opengrep/**`), so such a change reaches `main` only after the owner has read it and overridden the check. Pull requests from other branches (the owner's, Renovate's) SHALL pass it, since the owner reviews and merges them anyway.
 
 #### Scenario: Agent loosens a check in tasks.py
 - **WHEN** a pull request from an `agent/*` branch changes `tasks.py`
 - **THEN** the gate-integrity check fails and the pull request needs the owner's override to merge
 
+#### Scenario: Renovate bumps a workflow pin
+- **WHEN** a pull request from a `renovate/*` branch changes an action's pin in `.forgejo/workflows/`
+- **THEN** the gate-integrity check passes and the pull request merges on the usual checks
+
+### Requirement: Gate-integrity override only on otherwise green pull requests
+The owner SHALL override a failing gate-integrity check only when every other required check on the pull request has passed, because Forgejo's admin merge waives all required checks on that pull request, not the gate-integrity check alone.
+
+#### Scenario: Gate file changed and a test failing
+- **WHEN** an `agent/*` pull request changes `tasks.py` and its test check fails
+- **THEN** the owner does not override, and the pull request waits until the test check passes
+
 ### Requirement: Jobs holding a secret run only code from main
-A job given any Actions secret SHALL run only on a push to `main`, a protected tag or a schedule, never on a pull request or on another branch, because workflows run repository code (`tasks.py`, hooks, scripts) that a branch can change without touching a workflow file.
+A job given any Actions secret SHALL run only on a push to `main`, on a schedule, or on a manual dispatch whose job condition is `github.ref == 'refs/heads/main'`, never on a pull request, a tag or another branch, because workflows run repository code (`tasks.py`, hooks, scripts) that a branch can change without touching a workflow file.
 
 #### Scenario: Sonar on a pull request
 - **WHEN** a pull request is opened
 - **THEN** no job that references `SONAR_TOKEN` runs for it
+
+#### Scenario: Manual dispatch on a branch
+- **WHEN** the Sonar workflow is dispatched by hand for a branch other than `main`
+- **THEN** its job is skipped and the token is not used
 
 ### Requirement: Valuable secrets stay out of this repository
 This repository SHALL hold no Actions secret except `SONAR_TOKEN`, which can only upload an analysis. The Claude token, Renovate's tokens, the GitHub mirror and release tokens and every write token for Artifact Keeper SHALL live in ansible-forgejo or in Forgejo's mirror settings.
@@ -50,10 +65,10 @@ This repository SHALL hold no Actions secret except `SONAR_TOKEN`, which can onl
 - **THEN** `SONAR_TOKEN` is the only entry
 
 ### Requirement: Merging requires the checks and the owner
-`main` SHALL be protected on Forgejo so that a merge requires the lint, test, security, pull request security and gate-integrity checks to pass, and only the owner can merge. Tags SHALL be protected so that only the owner creates them.
+`main` SHALL be protected on Forgejo so that a merge requires the lint, test, security, pull request security and gate-integrity checks to pass, and only the owner can merge. The one exception is the owner's override of a failing gate-integrity check, under the condition "Gate-integrity override only on otherwise green pull requests" states. Tags SHALL be protected so that only the owner creates them.
 
 #### Scenario: Failing check
-- **WHEN** a pull request has a failing required check
+- **WHEN** a pull request has a failing required check and is not being overridden by the owner
 - **THEN** Forgejo refuses to merge it
 
 ### Requirement: Pull requests get a Claude review
@@ -64,7 +79,7 @@ Every pull request that is not a draft SHALL get one review from the Claude revi
 - **THEN** the review still runs with ansible-forgejo's workflow and prompt, unchanged
 
 ### Requirement: Documentation is published through the mirror
-A job on pushes to `main` SHALL run `invoke docs` and commit the rendered site to the `gh-pages` branch, which only that job may write. The push mirror SHALL carry it to GitHub, where Pages deploys from that branch without GitHub Actions.
+A job on pushes to `main`, and on a manual dispatch guarded to `main`, SHALL run `invoke docs` and commit the rendered site to the `gh-pages` branch, which only that job may write. The push mirror SHALL carry it to GitHub, where Pages deploys from that branch without GitHub Actions.
 
 #### Scenario: Merge changes a page
 - **WHEN** a change to `doc/` is merged to `main`

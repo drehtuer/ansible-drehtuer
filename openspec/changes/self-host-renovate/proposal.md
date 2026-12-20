@@ -9,7 +9,7 @@ The hosted Renovate app does not support Forgejo, so once the repositories live 
 - **Renovate runs as a scheduled workflow in ansible-forgejo,** using the Renovate container image pinned by digest, with `platform: forgejo` and Forgejo's API as the endpoint. Its credentials are secrets of ansible-forgejo, never of the repositories it updates:
   - a `renovate` bot account that can push `renovate/*` branches and open pull requests;
   - a read-only GitHub token for release lookups and release notes, so they stay within GitHub's API limits.
-- **Checksums filled in automatically.** This repository gets a script that writes the upstream checksums for a pin, using the same upstream sources `tests/check_pins.py` reads. Renovate runs it as a `postUpgradeTasks` command for:
+- **Checksums filled in automatically.** `tests/check_pins.py` gets a `--write` mode that writes the upstream checksums for a pin, from the same upstream sources its check already reads. Renovate runs it as a `postUpgradeTasks` command for:
   - the Nextcloud and Prometheus pins;
   - the pins added by `add-forgejo`, `add-forgejo-runners` and `add-artifact-keeper`.
   - The self-hosted global configuration (in ansible-forgejo) allows exactly that command and nothing else.
@@ -37,7 +37,7 @@ None.
 
 ## Impact
 
-- In this repository: `.github/renovate.json5` (`postUpgradeTasks`, the removed notes, `registryUrls`), a new checksum-update script next to `tests/check_pins.py`, and its tests.
+- In this repository: `.github/renovate.json5` (`postUpgradeTasks`, the removed notes, `registryUrls`), the `--write` mode of `tests/check_pins.py`, and its tests.
 - The workflow, the global configuration and the tokens live in ansible-forgejo. The app's removal from the mirrors is done in ansible-github.
 - Renovate looks for its configuration in `.github/renovate.json5` on any platform. Confirm that against the Forgejo platform before moving or renaming the file.
 - **Verified on `carcosa`'s Forgejo:** a Renovate pull request for a pinned release (Prometheus, say) arrives with the checksums filled in, and `invoke check-pins` passes on it.

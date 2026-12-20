@@ -22,12 +22,12 @@ GitHub stays as the public mirror. Forgejo fits because it needs little upkeep:
 - **Reachable only through WireGuard:**
   - Forgejo binds `127.0.0.1`.
   - nginx serves `git.<domain>` for every served domain only on the tunnel addresses (`10.7.0.1`, `fd9c:a40e:a2a8::1`).
-  - On the public addresses the name answers only `/.well-known/acme-challenge/`, so the shared certificate keeps renewing over HTTP-01.
+  - On the public addresses the name gets what every certificate name gets on port 80: the ACME challenge, so the shared certificate keeps renewing over HTTP-01, and a 301 to HTTPS for everything else, where the handshake is rejected.
   - `ROOT_URL` names the primary domain.
 - **Split DNS:**
   - The public zones in `nsd.zones` point `git.<domain>` at the host's public addresses. "Every certificate name resolves before it is requested" requires that.
   - unbound answers the tunnel addresses for WireGuard peers, so a peer has to use the tunnel's resolver.
-  - unbound gives `carcosa` itself the same tunnel answer. Its runner jobs reach Forgejo through the tunnel address. With the public answer they would hit the ACME-only listener.
+  - unbound gives `carcosa` itself the same tunnel answer. Its runner jobs reach Forgejo through the tunnel address. With the public answer they would hit the public default server, which rejects the handshake.
 - **Access:** open registration is off and signing in is required to view anything. The first admin account comes from the vault.
 - **Git over HTTPS only at first.** SSH is a later decision: Forgejo's built-in SSH server on its own port, or the system `sshd` with `AuthorizedKeysCommand`. Either has to meet `post-quantum-key-exchange`.
 - **Actions enabled.**

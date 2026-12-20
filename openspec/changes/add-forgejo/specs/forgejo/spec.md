@@ -69,7 +69,7 @@ nginx SHALL serve `git.<domain>` for every served domain over TLS only on the tu
 - **THEN** the handshake is rejected and no Forgejo response is sent
 
 ### Requirement: nginx starts without the tunnel
-Binding the tunnel addresses SHALL NOT make nginx depend on `wg0`: the host SHALL allow binding non-local addresses (`net.ipv4.ip_nonlocal_bind` and `net.ipv6.ip_nonlocal_bind` set to 1), because nginx can start before `wg-quick@wg0` and a failed bind would stop every site, not only Forgejo.
+Serving the tunnel addresses SHALL NOT make nginx depend on `wg0`, because nginx can start before `wg-quick@wg0` and a failed bind would stop every site, not only Forgejo. The tunnel `listen` directives SHALL NOT carry the `bind` parameter, so nginx serves them from its existing wildcard sockets (`*:443`, `[::]:443`) and never binds a tunnel address itself.
 
 #### Scenario: Boot with the tunnel down
 - **GIVEN** `wg-quick@wg0` has not started or has failed
@@ -77,7 +77,7 @@ Binding the tunnel addresses SHALL NOT make nginx depend on `wg0`: the host SHAL
 - **THEN** nginx runs and serves every public site, and `git.<domain>` answers once the tunnel is up
 
 ### Requirement: Certificate covers the forge name
-`git` SHALL be listed in `http.letsencrypt.subdomains`, and the public zones SHALL carry `git.<domain>` with the host's public addresses for every served domain, so certbot's HTTP-01 challenge for the name is answered by the public port-80 default server while the TLS service stays on the tunnel.
+`git` SHALL be listed in `http.letsencrypt.subdomains`, and the public zones SHALL carry `git.<domain>` with the host's public addresses for every served domain, so certbot's HTTP-01 challenge for the name is answered by the port-80 redirect vhost while the TLS service stays on the tunnel.
 
 #### Scenario: Renewal
 - **WHEN** certbot renews the shared certificate

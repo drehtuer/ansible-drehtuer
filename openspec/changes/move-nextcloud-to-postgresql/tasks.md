@@ -10,7 +10,7 @@
 - [ ] 2.2 In `roles/cloud/tasks/main.yml`, create the PostgreSQL database and owner account with `community.postgresql` as `become_user: postgres` (no superuser privileges, `CONNECT` revoked from `PUBLIC`). Verify: a run on `yuggoth` creates them, and a second run reports no change.
 - [ ] 2.3 Read `config.php`'s `dbtype` (also in check mode), and guard the MariaDB tasks (`mysql_user`, `mysql_db` dump, gpoddersync widening) and their new PostgreSQL counterparts by it. Verify: `invoke check-drift` on `yuggoth` with MariaDB still active reports no change.
 - [ ] 2.4 Add the PostgreSQL paths:
-  - the pre-upgrade dump as `community.postgresql.postgresql_db` `state: dump` (custom format) as `postgres`, named `nextcloud-<installed>-to-<pinned>.dump`;
+  - the pre-upgrade dump as a root `shell` task running `runuser -u postgres -- pg_dump --format=custom <database>` with its output redirected to `<dump_dir>/nextcloud-<installed>-to-<pinned>.dump`, the way `add-postgresql`'s backup run dumps. `community.postgresql.postgresql_db` `state: dump` does not fit: run as `postgres` it cannot write into the root-only `0700` directory, and run as root it cannot log in, since the socket rule is `peer`;
   - the gpoddersync widening through `postgresql_query`, passing each column's collation;
   - the md5 unique-index replacement, read from `pg_indexes`;
   - `occ maintenance:install --database pgsql` for fresh installs.
@@ -36,7 +36,8 @@
   - `occ db:add-missing-indices` reports nothing missing that the role would fight over;
   - a 600-character episode action stores;
   - a duplicate is treated as an update.
-- [ ] 3.4 Write the measured window and any extra trap from the rehearsal into `design.md` (and into the `cloud` spec delta if it is a lasting behaviour). Verify: `openspec validate move-nextcloud-to-postgresql --strict` passes.
+- [ ] 3.4 Rehearse a Nextcloud upgrade on PostgreSQL on `yuggoth`, since the dump step otherwise first runs at the first real upgrade after the switch. If a release newer than the pin exists, pin it for `yuggoth` only and run `playbooks/cloud.yml`; otherwise run the dump step on its own. Verify: `nextcloud-<installed>-to-<pinned>.dump` appears in the dump directory, root-owned and not readable by others, `pg_restore --list` reads it, and with a newer release `occ status` reports it.
+- [ ] 3.5 Write the measured window and any extra trap from the rehearsal into `design.md` (and into the `cloud` spec delta if it is a lasting behaviour). Verify: `openspec validate move-nextcloud-to-postgresql --strict` passes.
 
 ## 4. Phase 3: switch on production
 

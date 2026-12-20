@@ -4,7 +4,7 @@
 
 See `proposal.md` for why. What shapes the approach on `carcosa`:
 
-- **nginx and certificates.** nginx (`roles/http`) serves every site on wildcard `listen 443`. A `default_server` rejects the TLS handshake for unknown names and answers `/.well-known/acme-challenge/` on port 80 for any name. The one shared certificate comes from certbot over HTTP-01, so every name on it must resolve publicly to the host (`served-domains`).
+- **nginx and certificates.** nginx (`roles/http`) serves every site on wildcard `listen 443`. On 443 a `default_server` rejects the TLS handshake for unknown names. On port 80 the redirect vhost declares exactly the certificate's names, serves `/.well-known/acme-challenge/` from the webroot and redirects everything else with 301 to HTTPS (`http` spec, "HTTP to HTTPS redirect"). The one shared certificate comes from certbot over HTTP-01, so every name on it must resolve publicly to the host (`served-domains`).
 - **The tunnel.** `roles/wireguard` terminates the tunnel at `10.7.0.1` / `fd9c:a40e:a2a8::1`. unbound (`roles/dns`) already binds those addresses with `ip-freebind` and answers loopback and the tunnel ranges only.
 - **The firewall** allow-list is per port, not per interface, so `443` is already open on `wg0`.
 - **Grafana** runs with host networking on `127.0.0.1:3000`, which is also Forgejo's default port.
@@ -26,18 +26,20 @@ See `proposal.md` for why. What shapes the approach on `carcosa`:
 
 ## Decisions
 
-### Tunnel-only nginx listener, public port 80 for ACME only
+### Tunnel-only nginx listener, public port 80 unchanged
 The Forgejo vhost listens on `10.7.0.1:443` and `[fd9c:a40e:a2a8::1]:443` only. Public requests for `git.<domain>`:
 - on port 443 fall to the existing `default_server`, which rejects the handshake;
-- on port 80 get the existing ACME location, so the shared certificate keeps renewing.
+- on port 80 reach the existing redirect vhost, because `git` is on the certificate: it answers the ACME challenge, so the shared certificate keeps renewing, and redirects everything else with 301 to `https://`, where the handshake is rejected. No `http` delta is needed: that is what the redirect vhost already does for every certificate name.
 
 **Alternatives considered:**
 - Public listener with an IP allow-list in nginx: Forgejo stays on the internet, protected by a rule that is easy to get wrong.
 - A separate certificate via DNS-01 against NSD: needs TSIG-signed dynamic updates and a second renewal path.
 - Neither is needed when the existing default server already covers both ports.
 
-### `ip_nonlocal_bind` instead of ordering nginx after the tunnel
-A listener on a tunnel address fails to bind while `wg0` is down, and nginx then refuses to start at all, taking every public site with it. Setting `net.ipv4.ip_nonlocal_bind=1` and `net.ipv6.ip_nonlocal_bind=1` lets nginx bind the address before it exists. That is the same reason unbound uses `ip-freebind`.
+### Wildcard sockets instead of ordering nginx after the tunnel
+A socket bound to a tunnel address fails while `wg0` is down, and nginx then refuses to start at all, taking every public site with it. nginx avoids that on its own: every existing vhost listens on the wildcard `443` and `[::]:443`, and when a wildcard listener exists on a port, nginx opens only the wildcard socket and picks the server by the connection's local address. So `listen 10.7.0.1:443` opens no socket of its own, as long as it carries no `bind` parameter (or another option that forces a separate socket, such as `reuseport`). Lab task 3.2 confirms it with `ss -ltn` and the tunnel down.
+
+If a tunnel listener ever needs its own socket, `net.ipv4.ip_nonlocal_bind=1` and `net.ipv6.ip_nonlocal_bind=1` let nginx bind the address before it exists, for the same reason unbound uses `ip-freebind`. That is the fallback, not the plan.
 
 **Rejected:** ordering `nginx.service` `After=wg-quick@wg0`. Ordering does not help when the tunnel fails to come up, and a `Requires=` would make a WireGuard problem take down mail-adjacent web services.
 

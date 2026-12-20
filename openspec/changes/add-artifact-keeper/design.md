@@ -7,7 +7,7 @@ See `proposal.md` for why. The host already has every pattern this role needs:
 - `roles/docker` says a port that only nginx needs is published on `127.0.0.1` and needs no firewall entry.
 - `roles/backup` snapshots `backup.paths` minus `backup.excludes`, after dumping the databases.
 - `add-postgresql` provides the database server.
-- `add-forgejo` provides the WireGuard-only vhost pattern (tunnel listener plus an ACME-only public listener), the split DNS, and the OIDC issuer.
+- `add-forgejo` provides the WireGuard-only vhost pattern (a tunnel listener and no public server block), the split DNS, and the OIDC issuer.
 
 Artifact Keeper's own defaults that matter here:
 - `BIND_ADDRESS=0.0.0.0:8080`.
@@ -47,7 +47,7 @@ Artifact Keeper's own defaults that matter here:
 **One vhost, split by path, on the tunnel only.**
 - nginx serves `artifacts.<domain>` on `10.7.0.1:443` and `[fd9c:a40e:a2a8::1]:443`.
 - API and format paths (`/api/`, the Maven, PyPI, npm, Cargo and OCI `/v2/` paths) go to the backend; the rest goes to the web interface.
-- The public `:80` server for the name answers only the ACME challenge, as in `add-forgejo`.
+- No public server block is added. As for `git.<domain>` in `add-forgejo`, the port-80 redirect vhost, which declares every certificate name, answers the ACME challenge and redirects everything else with 301 to `https://`, where the default server rejects the handshake.
 - *Alternative:* separate origins for the web interface and the downloads. That would also need cross-origin cookies. The download headers give the same protection with one origin.
 
 **Download headers at nginx, not trusted to the application.** `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment` and `Content-Security-Policy: sandbox` go on every location that serves package bytes. Upstream has fixed stored-HTML issues before; this keeps the protection independent of that fix.
