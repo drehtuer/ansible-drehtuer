@@ -39,6 +39,11 @@ The Forgejo vhost listens on `10.7.0.1:443` and `[fd9c:a40e:a2a8::1]:443` only. 
 ### Wildcard sockets instead of ordering nginx after the tunnel
 A socket bound to a tunnel address fails while `wg0` is down, and nginx then refuses to start at all, taking every public site with it. nginx avoids that on its own: every existing vhost listens on the wildcard `443` and `[::]:443`, and when a wildcard listener exists on a port, nginx opens only the wildcard socket and picks the server by the connection's local address. So `listen 10.7.0.1:443` opens no socket of its own, as long as it carries no `bind` parameter (or another option that forces a separate socket, such as `reuseport`). Lab task 3.2 confirms it with `ss -ltn` and the tunnel down.
 
+### The catch-all on the tunnel addresses
+nginx picks a server in two steps: first the servers whose `listen` matches the connection's local address and port, with a specific address winning over the wildcard, then the name among those. Once a vhost listens on `10.7.0.1:443`, a connection to that address only sees vhosts that listen there. The catch-all is declared on the wildcard only, so the Forgejo vhost would become the default there and answer every other SNI, a bare IP included, with the shared certificate. That is exactly the state the comment at the top of `default_server.conf.j2` describes.
+
+So `default_server.conf` gets a `default_server` listen on both tunnel addresses for port 443, without `bind`, whenever a tunnel-only name exists (`http` delta, "Catch-all on the tunnel addresses"). A side effect: public sites no longer answer when reached through the tunnel address. Nothing needs that, since split DNS resolves them to the public addresses even for peers.
+
 If a tunnel listener ever needs its own socket, `net.ipv4.ip_nonlocal_bind=1` and `net.ipv6.ip_nonlocal_bind=1` let nginx bind the address before it exists, for the same reason unbound uses `ip-freebind`. That is the fallback, not the plan.
 
 **Rejected:** ordering `nginx.service` `After=wg-quick@wg0`. Ordering does not help when the tunnel fails to come up, and a `Requires=` would make a WireGuard problem take down mail-adjacent web services.

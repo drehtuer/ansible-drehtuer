@@ -26,7 +26,7 @@
 ## 5. Release upgrade
 
 - [ ] 5.1 In `roles/upgrade`, before the pre-upgrade autoremove, `apt-mark manual` the running major's `postgresql-<major>` when it is installed. Verify: a check-mode run on `hastur` reports the mark.
-- [ ] 5.2 After the reboot and release check, when `pg_lsclusters` shows `main` on an older major than the newest installed: assert the auto-created `<new>/main` holds only `postgres`, `template0` and `template1` and drop it with `pg_dropcluster --stop <new> main`, run `pg_upgradecluster <old> main`, fail unless the new cluster is online and lists the old cluster's databases, and report the old cluster for manual `pg_dropcluster`. Verify: the logic skips on a host without PostgreSQL in a check-mode run against `yuggoth`; task 7.2 proves the full path on `hastur`.
+- [ ] 5.2 After the reboot and release check, when the online `main` cluster in `pg_lsclusters` is on an older major than the newest installed: assert the auto-created `<new>/main` holds only `postgres`, `template0` and `template1` and drop it with `pg_dropcluster --stop <new> main`, run `pg_upgradecluster <old> main`, fail unless the new cluster is online and lists the old cluster's databases, and report the old cluster for manual `pg_dropcluster`. Verify: the logic skips on a host without PostgreSQL in a check-mode run against `yuggoth`; task 7.2 proves the full path on `hastur`.
 
 ## 6. Documentation
 

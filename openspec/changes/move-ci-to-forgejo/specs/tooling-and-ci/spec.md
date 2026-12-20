@@ -58,7 +58,7 @@ A job given any Actions secret SHALL run only on a push to `main`, on a schedule
 - **THEN** its job is skipped and the token is not used
 
 ### Requirement: Valuable secrets stay out of this repository
-This repository SHALL hold no Actions secret except `SONAR_TOKEN`, which can only upload an analysis. The Claude token, Renovate's tokens, the GitHub mirror and release tokens and every write token for Artifact Keeper SHALL live in ansible-forgejo or in Forgejo's mirror settings.
+This repository SHALL hold no Actions secret except `SONAR_TOKEN`, which can only upload an analysis. The Claude token, Renovate's tokens, the `pages` token, the GitHub mirror and release tokens and every write token for Artifact Keeper SHALL live in ansible-forgejo or in Forgejo's mirror settings.
 
 #### Scenario: Listing the repository's secrets
 - **WHEN** the repository's Actions secrets are listed on Forgejo
@@ -79,11 +79,18 @@ Every pull request that is not a draft SHALL get one review from the Claude revi
 - **THEN** the review still runs with ansible-forgejo's workflow and prompt, unchanged
 
 ### Requirement: Documentation is published through the mirror
-A job on pushes to `main`, and on a manual dispatch guarded to `main`, SHALL run `invoke docs` and commit the rendered site to the `gh-pages` branch, which only that job may write. The push mirror SHALL carry it to GitHub, where Pages deploys from that branch without GitHub Actions.
+A workflow in ansible-forgejo SHALL check out this repository's `main`, run `invoke docs` and commit the rendered site to the `gh-pages` branch, within 15 minutes of a change to `main` and on manual dispatch. It SHALL push as a dedicated `pages` account, the only identity allowed to write `gh-pages`. The push mirror SHALL carry the branch to GitHub, where Pages deploys from it without GitHub Actions.
 
 #### Scenario: Merge changes a page
 - **WHEN** a change to `doc/` is merged to `main`
-- **THEN** the `gh-pages` branch on Forgejo and on GitHub gains a commit with the rendered page, and the GitHub Pages site shows it
+- **THEN** within 15 minutes the `gh-pages` branch on Forgejo and on GitHub gains a commit with the rendered page, and the GitHub Pages site shows it
+
+### Requirement: No protection rule trusts the job token
+No branch or tag protection rule SHALL allow a write by Forgejo's automatic job token. A pull request job from a branch of this repository may hold that token with write access, so whatever it is allowed to write, an agent branch's code can write. The token is not an Actions secret under "Jobs holding a secret run only code from main", and a pull request job may use it, for instance to post review comments.
+
+#### Scenario: Agent branch code pushes gh-pages
+- **WHEN** code run by a pull request job from an `agent/*` branch pushes to `gh-pages` with the job's token
+- **THEN** Forgejo rejects the push
 
 ## MODIFIED Requirements
 

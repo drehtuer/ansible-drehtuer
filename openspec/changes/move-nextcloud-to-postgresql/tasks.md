@@ -7,16 +7,17 @@
 ## 2. Phase 1: cloud role learns PostgreSQL, no switch yet
 
 - [ ] 2.1 Add `cloud.postgresql.nextcloud` (`database`, `user`, vaulted `password`) to `roles/cloud/defaults/main.yml`, `roles/cloud/meta/argument_specs.yml`, `inventories/group_vars/{production,testlab}/cloud.yml` and `inventories/test/group_vars/all/cloud.yml`, keeping `cloud.mysql` for now. Verify: `invoke lint` passes.
-- [ ] 2.2 In `roles/cloud/tasks/main.yml`, create the PostgreSQL database and owner account with `community.postgresql` as `become_user: postgres` (no superuser privileges, `CONNECT` revoked from `PUBLIC`). Verify: a run on `yuggoth` creates them, and a second run reports no change.
-- [ ] 2.3 Read `config.php`'s `dbtype` (also in check mode), and guard the MariaDB tasks (`mysql_user`, `mysql_db` dump, gpoddersync widening) and their new PostgreSQL counterparts by it. Verify: `invoke check-drift` on `yuggoth` with MariaDB still active reports no change.
-- [ ] 2.4 Add the PostgreSQL paths:
+- [ ] 2.2 Add `php-pgsql` to `cloud_packages` in `roles/cloud/tasks/main.yml`, next to `php-mysql`, with the PHP-FPM reload the list already notifies. Without `pdo_pgsql`, `occ db:convert-type`, `occ maintenance:install --database pgsql` and every request after the switch fail. Verify: on `yuggoth`, `php -m` lists `pdo_pgsql` for the CLI and the FPM pool's `phpinfo` does too.
+- [ ] 2.3 In `roles/cloud/tasks/main.yml`, create the PostgreSQL database and owner account with `community.postgresql` as `become_user: postgres` (no superuser privileges, `CONNECT` revoked from `PUBLIC`). Verify: a run on `yuggoth` creates them, and a second run reports no change.
+- [ ] 2.4 Read `config.php`'s `dbtype` (also in check mode), and guard the MariaDB tasks (`mysql_user`, `mysql_db` dump, gpoddersync widening) and their new PostgreSQL counterparts by it. Verify: `invoke check-drift` on `yuggoth` with MariaDB still active reports no change.
+- [ ] 2.5 Add the PostgreSQL paths:
   - the pre-upgrade dump as a root `shell` task running `runuser -u postgres -- pg_dump --format=custom <database>` with its output redirected to `<dump_dir>/nextcloud-<installed>-to-<pinned>.dump`, the way `add-postgresql`'s backup run dumps. `community.postgresql.postgresql_db` `state: dump` does not fit: run as `postgres` it cannot write into the root-only `0700` directory, and run as root it cannot log in, since the socket rule is `peer`;
   - the gpoddersync widening through `postgresql_query`, passing each column's collation;
   - the md5 unique-index replacement, read from `pg_indexes`;
   - `occ maintenance:install --database pgsql` for fresh installs.
 
   Verify: `invoke test-static` renders, and the `-v` read tasks print the live column width and index definitions under check mode.
-- [ ] 2.5 Deploy `playbooks/cloud.yml` to `yuggoth`, then `carcosa`. Verify: Nextcloud still runs on MariaDB, and the empty PostgreSQL database exists.
+- [ ] 2.6 Deploy `playbooks/cloud.yml` to `yuggoth`, then `carcosa`. Verify: Nextcloud still runs on MariaDB, and the empty PostgreSQL database exists.
 
 ## 3. Phase 2: rehearsal on the lab
 
@@ -59,7 +60,7 @@
 
   Verify: the rendered script passes `bash -n` in `invoke test-static`.
 - [ ] 5.3 `roles/monitoring`: remove the mysqld exporter, its account task, its scrape job, `mysql_up` from the `services` rules and `monitoring.exporters.mysqld` from defaults and inventories; uninstall `prometheus-mysqld-exporter`. Verify: `promtool check config` and `promtool check rules` pass in the role's validation.
-- [ ] 5.4 `roles/cloud`: remove the MariaDB branches, `cloud.mysql` and the `dbtype` guard. Verify: `invoke lint` passes.
+- [ ] 5.4 `roles/cloud`: remove the MariaDB branches, `cloud.mysql`, the `dbtype` guard and `php-mysql` from `cloud_packages`. Verify: `invoke lint` passes, and after a run on `yuggoth` `php -m` no longer lists `pdo_mysql` while Nextcloud still answers.
 - [ ] 5.5 Remove `community.mysql` from `requirements.yml` and its `allowedVersions` rule from `.github/renovate.json5`; delete `openspec/changes/migrate-mysql-modules-to-ansible-mysql/`. Verify: `invoke lint` passes, which includes `openspec validate --all --strict`.
 - [ ] 5.6 Update `doc/BACKUP.adoc` (restore order with `pg_restore`, no MariaDB) and any page naming MariaDB. Verify: `invoke docs` renders without warnings and `grep -ri mariadb doc/` finds only history notes.
 - [ ] 5.7 Run `invoke lint` and `invoke test-static`. Verify: both pass.

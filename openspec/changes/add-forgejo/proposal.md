@@ -51,6 +51,7 @@ GitHub stays as the public mirror. Forgejo fits because it needs little upkeep:
 ### Modified Capabilities
 
 - `dns`: unbound answers the tunnel addresses for WireGuard-only names, to WireGuard peers and to the host itself.
+- `http`: the catch-all also becomes the `default_server` on the tunnel addresses, so the first tunnel vhost never answers for other names.
 - `backup`: "Snapshot scope" includes Forgejo's data directory.
 - `monitoring`: a Forgejo scrape job and its alert.
 
@@ -59,7 +60,7 @@ GitHub stays as the public mirror. Forgejo fits because it needs little upkeep:
 - New `roles/forgejo` and `playbooks/forgejo.yml`, added to a `site-*.yml` stage after the database and `http` roles. Inventory keys go in `group_vars/{production,testlab}` and `inventories/test`.
 - `http.letsencrypt.subdomains` gains `git`. `nsd.zones` gains the records for both domains.
 - `.github/renovate.json5` gets the version pin; `tests/check_pins.py` gets the checksum source.
-- **Firewall:** no change. The data-driven allow-list in `inventories/group_vars/all/firewall.yml` opens `443` on every interface, `wg0` included. Keeping Forgejo off the internet is nginx's job: its listener binds only the tunnel addresses.
+- **Firewall:** no change. The data-driven allow-list in `inventories/group_vars/all/firewall.yml` opens `443` on every interface, `wg0` included. Keeping Forgejo off the internet is nginx's job: its vhost listens only on the tunnel addresses, served from nginx's existing wildcard sockets.
 - **Verified on `yuggoth` first, then `carcosa`.** In the lab, check the tunnel-only listener and the split DNS from a WireGuard peer of the lab host. No maintenance window: nothing existing changes. Depends on `add-postgresql`.
 - **To settle on the lab instance before `move-ci-to-forgejo` relies on them:**
   - whether protected file patterns on `agent/*` reject a push that changes a protected file, including a newly added one, and who is exempt;

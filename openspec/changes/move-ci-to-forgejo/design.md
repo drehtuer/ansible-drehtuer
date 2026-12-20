@@ -88,18 +88,25 @@ A job compares the pull request's changed paths (`git diff --name-only base...he
 
 ### Secrets only on `main`
 
-Every job is checked against the rule "a job that references `secrets.*` has only `push` (branches: `main`) or `schedule` triggers, and a `workflow_dispatch` trigger only together with a job condition `github.ref == 'refs/heads/main'`". Tags are not on the list: nothing here holds a secret on a tag, and a release job belongs to ansible-forgejo. A manual dispatch can name any branch, so without that condition it would run a branch's code with the secret:
+Every job is checked against the rule "a job that references `secrets.*` has only `push` (branches: `main`) or `schedule` triggers, and a `workflow_dispatch` trigger only together with a job condition `github.ref == 'refs/heads/main'`". Tags are not on the list: nothing here holds a secret on a tag, and a release job belongs to ansible-forgejo.
+
+**The automatic job token is not an Actions secret under this rule.** Forgejo hands every job a token whether the workflow names it or not, so naming it adds no exposure. The rule exempts it: the Opengrep rule ignores `secrets.GITHUB_TOKEN`, `secrets.FORGEJO_TOKEN`, `github.token` and `forgejo.token`, and the pull request security job passes it to reviewdog to post comments. What the token can do is handled instead by treating it as reachable from any branch's code: no protection rule trusts it (see the documentation site below). A manual dispatch can name any branch, so without that condition it would run a branch's code with the secret:
 - by review now;
 - by an Opengrep rule over `.forgejo/workflows/` (added to `tests/opengrep/local/`), so it is enforced rather than remembered.
 
 ### Documentation site
 
-`docs.yml` becomes a `main`-only job, run on `push` to `main` and on a `workflow_dispatch` guarded by `github.ref == 'refs/heads/main'`, so the "on demand" publishing of today stays:
-- it runs `invoke docs`;
-- it checks out `gh-pages`, replaces its content with `public/` (`DOCS_OUT_DIR` in `tasks.py`, the same directory the Pages workflow uploads today) plus an empty `.nojekyll`, since GitHub Pages would otherwise run Jekyll over the branch and drop Antora's `_` directories, and commits and pushes with the job's own token;
-- only that job can push the branch: it is protected against everyone but the Actions bot.
+**Decision: publishing moves to ansible-forgejo.** A job in this repository would push with Forgejo's automatic token, and `gh-pages` would have to trust that token's identity. A pull request job from an `agent/*` branch gets the same identity and, for a branch of the same repository, possibly write access (lab task 1.4), while it runs the branch's `tasks.py`. Trusting the token would let agent code rewrite the site. So nothing in this repository publishes, and `docs.yml` is not ported.
+
+The workflow in ansible-forgejo:
+- runs every ten minutes and on manual dispatch, so the "on demand" publishing of today stays. It does nothing unless `main`'s head differs from the commit named in the last `gh-pages` commit message;
+- checks out this repository's `main` without credentials and runs `invoke docs`, which is trusted code, since only the owner merges to `main`;
+- checks out `gh-pages`, replaces its content with `public/` (`DOCS_OUT_DIR` in `tasks.py`) plus an empty `.nojekyll`, since GitHub Pages would otherwise run Jekyll over the branch and drop Antora's `_` directories, and commits with `main`'s commit id in the message;
+- pushes as the `pages` bot account, whose token lives in ansible-forgejo. Branch protection on `gh-pages` allows that account only.
 
 The push mirror carries `gh-pages` to GitHub; ansible-github sets Pages to "Deploy from a branch: gh-pages /". An optional second step copies the same files over SSH to a static nginx vhost on `carcosa`. That copy belongs to whichever change adds the vhost, not here.
+
+*Alternative considered:* a `main`-only job here with a deploy key allowed on `gh-pages`. That puts a second secret in this repository, against "Valuable secrets stay out of this repository".
 
 *Alternative, if the branch route fails:* keep `docs.yml` in `.github/workflows/`, allow Actions on the mirror for that one workflow, and rely on Forgejo ignoring `.github/workflows/` (verify first). This brings back GitHub Actions and is the second choice.
 
@@ -116,11 +123,11 @@ The SonarQube Cloud project stays bound to the GitHub repository: the scanner up
 
 ## Risks / Trade-offs
 
-- [Rootless systemd containers fail under molecule] → Prove it on the lab first (tasks group 2); fallback described above.
+- [Nested rootless Podman cannot run the systemd containers in an unprivileged job container] → Prove it on the lab first (task 1.3). This change has no fallback: if it fails, stop and take the runner-spec decision described above to the owner.
 - [Protected file patterns do not catch added files, or do not apply per pattern as assumed] → `add-forgejo` confirms them on the lab before this change starts. The gate-integrity check is the second line either way.
 - [A push-mirror failure leaves GitHub stale silently] → Forgejo shows the mirror's last-update time. A blackbox or API check on it belongs to `add-forgejo`'s monitoring.
 - [Switching CI while pull requests are open] → Merge or close open pull requests first. Renovate is moved in its own change.
-- [Forgejo's automatic job token cannot push `gh-pages`] → Check it on the lab. If it cannot, the docs job moves to ansible-forgejo: it checks out this repository's `main`, runs `invoke docs` and pushes with its own token. That keeps the rule that this repository holds no secret besides `SONAR_TOKEN`.
+- [A pull request job's automatic token can write more than assumed] → No protection rule trusts it ("No protection rule trusts the job token"), so the worst it reaches is unprotected branches and comments. Lab task 1.4 records its actual scope, and whether a workflow's `permissions:` narrows it; if it does, the pull request jobs set the narrowest scope that still lets reviewdog comment.
 - [The SonarQube Cloud project's analysis dates] → Sonar rejects an analysis older than its last one. Keep `concurrency` with `cancel-in-progress: false` in the ported `sonar.yml`.
 
 ## Migration Plan

@@ -7,7 +7,7 @@ See `proposal.md` for why. The host already has every pattern this role needs:
 - `roles/docker` says a port that only nginx needs is published on `127.0.0.1` and needs no firewall entry.
 - `roles/backup` snapshots `backup.paths` minus `backup.excludes`, after dumping the databases.
 - `add-postgresql` provides the database server.
-- `add-forgejo` provides the WireGuard-only vhost pattern (a tunnel listener and no public server block), the split DNS, and the OIDC issuer.
+- `add-forgejo` provides the WireGuard-only vhost pattern (a tunnel listener and no public server block), the catch-all on the tunnel addresses, the split DNS, and the OIDC issuer.
 
 Artifact Keeper's own defaults that matter here:
 - `BIND_ADDRESS=0.0.0.0:8080`.

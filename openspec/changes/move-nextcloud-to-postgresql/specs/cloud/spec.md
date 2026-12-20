@@ -4,7 +4,7 @@
 The role SHALL replace each unique index gpoddersync defines on `<dbtableprefix>gpodder_episode_action` over a widened column with a unique index that keeps the other columns and indexes an md5 of each widened column, re-asserted on every run. No value length can then exceed PostgreSQL's btree entry limit (about 2.7 kB), and uniqueness stays on the whole value. The statements SHALL use Nextcloud's own account.
 
 #### Scenario: Very long episode URL
-- **WHEN** a client stores an episode action whose `episode` value is 3000 bytes long
+- **WHEN** a client stores an episode action whose `episode` value is 1000 characters long and, made of three-byte UTF-8 characters, 3000 bytes
 - **THEN** the action is stored, and storing the same action again is rejected as a unique violation, which gpoddersync treats as an update
 
 #### Scenario: App update recreates the original index

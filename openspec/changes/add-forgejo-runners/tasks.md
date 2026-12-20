@@ -9,7 +9,7 @@
 
   Verify: `ansible-lint roles/forgejo_runner` passes.
 - [ ] 1.2 Add the pin to `.github/renovate.json5` (forgejo-runner releases on `code.forgejo.org/forgejo/runner`) and its upstream `.sha256` source to `tests/check_pins.py`. Verify: `invoke check-pins` passes, and fails on an altered checksum.
-- [ ] 1.3 Add inventory keys to `inventories/group_vars/production/forgejo_runner.yml`, `inventories/group_vars/testlab/forgejo_runner.yml` and `inventories/test/group_vars/all/forgejo_runner.yml`, with a vaulted registration secret per environment. The test copy is a throwaway value allowlisted in `.gitleaks.toml` with a reason. Verify: `invoke lint` passes.
+- [ ] 1.3 Add inventory keys to `inventories/group_vars/production/forgejo_runner.yml`, `inventories/group_vars/testlab/forgejo_runner.yml` and `inventories/test/group_vars/all/forgejo_runner.yml`, with a vaulted registration secret per environment. The test copy is a throwaway value allowlisted in `.gitleaks.toml` with a reason. Verify: `invoke lint` passes, and `gitleaks git --redact` in the Dev Container reports nothing; `invoke lint` does not run gitleaks, so the `security.yml` run on the pull request is the final check.
 
 ## 2. User, Podman and limits
 
