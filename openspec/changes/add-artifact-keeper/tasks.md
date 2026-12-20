@@ -19,7 +19,8 @@
   Verify `ss -ltnp` on `yuggoth` shows only loopback listeners for the service, and that `invoke check-drift` prints no secret.
 - [ ] 2.5 Create the database and account through the `database` role's PostgreSQL consumer pattern (`add-postgresql`). Verify the service starts and `/health` answers on loopback.
 - [ ] 2.6 Before installing a new version, dump the database to the PostgreSQL dump directory as `artifact-keeper-<installed>-to-<pinned>`. Verify on `yuggoth` by bumping to the next release: the dump exists before the restart.
-- [ ] 2.7 Add a molecule scenario, or extend `tests/static.yml`, for the rendered unit and environment file (loopback addresses, no `OPENSEARCH_URL`). Verify `invoke test-static` and `invoke test-molecule` pass.
+- [ ] 2.7 Add `artifact-keeper` to `upgrade.services_stopped` in the production and testlab inventories, so the backend does not write while `roles/upgrade` moves the PostgreSQL cluster (`add-postgresql`). Verify: `invoke lint` passes.
+- [ ] 2.8 Add a molecule scenario, or extend `tests/static.yml`, for the rendered unit and environment file (loopback addresses, no `OPENSEARCH_URL`). Verify `invoke test-static` and `invoke test-molecule` pass.
 
 ## 3. Web interface and nginx
 
@@ -31,7 +32,7 @@
   - no public server block: on `:80` the existing redirect vhost answers the ACME challenge and redirects the rest with 301, and on `:443` the default server rejects the handshake. Verify from outside the tunnel: `curl -sI http://artifacts.<domain>/` gives a 301, and `https://artifacts.<domain>/` fails the handshake.
 
   Verify `nginx -t` in the role and `invoke test-static`.
-- [ ] 3.3 Add `artifacts` to `http.letsencrypt.subdomains` and to both zones in `nsd.zones` (public addresses). Verify the certificate renews with the new names on `yuggoth`'s lab certificate path.
+- [ ] 3.3 Add `artifacts` to `http.letsencrypt.subdomains`, and as a CNAME to the apex to both zones in `nsd.zones`, raising both serials. Verify the certificate renews with the new names on `yuggoth`'s lab certificate path.
 - [ ] 3.4 Add `artifacts` to `dns.vpn.local_names` in the inventories (the `roles/dns` override from `add-forgejo` then answers it with the tunnel addresses to WireGuard peers and to the host). Verify with `dig @10.7.0.1` from a peer, and with `dig` on the host itself.
 - [ ] 3.5 Allow `443` on `wg0` in the firewall allow-list if it is not already allowed. Verify a WireGuard peer reaches the web interface and an outside host gets no Artifact Keeper content.
 
@@ -59,4 +60,4 @@
 
 ## Workflow follow-up
 
-- Archive this change once task 6.2 is verified on `carcosa`.
+- Archive this change once task 6.2 is verified on `carcosa`, after `add-forgejo`. Its `nsd` delta modifies the same requirement as `add-forgejo`'s; if `add-forgejo` changed it again before archiving, copy the requirement again first.

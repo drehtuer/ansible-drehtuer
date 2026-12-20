@@ -15,7 +15,7 @@
 ## 3. Renovate in ansible-forgejo
 
 - [ ] 3.1 In ansible-forgejo:
-  - create the `renovate` account, allowed to push only `renovate/*` and to open pull requests;
+  - create the `renovate` account, allowed to push only `renovate/*` and to open pull requests. A `renovate/*` rule alone does not stop it creating other branches; the catch-all rule from `move-ci-to-forgejo` does, so verify on the lab that `renovate` pushing `x/y` is rejected;
   - add its Forgejo token and a read-only GitHub token as that repository's secrets.
 
   Verify the account cannot push to `main` of this repository.

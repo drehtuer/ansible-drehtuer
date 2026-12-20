@@ -69,13 +69,13 @@ The role marks `postgresql-<running major>` as manually installed (`apt-mark man
 2. It runs `pg_upgradecluster <old> main`, using the default dump-and-restore method, which is fine at this size and safe with a different major.
 3. It fails unless the new cluster is online *and* lists the same databases as the old one. Being online alone proves nothing, since the empty auto-created cluster was online too.
 
-The trigger is the *online* `main` cluster being on an older major, not any cluster on an older major. After a finished upgrade the old cluster stays, stopped, until it is dropped by hand, so a re-run (after a later failure, or before the next release upgrade) finds the online `main` on the newest major and skips. A re-run that finds the old cluster still online, with a non-empty new one, is a half-finished upgrade: the emptiness assertion stops the role on purpose, and it needs a person.
+The step runs only in the run that performs the release upgrade, inside the block of `roles/upgrade` that is skipped once the target release is reached, so "No-op once the target is reached" stays as it is. A re-run does not retry it. If `pg_upgradecluster` fails, that run fails loudly, the old cluster stays online and serving, and the cluster is moved by hand with the same three steps, written down in `doc/` (task 6). The trigger is the *online* `main` cluster being on an older major, so a cluster that was already moved by hand is left alone.
 
 *Alternative:* set `create_main_cluster = false` in `/etc/postgresql-common/createcluster.conf` before `do-release-upgrade`, so the empty cluster is never created. Rejected: it depends on a conffile edit surviving the release upgrade's conffile prompts, and it would silently change what a fresh install does too. Dropping an asserted-empty cluster works whatever the package did.
 
 The old cluster is kept, stopped, and named in the role's final message. It is dropped by hand (`pg_dropcluster <old> main`) once the consuming services are verified.
 
-Services that use PostgreSQL (Forgejo, Artifact Keeper) go into `upgrade.services_stopped` when they arrive, so nothing writes during the cluster upgrade. Their own playbooks start them again, as with Dovecot today.
+Services that use PostgreSQL go into `upgrade.services_stopped`, so nothing writes during the cluster upgrade. Each change that adds a PostgreSQL client owns its entry: `add-forgejo` adds `forgejo`, `add-artifact-keeper` adds `artifact-keeper`, and `move-nextcloud-to-postgresql` adds `notify_push` and the running release's PHP-FPM unit. The list is inventory data; the `upgrade` requirement that uses it does not change. Their own playbooks start them again, as with Dovecot today.
 
 ## Risks / Trade-offs
 

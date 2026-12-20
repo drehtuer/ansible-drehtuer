@@ -25,7 +25,7 @@ GitHub stays as the public mirror. Forgejo fits because it needs little upkeep:
   - On the public addresses the name gets what every certificate name gets on port 80: the ACME challenge, so the shared certificate keeps renewing over HTTP-01, and a 301 to HTTPS for everything else, where the handshake is rejected.
   - `ROOT_URL` names the primary domain.
 - **Split DNS:**
-  - The public zones in `nsd.zones` point `git.<domain>` at the host's public addresses. "Every certificate name resolves before it is requested" requires that.
+  - The public zones in `nsd.zones` carry `git.<domain>` as a CNAME to the apex, like the other served subdomains. "Every certificate name resolves before it is requested" requires that.
   - unbound answers the tunnel addresses for WireGuard peers, so a peer has to use the tunnel's resolver.
   - unbound gives `carcosa` itself the same tunnel answer. Its runner jobs reach Forgejo through the tunnel address. With the public answer they would hit the public default server, which rejects the handshake.
 - **Access:** open registration is off and signing in is required to view anything. The first admin account comes from the vault.
@@ -51,6 +51,7 @@ GitHub stays as the public mirror. Forgejo fits because it needs little upkeep:
 ### Modified Capabilities
 
 - `dns`: unbound answers the tunnel addresses for WireGuard-only names, to WireGuard peers and to the host itself.
+- `nsd`: "Both zones offer the same names" lists `git`.
 - `http`: the catch-all also becomes the `default_server` on the tunnel addresses, so the first tunnel vhost never answers for other names.
 - `backup`: "Snapshot scope" includes Forgejo's data directory.
 - `monitoring`: a Forgejo scrape job and its alert.

@@ -64,6 +64,7 @@ Artifact Keeper (MIT, Rust) covers all of these formats, has a `no_downloads_day
 
 - `backup`: a new requirement puts the hosted storage into the snapshot and excludes the proxy cache. It is a separate requirement rather than an edit of "Snapshot scope" and "Excludes", which `add-forgejo` and `add-postgresql` also touch.
 - `monitoring`: an Artifact Keeper scrape job and its alert.
+- `nsd`: "Both zones offer the same names" lists `artifacts`. The delta is written against the text `add-forgejo` leaves behind, with `git` in the list.
 
 ## Impact
 

@@ -49,7 +49,7 @@ None.
 
 ## Impact
 
-- New `roles/forgejo_runner` and `playbooks/forgejo_runner.yml`. Inventory keys go in `group_vars/{production,testlab}` and `inventories/test` (the vaulted registration token).
+- New `roles/forgejo_runner` and `playbooks/forgejo_runner.yml`. Inventory keys go in `group_vars/{production,testlab}` and `inventories/test` (the vaulted registration secret).
 - `.github/renovate.json5` and `tests/check_pins.py` get the runner pin.
 - `wireguard.peers` gains `Cthugha` if it is not a peer already. That is inventory data, not a requirement change.
 - Later, `add-artifact-keeper` adds the cache mirror settings (Gradle, Maven, uv/pip, npm, Cargo, registry mirrors) to the runner job images, so projects build through the cache without changes of their own.

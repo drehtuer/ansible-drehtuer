@@ -28,9 +28,9 @@ This change depends on `add-forgejo` (server, OIDC, and the confirmed protected-
 
 ### Workflow files: this repository's checks stay here, secret-holding workflows live in ansible-forgejo
 
-`lint`, `test`, `security`, `sonar`, `docs` and the pull request security job move to `.forgejo/workflows/` in this repository. The reason is the image-digest rule ("One container for development and CI"): Renovate has to move the digest in `.devcontainer/Dockerfile` and in every `container:` together, and a workflow written from another repository would split that pin across two repositories.
+`lint`, `test`, `security`, `sonar` and the pull request security job move to `.forgejo/workflows/` in this repository. The reason is the image-digest rule ("One container for development and CI"): Renovate has to move the digest in `.devcontainer/Dockerfile` and in every `container:` together, and a workflow written from another repository would split that pin across two repositories.
 
-The workflows that need valuable secrets live in ansible-forgejo: the Claude review, agent tasks, and release publishing to GitHub. ansible-forgejo writes no file into this repository.
+The workflows that need valuable secrets live in ansible-forgejo: the Claude review, agent tasks, release publishing to GitHub, and documentation publishing. ansible-forgejo writes no file into this repository.
 
 *Alternative considered:* ansible-forgejo writes every workflow file, as ansible-github writes `claude-review.yml`. That would self-heal drift, but it breaks the digest rule. The protected file patterns and the gate-integrity check cover drift instead.
 
@@ -76,7 +76,9 @@ ansible-forgejo creates the bot account `agent` with write access to this reposi
 
 A second rule on `main` allows no pushes except the owner's and requires the checks. Tags are protected so that only the owner creates them.
 
-`tasks.py`, `.githooks/**` and `tests/opengrep/**` are left out of the push rule on purpose: agents legitimately change `tasks.py`. Those files are caught by the gate-integrity check, which only the owner can override.
+A protection rule only limits pushes to the branches it matches. Write access alone would let `agent` create `fix/x`, where no protected file pattern applies and the gate-integrity check passes, and a new workflow file there would run on push. So a **catch-all rule** (`*`, and `**` if Forgejo's globs need it for names with a slash) allows pushes by the owner only. The specific rules (`main`, `agent/*`, `renovate/*`, `gh-pages`) name who else may push to them. Lab task 1.1 confirms which rule Forgejo applies when several match, and that `agent` pushing `x/y` is rejected. The same rule keeps the automatic job token, and `renovate`, from creating branches outside their own.
+
+`tasks.py`, `.githooks/**` and `tests/**` are left out of the push rule on purpose: agents legitimately change `tasks.py`. Those files are caught by the gate-integrity check, which only the owner can override.
 
 ### Gate-integrity check
 
@@ -88,21 +90,22 @@ A job compares the pull request's changed paths (`git diff --name-only base...he
 
 ### Secrets only on `main`
 
-Every job is checked against the rule "a job that references `secrets.*` has only `push` (branches: `main`) or `schedule` triggers, and a `workflow_dispatch` trigger only together with a job condition `github.ref == 'refs/heads/main'`". Tags are not on the list: nothing here holds a secret on a tag, and a release job belongs to ansible-forgejo.
-
-**The automatic job token is not an Actions secret under this rule.** Forgejo hands every job a token whether the workflow names it or not, so naming it adds no exposure. The rule exempts it: the Opengrep rule ignores `secrets.GITHUB_TOKEN`, `secrets.FORGEJO_TOKEN`, `github.token` and `forgejo.token`, and the pull request security job passes it to reviewdog to post comments. What the token can do is handled instead by treating it as reachable from any branch's code: no protection rule trusts it (see the documentation site below). A manual dispatch can name any branch, so without that condition it would run a branch's code with the secret:
+Every job is checked against the rule "a job that references `secrets.*` has only `push` (branches: `main`) or `schedule` triggers, and a `workflow_dispatch` trigger only together with a job condition `github.ref == 'refs/heads/main'`". A manual dispatch can name any branch, so without that condition it would run a branch's code with the secret. Tags are not on the list: nothing here holds a secret on a tag, and a release job belongs to ansible-forgejo. The rule is checked:
 - by review now;
 - by an Opengrep rule over `.forgejo/workflows/` (added to `tests/opengrep/local/`), so it is enforced rather than remembered.
+
+**The automatic job token is not an Actions secret under this rule.** Forgejo hands every job a token whether the workflow names it or not, so naming it adds no exposure. The rule exempts it: the Opengrep rule ignores `secrets.GITHUB_TOKEN`, `secrets.FORGEJO_TOKEN`, `github.token` and `forgejo.token`, and the pull request security job passes it to reviewdog to post comments. What the token can do is handled instead by treating it as reachable from any branch's code: no protection rule trusts it, and the catch-all branch rule below keeps it from creating branches (see also the documentation site below).
 
 ### Documentation site
 
 **Decision: publishing moves to ansible-forgejo.** A job in this repository would push with Forgejo's automatic token, and `gh-pages` would have to trust that token's identity. A pull request job from an `agent/*` branch gets the same identity and, for a branch of the same repository, possibly write access (lab task 1.4), while it runs the branch's `tasks.py`. Trusting the token would let agent code rewrite the site. So nothing in this repository publishes, and `docs.yml` is not ported.
 
 The workflow in ansible-forgejo:
-- runs every ten minutes and on manual dispatch, so the "on demand" publishing of today stays. It does nothing unless `main`'s head differs from the commit named in the last `gh-pages` commit message;
-- checks out this repository's `main` without credentials and runs `invoke docs`, which is trusted code, since only the owner merges to `main`;
+- runs every ten minutes and on manual dispatch, so the "on demand" publishing of today stays. A scheduled run does nothing unless `main`'s head differs from the commit named in the last `gh-pages` commit message; a manual dispatch skips that comparison and always republishes;
+- checks out this repository's `main` as the `pages` account, which has read access to the repository (Forgejo requires signing in to view anything), and runs `invoke docs`, which is trusted code, since only the owner merges to `main`;
 - checks out `gh-pages`, replaces its content with `public/` (`DOCS_OUT_DIR` in `tasks.py`) plus an empty `.nojekyll`, since GitHub Pages would otherwise run Jekyll over the branch and drop Antora's `_` directories, and commits with `main`'s commit id in the message;
-- pushes as the `pages` bot account, whose token lives in ansible-forgejo. Branch protection on `gh-pages` allows that account only.
+- pushes as the `pages` bot account, whose token lives in ansible-forgejo. Branch protection on `gh-pages` allows that account only;
+- runs in the shared `ansible` image. Its digest is pinned in ansible-forgejo and moved by the same self-hosted Renovate, and the job first compares it with the digest in this repository's `.devcontainer/Dockerfile` on `main` and fails on a mismatch, so the site is never built with a different toolchain than CI.
 
 The push mirror carries `gh-pages` to GitHub; ansible-github sets Pages to "Deploy from a branch: gh-pages /". An optional second step copies the same files over SSH to a static nginx vhost on `carcosa`. That copy belongs to whichever change adds the vhost, not here.
 

@@ -50,6 +50,7 @@ See `proposal.md` for why. Constraints on `carcosa`:
 - forgejo-runner's built-in cache server (`actions/cache`) must be reachable from job containers, which cannot reach the host's loopback.
 - It binds `10.7.0.1` on a fixed port that is not in the firewall allow-list: local jobs reach it over loopback delivery, and peers are refused by the default-deny INPUT policy.
 - Fixing the port also keeps it stable for that reasoning, rather than a random high port.
+- A socket bound to `10.7.0.1` fails while `wg0` is down, for example when the runner starts before the tunnel at boot. The runner is a user service of `runner`, which cannot order itself after the system unit `wg-quick@wg0`, so it gets `Restart=always` with `RestartSec=10s` and retries until the address exists. Only the runner is affected while it waits, and jobs simply stay queued. *Alternative:* `ip_nonlocal_bind`, a host-wide sysctl that `add-forgejo` keeps as a fallback only.
 
 ### Registration with a pre-shared secret
 - Forgejo can register a runner offline from a shared secret: `forgejo forgejo-cli actions register --secret` on the server, and `forgejo-runner create-runner-file --secret` on the runner. That fits Ansible better than a one-time token pasted from the web interface.
@@ -75,7 +76,7 @@ All of this is configured from an Ansible repository on Forgejo, either ansible-
 
 ## Risks / Trade-offs
 
-- **pasta's handling of a connection to the host's own tunnel address is assumed, not yet observed.** → Task 3.2 proves it on the lab before production. If it fails, the network mode is changed (pasta options or a bridged Podman network) on the lab and recorded here before production. Loopback must stay unreachable in any replacement.
+- **pasta's handling of a connection to the host's own tunnel address is assumed, not yet observed.** → Task 4.2 proves it on the lab before production. If it fails, the network mode is changed (pasta options or a bridged Podman network) on the lab and recorded here before production. Loopback must stay unreachable in any replacement.
 - **A kernel exploit from a rootless container still reaches the host.** → Accepted: the host keeps unattended kernel updates and reboots (`apt` role), and the runner holds no secrets of its own beyond its registration.
 - **The slice caps are guesses at first.** → Watched in Grafana. The values are inventory data, so tuning them is not a code change.
 - **A long `llm-local` queue while `Cthugha` is off.** → Bounded by Forgejo's abandoned-job timeout (96 h, `add-forgejo`). Workflows that must finish should not depend on `llm-local`.

@@ -19,13 +19,14 @@
   Verify: `invoke test-static` renders it, and the abandoned-job key name matches Forgejo's configuration cheat sheet for the pinned release.
 - [ ] 2.4 Create Forgejo's PostgreSQL database and account through the pattern from `add-postgresql`. Verify: the account has privileges on the Forgejo database only.
 - [ ] 2.5 Install the systemd unit `forgejo` (User `git`), enabled and started, with a restart handler on binary or `app.ini` changes. Verify: `ss -ltn` shows `127.0.0.1:3001` and Grafana still on `127.0.0.1:3000`.
-- [ ] 2.6 Create the first administrator with `forgejo admin user create --admin` only when no administrator exists (`no_log`). Verify: a second run reports no change.
+- [ ] 2.6 Add `forgejo` to `upgrade.services_stopped` in the production and testlab inventories, so it does not write while `roles/upgrade` moves the PostgreSQL cluster (`add-postgresql`). Verify: `invoke lint` passes and the list renders in a check-mode run of `playbooks/upgrade.yml --tags=release-upgrade` against `hastur`.
+- [ ] 2.7 Create the first administrator with `forgejo admin user create --admin` only when no administrator exists (`no_log`). Verify: a second run reports no change.
 
 ## 3. Exposure: nginx, certificate, DNS
 
-- [ ] 3.1 In `roles/http`, give `default_server.conf` a `listen <tunnel address>:443 ssl default_server` for both tunnel addresses, without `bind`, whenever a tunnel-only name exists. Add the vhost `git.<domain>` for every served domain, listening only on `10.7.0.1:443` and `[fd9c:a40e:a2a8::1]:443`, proxying to `127.0.0.1:3001` with the shared TLS settings and the HSTS header. The `listen` directives carry no `bind` parameter. Verify: `nginx -t` passes and `ss -ltn` shows the same listening sockets as before.
+- [ ] 3.1 In `roles/http`, give `default_server.conf` a `listen <tunnel address>:443 ssl default_server` for both tunnel addresses (`dns.vpn.server.ip4` and `ip6`), without `bind`, whenever `dns.vpn.local_names` is not empty. Add the vhost `git.<domain>` for every served domain, listening only on `10.7.0.1:443` and `[fd9c:a40e:a2a8::1]:443`, proxying to `127.0.0.1:3001` with the shared TLS settings and the HSTS header. The `listen` directives carry no `bind` parameter. Verify: `nginx -t` passes and `ss -ltn` shows the same listening sockets as before.
 - [ ] 3.2 On the lab, from a WireGuard peer, open TLS to the tunnel address with an unknown SNI, with `www.<domain>` and with no SNI. Verify: each handshake is rejected, and `git.<domain>` still answers. Then, with the vhost from 3.1 in place and `wg-quick@wg0` stopped, restart nginx. Verify: `systemctl restart nginx` succeeds, the public sites answer, and `ss -ltn` shows no socket on `10.7.0.1:443` or `[fd9c:a40e:a2a8::1]:443`, only the wildcard ones. Only if the restart fails, add `net.ipv4.ip_nonlocal_bind=1` and `net.ipv6.ip_nonlocal_bind=1` through a sysctl drop-in and record why in `design.md`.
-- [ ] 3.3 Add `git` to `http.letsencrypt.subdomains` and the `git` A/AAAA records (public addresses) to both zones in `nsd.zones`. Bump the serials. Verify: `dig git.drehtuer.net @<a public resolver>` returns the public address before certbot runs.
+- [ ] 3.3 Add `git` to `http.letsencrypt.subdomains`, and `git` as a CNAME to the apex to both zones in `nsd.zones`, like the other served subdomains. Bump the serials. Verify: `dig git.drehtuer.net @<a public resolver>` returns the public address before certbot runs.
 - [ ] 3.4 Add `dns.vpn.local_names` to `roles/dns` (defaults, argument spec, every `dns.yml` inventory copy) and render a `local-zone`/`local-data` per name with the tunnel addresses. Verify: `unbound-checkconf` passes and `invoke test-static` asserts no override is rendered when `dns.vpn.enabled` is false.
 - [ ] 3.5 Add `playbooks/forgejo.yml` and import it into the `site-*.yml` stage that runs after `database`, `http` and `dns`. Verify: `invoke lint` passes.
 
@@ -38,7 +39,7 @@
 
 ## 5. Deploy to the lab
 
-- [ ] 5.1 Deploy with `invoke run-playbook --playbook=playbooks/forgejo.yml --hosts=testlab_vm` (and `dns`, `http`, `backup`, `monitoring`). Verify: the service runs and `invoke check-drift` reports no changes on a second run.
+- [ ] 5.1 Deploy with `invoke run-playbook --playbook=playbooks/forgejo.yml --hosts=yuggoth` (and `dns`, `http`, `backup`, `monitoring`). Verify: the service runs and `invoke check-drift` reports no changes on a second run.
 - [ ] 5.2 From a WireGuard peer of the lab host, resolve `git.<lab domain>` and confirm:
   - the tunnel address is returned;
   - the sign-in page loads;
@@ -66,3 +67,4 @@
 ## Workflow follow-up
 
 - Archive the change (`openspec archive add-forgejo`) once group 7 is verified on `carcosa`.
+- `backup` "Snapshot scope" is also modified by `add-postgresql` (archived before this change, which depends on it) and `move-nextcloud-to-postgresql`. Each delta carries the whole requirement: before archiving, copy it again from the spec as it then stands and re-apply this change's additions (`/var/lib/forgejo`, the "Forgejo repositories" scenario), so `add-postgresql`'s PostgreSQL dump directory is not undone.

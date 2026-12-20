@@ -8,5 +8,5 @@
 - **THEN** the Antora build fails instead of rendering a dead link
 
 #### Scenario: Republishing by hand
-- **WHEN** the publishing workflow in ansible-forgejo is dispatched by hand
+- **WHEN** the publishing workflow in ansible-forgejo is dispatched by hand, even though `main` has not moved since the last publication
 - **THEN** `gh-pages` gains a commit with the current rendering, and the GitHub Pages site shows it after the next mirror push

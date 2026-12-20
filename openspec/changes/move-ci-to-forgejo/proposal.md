@@ -15,8 +15,8 @@ Agents push branches in this same repository, so any workflow on such a branch r
 
 - **Workflow files move to `.forgejo/workflows/`.**
   - Forgejo reads that directory and GitHub does not, so the mirror never runs them.
-  - This repository's own checks (`lint`, `test`, `security`, `sonar`, `docs`, the pull request security job) stay in this repository under `.forgejo/workflows/`. Renovate has to keep moving their image digest and action pins together with `.devcontainer/Dockerfile`, which a file written from another repository would break. Agents cannot change them (see the protected files below).
-  - Workflows that need valuable secrets (the Claude review, agent tasks, release publishing) live in ansible-forgejo, as ansible-github writes `claude-review.yml` and `dependency-review.yml` today.
+  - This repository's own checks (`lint`, `test`, `security`, `sonar`, the pull request security job) stay in this repository under `.forgejo/workflows/`. Renovate has to keep moving their image digest and action pins together with `.devcontainer/Dockerfile`, which a file written from another repository would break. Agents cannot change them (see the protected files below).
+  - Workflows that need valuable secrets (the Claude review, agent tasks, release publishing, documentation publishing) live in ansible-forgejo, as ansible-github writes `claude-review.yml` and `dependency-review.yml` today.
   - `.github/workflows/` is removed once the Forgejo checks have been green on `main`.
 - **Jobs.** `lint`, `test`, `security` and the checks from `add-pr-security-checks` run on the `build` label in the shared `ansible` image, pinned by digest as today.
   - The molecule scenarios need a container engine. They get one started inside the job container, never the runner's own socket, which `add-forgejo-runners` keeps out of every job. How is decided in `design.md`.
@@ -31,8 +31,9 @@ Agents push branches in this same repository, so any workflow on such a branch r
 - **Branch protection** (configured by ansible-forgejo):
   - `main` requires the lint, test, security, pull-request security and gate-integrity checks; only the owner merges.
   - Tags are protected.
+  - A catch-all rule lets only the owner push branches no other rule names, so `agent` cannot step outside `agent/*`.
   - Protected file patterns on `agent/*` cover `.forgejo/workflows/**`, `.github/**`, `.yamllint`, `.ansible-lint`, `pyproject.toml`, `.gitleaks.toml` and `.pre-commit-config.yaml`.
-  - A gate-integrity check fails any pull request from an `agent/*` branch that changes those files, `tasks.py`, `.githooks/**` or `tests/opengrep/**`, as a second line behind the push rule. Pull requests from other branches (the owner's, Renovate's) pass it.
+  - A gate-integrity check fails any pull request from an `agent/*` branch that changes those files, `tasks.py`, `.githooks/**` or `tests/**`, as a second line behind the push rule. Pull requests from other branches (the owner's, Renovate's) pass it.
   - No protection rule trusts Forgejo's automatic job token: a pull request job from a branch of this repository may hold it with write access.
 - **Rule: a job that holds a secret never runs code from a ref other than `main`.** Protecting the workflow files alone is not enough, because workflows run repository code (`tasks.py`, the hooks, scripts).
 - **Linters on the new directory.** `actionlint` and `zizmor` are pointed at `.forgejo/workflows/` explicitly, since both look in `.github/workflows/` by default. The `Hardened workflows` rules (SHA pins, `persist-credentials: false`, `contents: read`) keep applying.

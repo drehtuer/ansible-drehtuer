@@ -21,6 +21,10 @@ The Forgejo bot account `agent` SHALL be able to push only branches matching `ag
 - **WHEN** `agent` pushes a commit to `main`
 - **THEN** Forgejo rejects the push
 
+#### Scenario: Agent creates another branch
+- **WHEN** `agent` pushes a new branch `fix/x` that adds `.forgejo/workflows/x.yml`
+- **THEN** Forgejo rejects the push, because a catch-all protection rule lets only the owner push branches that no other rule names, and no workflow run starts
+
 ### Requirement: Gate files are protected from agent pushes
 A push to an `agent/*` branch that adds, changes or deletes `.forgejo/workflows/**`, `.github/**`, `.yamllint`, `.ansible-lint`, `pyproject.toml`, `.gitleaks.toml` or `.pre-commit-config.yaml` SHALL be rejected by Forgejo's protected file patterns, so a changed workflow never runs.
 
@@ -29,7 +33,7 @@ A push to an `agent/*` branch that adds, changes or deletes `.forgejo/workflows/
 - **THEN** the push is rejected and no workflow run starts
 
 ### Requirement: Gate-integrity check
-A required check SHALL fail any pull request from an `agent/*` branch that changes the protected gate files or the code the checks run (`tasks.py`, `.githooks/**`, `tests/opengrep/**`), so such a change reaches `main` only after the owner has read it and overridden the check. Pull requests from other branches (the owner's, Renovate's) SHALL pass it, since the owner reviews and merges them anyway.
+A required check SHALL fail any pull request from an `agent/*` branch that changes the protected gate files or the code the checks run (`tasks.py`, `.githooks/**`, `tests/**`), so such a change reaches `main` only after the owner has read it and overridden the check. Pull requests from other branches (the owner's, Renovate's) SHALL pass it, since the owner reviews and merges them anyway.
 
 #### Scenario: Agent loosens a check in tasks.py
 - **WHEN** a pull request from an `agent/*` branch changes `tasks.py`

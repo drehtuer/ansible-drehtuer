@@ -77,7 +77,7 @@ Serving the tunnel addresses SHALL NOT make nginx depend on `wg0`, because nginx
 - **THEN** nginx runs and serves every public site, and `git.<domain>` answers once the tunnel is up
 
 ### Requirement: Certificate covers the forge name
-`git` SHALL be listed in `http.letsencrypt.subdomains`, and the public zones SHALL carry `git.<domain>` with the host's public addresses for every served domain, so certbot's HTTP-01 challenge for the name is answered by the port-80 redirect vhost while the TLS service stays on the tunnel.
+`git` SHALL be listed in `http.letsencrypt.subdomains`, and the public zones SHALL carry `git.<domain>` as a CNAME to the apex for every served domain, so certbot's HTTP-01 challenge for the name is answered by the port-80 redirect vhost while the TLS service stays on the tunnel.
 
 #### Scenario: Renewal
 - **WHEN** certbot renews the shared certificate

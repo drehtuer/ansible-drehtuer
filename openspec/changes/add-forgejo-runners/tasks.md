@@ -28,7 +28,7 @@
   - capacity;
   - the cache server on `10.7.0.1:<cache port>`.
 
-  Run it as a user service of `runner`. Verify: `invoke test-static` renders the configuration, and it contains neither `docker.sock` nor a `host` label.
+  Run it as a user service of `runner` with `Restart=always` and `RestartSec=10s`, so it retries while `10.7.0.1` does not exist yet. Verify: `invoke test-static` renders the configuration, and it contains neither `docker.sock` nor a `host` label.
 - [ ] 3.2 Register the runner with the vaulted pre-shared secret (`forgejo forgejo-cli actions register --secret` on the Forgejo host, `forgejo-runner create-runner-file --secret` on the runner host), state file `0600` owned by `runner`. If the pinned releases lack that path, use a token from ansible-forgejo and update `design.md`. Verify: a second run changes nothing, and Forgejo lists exactly one runner for the host.
 - [ ] 3.3 Add `playbooks/forgejo_runner.yml` and import it into the `site-*.yml` stage after `forgejo`. Verify: `invoke lint` passes.
 - [ ] 3.4 Document the runner, the labels, the contract for runners on other hosts, and where `Cthugha`'s setup lives (with a link to that repository once chosen) in the documentation included from `README.adoc`. Verify: `invoke docs` builds without warnings.
@@ -36,7 +36,7 @@
 
 ## 4. Verify on the lab
 
-- [ ] 4.1 Deploy to `yuggoth` with `invoke run-playbook --playbook=playbooks/forgejo_runner.yml --hosts=testlab_vm`, against the lab Forgejo from `add-forgejo`. Verify: the runner shows as online with labels `build` and `claude`.
+- [ ] 4.1 Deploy to `yuggoth` with `invoke run-playbook --playbook=playbooks/forgejo_runner.yml --hosts=yuggoth`, against the lab Forgejo from `add-forgejo`. Verify: the runner shows as online with labels `build` and `claude`.
 - [ ] 4.2 Run a test workflow on `build` that:
   - clones from `https://git.<lab domain>/`, which must succeed;
   - connects to `127.0.0.1:5432` and `127.0.0.1:6379`, which must fail;
@@ -53,6 +53,8 @@
   - run an `llm-local` job that calls the model server and returns its answer;
   - queue a second one, which must wait for the first;
   - queue one while `Cthugha` is off, which must run once it is back within the abandoned-job timeout.
+
+- [ ] 5.4 With `add-forgejo` task 7.4's reboot, check the runner too: on the lab first, stop `wg-quick@wg0`, restart the runner, then start the tunnel. Verify: the runner retries, comes online within a minute of the tunnel, and a queued job then runs.
 
 ## Workflow follow-up
 
