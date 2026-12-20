@@ -8,10 +8,10 @@ mail:  # noqa: var-naming[no-role-prefix] - one dict per role
         - root
   # MTA-STS policy, served at mta-sts.<domain> for every served domain
   # (templates/nginx/mta-sts.conf.j2). `testing` makes senders report
-  # TLS failures to the TLS-RPT address without refusing delivery;
-  # `enforce` makes them refuse; `none` withdraws the policy. One day
-  # while testing, so a mistake is forgotten quickly. RFC 8461 suggests
-  # weeks once enforcing.
+  # TLS failures without refusing delivery (to the address in a TLS-RPT
+  # record, if the zone publishes one); `enforce` makes them refuse;
+  # `none` withdraws the policy. One day while testing, so a mistake is
+  # forgotten quickly. RFC 8461 suggests weeks once enforcing.
   mta_sts:
     mode: testing
     max_age: 86400

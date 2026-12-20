@@ -17,15 +17,18 @@ mail:  # noqa: var-naming[no-role-prefix] - one dict per role
   aliases: "{{ mail_aliases }}"
   # MTA-STS policy, served at mta-sts.<domain> for every served domain
   # (roles/mail/templates/nginx/mta-sts.conf.j2). `testing` makes senders report
-  # TLS failures to the TLS-RPT address without refusing delivery;
-  # `enforce` makes them refuse; `none` withdraws the policy.
+  # TLS failures without refusing delivery (to the address in a TLS-RPT
+  # record, which the zones no longer publish); `enforce` makes them
+  # refuse; `none` withdraws the policy.
   #
   # Enforcing since 2026-11-20, after twelve days in `testing` whose
   # TLS-RPT reports showed no failures. A week is the shortest max_age
   # RFC 8461 recommends for an enforced policy; it is how long a sender
   # keeps the policy cached, so it is also how long a withdrawal takes
   # to reach one that already has it. Back to `testing` - not `none` -
-  # is the way out if a report ever shows a failure.
+  # is the way out if senders ever fail to deliver because of it. The
+  # TLS-RPT records were removed on 2026-12-20, after a month of
+  # enforced reports without a failure (see roles/nsd's zone data).
   mta_sts:
     mode: enforce
     max_age: 604800

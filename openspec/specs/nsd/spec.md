@@ -219,7 +219,7 @@ Each zone in `nsd.zones` SHALL carry apex A and AAAA records for this host and t
 - **THEN** it is added to both zones, with both zones' serials raised
 
 ### Requirement: Mail policy records
-Each zone SHALL publish an MX to its own `mail.<zone>`, SPF `v=spf1 ip4:<v4> ip6:<v6> -all` at the apex and at `mail` (the HELO identity), DMARC `p=reject` with `adkim=s; aspf=s` at `_dmarc`, the MTA-STS `_mta-sts` TXT carrying the policy id, the TLS-RPT `_smtp._tls` record, and the DKIM selector records the `spam` capability signs with.
+Each zone SHALL publish an MX to its own `mail.<zone>`, SPF `v=spf1 ip4:<v4> ip6:<v6> -all` at the apex and at `mail` (the HELO identity), DMARC `p=reject` with `adkim=s; aspf=s` at `_dmarc`, the MTA-STS `_mta-sts` TXT carrying the policy id, and the DKIM selector records the `spam` capability signs with. The zones SHALL NOT publish a TLS-RPT `_smtp._tls` record: its daily per-domain reports were noise once they had shown the enforced MTA-STS policy working.
 
 #### Scenario: Host addresses change
 - **WHEN** the host's IPv4 or IPv6 address changes
