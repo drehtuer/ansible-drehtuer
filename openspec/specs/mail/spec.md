@@ -62,7 +62,7 @@ The role SHALL render `/etc/vmailbox` as every account in `users.users` and ever
 - **THEN** the recipient is still refused
 
 ### Requirement: postmaster can never be dropped from the recipient map
-Before rendering `/etc/vmailbox` the role SHALL assert that `users.users` is non-empty and that `postmaster` is either an alias in `mail.aliases` or an account, and SHALL fail the run otherwise, because an address missing from the map is refused at the door and `postmaster@` receives the DMARC and TLS-RPT reports.
+Before rendering `/etc/vmailbox` the role SHALL assert that `users.users` is non-empty and that `postmaster` is either an alias in `mail.aliases` or an account, and SHALL fail the run otherwise, because an address missing from the map is refused at the door and `postmaster@` receives the DMARC aggregate reports.
 
 #### Scenario: Inventory without postmaster
 - **GIVEN** `mail.aliases` has no `postmaster` entry and no account is named `postmaster`
@@ -204,7 +204,7 @@ The `id` of the `_mta-sts` TXT records SHALL be derived from `mail.mta_sts` (`ma
 - **WHEN** `mail.mta_sts.mode` changes
 - **THEN** `mail_mta_sts_id` changes with it
 
-#### Scenario: TLS-RPT report shows failures
+#### Scenario: Senders fail to deliver under the policy
 - **GIVEN** production enforces the policy
-- **WHEN** a TLS-RPT report shows failed sessions
+- **WHEN** senders are found failing to deliver because of it
 - **THEN** the mode is set back to `testing`, not `none`
