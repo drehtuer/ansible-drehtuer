@@ -1,0 +1,99 @@
+# Design
+
+## Context
+
+See `proposal.md` for why. The host already has every pattern this role needs:
+- `roles/monitoring` installs Prometheus from a pinned, checksum-verified upstream release, and runs Grafana with `docker compose` from an image pinned by digest on loopback, behind an nginx vhost.
+- `roles/docker` says a port that only nginx needs is published on `127.0.0.1` and needs no firewall entry.
+- `roles/backup` snapshots `backup.paths` minus `backup.excludes`, after dumping the databases.
+- `add-postgresql` provides the database server.
+- `add-forgejo` provides the WireGuard-only vhost pattern (tunnel listener plus an ACME-only public listener), the split DNS, and the OIDC issuer.
+
+Artifact Keeper's own defaults that matter here:
+- `BIND_ADDRESS=0.0.0.0:8080`.
+- `GRPC_BIND_IP` and `METRICS_BIND_IP` both default to `0.0.0.0`.
+- The metrics listener exists only when `METRICS_PORT` is set (upstream example: 9091).
+- `STORAGE_BACKEND=filesystem` with `STORAGE_PATH=/var/lib/artifact-keeper/artifacts`. Filesystem storage is documented as already isolated per repository.
+- OpenSearch is optional; without it, search falls back to PostgreSQL.
+- Lifecycle policies have the condition types `max_age_days` and `no_downloads_days`, and can be assigned per repository.
+
+## Goals / Non-Goals
+
+**Goals:**
+- One service for cache and internal registry, with the backend as a plain systemd service like Prometheus.
+- Nothing listens beyond loopback except nginx on the tunnel addresses.
+- Losing the cache costs only a refill; losing a hosted package is restored from backup.
+
+**Non-Goals:**
+- Vulnerability scanning in Artifact Keeper (Trivy, Grype, OpenSCAP). Dependency vulnerabilities are checked on pull requests (`add-pr-security-checks`) and by Renovate's OSV alerts.
+- Replication to peer instances.
+- S3 storage.
+- Making the cache reachable from the internet.
+- Public package hosting. Public artifacts go to GitHub releases.
+
+## Decisions
+
+**Backend as a systemd service from the release tarball, not the container image.** The release ships `linux-amd64` and `linux-arm64` tarballs with `.sha256` files and a cosign-signed `checksums.txt`, which fits the pinned-release pattern and `tests/check_pins.py`. A container would put the backend on the system Docker daemon for no gain. *Alternative:* the upstream compose file. Rejected, because it also brings PostgreSQL, OpenSearch and the scanners as containers.
+
+**Three loopback listeners, explicit ports.**
+- `BIND_ADDRESS=127.0.0.1:<artifact_keeper.port>`, `GRPC_BIND_IP=127.0.0.1`, `METRICS_BIND_IP=127.0.0.1`, with `METRICS_PORT` set so Prometheus has an endpoint without authentication.
+- The ports avoid 8080 (`http.stub_status`), 3000 (Grafana), 9090/9093/9100/9115 (Prometheus, Alertmanager, node_exporter, blackbox) and 6379/5432/3306.
+- The values live in role defaults and `meta/argument_specs.yml`.
+
+**No search engine.** The number of artifacts is small. PostgreSQL full-text search avoids a JVM service with its own patching.
+
+**Web interface as a container on the system Docker.** The web interface is a Next.js standalone server shipped only as an image. It runs like Grafana: compose, pinned by tag and multi-arch digest, published on `127.0.0.1:<artifact_keeper.web.port>` (not 3000), `restart: unless-stopped`. Its API base URL points at the nginx name, so the browser talks to a single origin.
+
+**One vhost, split by path, on the tunnel only.**
+- nginx serves `artifacts.<domain>` on `10.7.0.1:443` and `[fd9c:a40e:a2a8::1]:443`.
+- API and format paths (`/api/`, the Maven, PyPI, npm, Cargo and OCI `/v2/` paths) go to the backend; the rest goes to the web interface.
+- The public `:80` server for the name answers only the ACME challenge, as in `add-forgejo`.
+- *Alternative:* separate origins for the web interface and the downloads. That would also need cross-origin cookies. The download headers give the same protection with one origin.
+
+**Download headers at nginx, not trusted to the application.** `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment` and `Content-Security-Policy: sandbox` go on every location that serves package bytes. Upstream has fixed stored-HTML issues before; this keeps the protection independent of that fix.
+
+**Repository layout.**
+- *Remote:* `maven-central`, `google-maven`, `gradle-plugins`, `pypi`, `npm`, `docker-hub`, `ghcr`, `crates-io`.
+- *Hosted:* `maven-internal`, `pypi-internal`, `npm-internal`, `oci-internal`, `cargo-internal`.
+- *Virtual, used by clients:* `maven` (hosted, then central, google, gradle), `pypi`, `npm`, `oci`, `cargo`.
+- They are created through the REST API by this role, idempotently: read, then create what is missing. The repositories are server configuration in the same way the vhost is. ansible-forgejo only consumes the URLs.
+
+**Eviction only on remotes.** A `no_downloads_days` policy of 180 is assigned to each remote repository by name. No global policy exists, because a global policy reaches hosted repositories too. The role fails if it finds any global policy, or any policy on a hosted repository.
+
+**Publishing by OIDC.**
+- Artifact Keeper trusts Forgejo's issuer `https://git.<domain>/api/actions` with an audience of its own name.
+- Write access is mapped from the `repository` and `ref` claims: `refs/heads/main` or a protected tag.
+- *Fallback, if it cannot be configured for a non-GitHub issuer:* one write token per repository, scoped to that repository's hosted packages, created by this role and handed to ansible-forgejo through the vault, never stored in the project repository.
+
+**Released versions immutable.** Hosted repositories refuse re-uploads of an existing version.
+
+**Public release copy runs in ansible-forgejo.** A job there downloads the artifact from Artifact Keeper and attaches it to a GitHub release. It first waits until the tag exists on the GitHub mirror (polling the GitHub API) and creates the release for that existing tag, so the release never creates a tag of its own that the next mirror push would conflict with.
+
+**Client settings live in the runner job images.**
+- Gradle `init.d/artifact-keeper.gradle`, Maven `settings.xml` (`<mirrorOf>*</mirrorOf>`), `UV_INDEX_URL`/`PIP_INDEX_URL`, `.npmrc`, Cargo `config.toml` `[source.crates-io] replace-with`, and the Podman `registries.conf` mirrors.
+- These belong to the images the runners use (`add-forgejo-runners`). Projects stay unchanged and keep building on GitHub.
+
+**Patch cadence.** Renovate proposes the backend pin and the web image digest. Given loopback and tunnel-only exposure they are merged when convenient, about monthly, unless an advisory affects a single-user, tunnel-only setup. Every version change dumps the database first, as the spec requires.
+
+## Risks / Trade-offs
+
+- [The project is young, has one main author and releases several times a week] → The cache is disposable, hosted packages are backed up, and clients only know URLs. nginx can move those URLs to another implementation without client changes.
+- [A lifecycle policy assigned by mistake deletes own releases] → Policies are assigned per remote by name, and the role fails on any global policy or any policy on a hosted repository.
+- [A cache bug serves the wrong file] → Clients verify lock-file hashes (`uv.lock`, `Cargo.lock`, `package-lock.json`, image digests). The Android projects are advised to enable Gradle dependency verification.
+- [Migrations cannot be reverted] → Dump before upgrade. Rehearse each upgrade on `yuggoth` with a restored copy of the dump and the hosted storage.
+- [The web image digest and the backend version drift apart] → Pin them together and move them in one Renovate group.
+
+## Migration Plan
+
+1. Deploy on `yuggoth` against the lab Forgejo.
+2. Deploy on `carcosa`: nothing uses it yet.
+3. Switch the runner job images to the cache.
+4. Publish the first internal package.
+
+Rollback before step 3 is removing the role. After step 3 it is reverting the job images, since projects themselves never changed.
+
+## Open Questions
+
+- **Hosted versus proxy storage paths.** The filesystem layout is per repository, but possibly by repository id. Confirm on the lab how a repository maps to a directory under `STORAGE_PATH`, so `backup.paths` and `backup.excludes` can name them. If the paths are ids, the role reads them through the API and renders them into the backup configuration.
+- **OIDC for a non-GitHub issuer.** Confirm on the lab that Artifact Keeper accepts Forgejo's issuer and claim names. The fallback above is designed so the specs do not change either way.
+- **Immutable versions.** Confirm that hosted repositories can refuse re-uploads. If they cannot, the publishing job checks for an existing version before uploading, and the spec's immutability requirement is met by that check.
