@@ -11,7 +11,13 @@ maxretry = {{ fail2ban.defaults.maxretry }}
 
 {% for jail in fail2ban.jails %}
 [{{ jail.name }}]
+{% if jail.name in fail2ban_skipped | default([]) %}
+# Disabled until {{ jail.logpath }} exists: it is written by another
+# role, and a missing log stops fail2ban as a whole.
+enabled = false
+{% else %}
 enabled = true
+{% endif %}
 backend = {{ jail.backend }}
 {% if jail.logpath is defined %}
 logpath = {{ jail.logpath }}

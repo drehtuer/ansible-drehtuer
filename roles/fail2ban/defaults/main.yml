@@ -148,12 +148,18 @@ fail2ban:  # noqa: var-naming[no-role-prefix] - one dict per role
       backend: auto
       # Set by roles/imap (dovecot-2.*.conf.j2 `log_path`).
       logpath: /var/log/dovecot.log
+      # The log comes from another role, so it may not exist yet; see
+      # `optional_log` in meta/argument_specs.yml.
+      optional_log: true
     - name: nginx-http-auth
       port: https
       filter: nginx-http-auth
       backend: auto
       # Set by roles/http (nginx.conf `error_log`).
       logpath: /var/log/nginx/error.log
+      # The log comes from another role, so it may not exist yet; see
+      # `optional_log` in meta/argument_specs.yml.
+      optional_log: true
     - name: nginx-404
       port: https
       # Not shipped by the fail2ban package, deployed by this role.
@@ -162,3 +168,4 @@ fail2ban:  # noqa: var-naming[no-role-prefix] - one dict per role
       # Set by roles/http (nginx.conf `access_log`).
       logpath: /var/log/nginx/access.log
       maxretry: 20
+      optional_log: true

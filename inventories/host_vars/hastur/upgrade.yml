@@ -1,5 +1,7 @@
 # This guest exists to exercise the upgrade role, so unlike every
-# other host it has a target release set. The role is a no-op while
+# other host it has a target release set. It runs 26.04 itself, so
+# the role stops at "target already reached" until this is raised to
+# the next LTS. The role is a no-op while
 # this is empty, and playbooks/upgrade.yml is tagged `never` on top of
 # that, so it still only runs when asked for explicitly:
 #
