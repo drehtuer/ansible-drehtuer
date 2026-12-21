@@ -7,7 +7,7 @@
 ## What Changes
 
 - `vm.sh`: `yuggoth` defaults to 26.04. The header comment ("both track production") and the forward-compatibility example are rewritten to match.
-- `hastur`: decide its release. Its job is to rehearse the release upgrade, so it stays on 24.04 with `upgrade.target_release: "26.04"` (`inventories/host_vars/hastur/upgrade.yml`) until a newer LTS exists, then moves to 26.04 with the next target.
+- `hastur`: moves to 26.04 as well. The 24.04 -> 26.04 upgrade has been rehearsed on it and production has made it, so no 24.04 guest is kept; `upgrade.target_release` stays "26.04" (`inventories/host_vars/hastur/upgrade.yml`), and the role stops at "target already reached" until it is raised to the next LTS.
 - `.claude/skills/testlab/SKILL.md` and `doc/TESTING.adoc`: the statements that both guests run 24.04, "the release production runs", are corrected.
 - Verification is a from-scratch build of a pristine 26.04 guest with `playbooks/site.yml`. A 26.04 guest has already been given every playbook in `lab.sh`'s list: all converged except `cloud`, which fails at `occ notify_push:setup` (the known lab blocker, see `openspec/changes/sign-lab-certificates-with-local-ca/`; on 26.04 the push daemon also reported `Redis(Incompatible type - "Response type not string compatible." (value was nil))`, not yet followed up). A full `site.yml` run reaching the end is `openspec/changes/prove-site-playbook-end-to-end/`.
 

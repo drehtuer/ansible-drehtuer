@@ -49,7 +49,7 @@ sudo apt install \
 
 And either link:{url-vscode} or the link:{url-devcontainer-cli} (`npm install -g @devcontainers/cli`).
 
-Installation on link:{url-wsl} running *Ubuntu 24.04* works fine.
+Installation on link:{url-wsl} running *Ubuntu 26.04* works fine.
 
 === Working from the host
 

@@ -18,20 +18,22 @@ set -euo pipefail
 # in ~/.ssh/config; they run side by side, so several releases can be
 # up at once.
 #
-#   yuggoth  the default. Runs the same release as production, so a
-#            deploy here rehearses what carcosa will actually do.
-#   hastur   the upgrade rehearsal guest. Starts on the same release
-#            and carries upgrade.target_release, so it is the one that
-#            gets moved to the next LTS once Ubuntu offers it.
+#   yuggoth  the default. Runs the same release as production
+#            (26.04), so a deploy here rehearses what carcosa will
+#            actually do.
+#   hastur   the upgrade rehearsal guest. Also on 26.04 and carries
+#            upgrade.target_release, which is reached already: the
+#            upgrade role stops there until the target is raised to
+#            the next LTS, once Ubuntu offers one.
 #
-# Both therefore track production, not the newest release. For a
-# forward-compatibility check against a release production has not
-# reached yet, override it for one run:
-#   LAB_VM_RELEASE=26.04 vm.sh reset
+# Both track production, not the newest release. When production
+# moves, move DEFAULT_RELEASE below with it. For a check against any
+# other release, override it for one run:
+#   LAB_VM_RELEASE=26.10 vm.sh reset
 HOST="${LAB_VM_HOST:-yuggoth}"
 case "$HOST" in
-  yuggoth) DEFAULT_PORT=2222; DEFAULT_RELEASE=24.04 ;;
-  hastur)  DEFAULT_PORT=2223; DEFAULT_RELEASE=24.04 ;;
+  yuggoth) DEFAULT_PORT=2222; DEFAULT_RELEASE=26.04 ;;
+  hastur)  DEFAULT_PORT=2223; DEFAULT_RELEASE=26.04 ;;
   *) printf 'Unknown guest "%s". Known: yuggoth, hastur.\n' "$HOST" >&2; exit 1 ;;
 esac
 SSH_PORT="${LAB_VM_SSH_PORT:-$DEFAULT_PORT}"
@@ -140,7 +142,7 @@ cmd_create() {
     say "Downloading the Ubuntu ${RELEASE} cloud image"
     info "$IMAGE_URL"
     curl -fL --progress-bar -o "${BASE}.tmp" "$IMAGE_URL" ||
-      die "Download failed. If ${RELEASE} is not published yet, set LAB_VM_RELEASE (e.g. 24.04) or LAB_VM_IMAGE_URL."
+      die "Download failed. If ${RELEASE} is not published yet, set LAB_VM_RELEASE (e.g. 26.04) or LAB_VM_IMAGE_URL."
     mv "${BASE}.tmp" "$BASE"
   fi
 
