@@ -53,11 +53,19 @@ Each scenario SHALL carry its inputs inline in `converge.yml`, refresh the apt c
 - **THEN** `prepare.yml` generates throwaway keys under the expected `.aes256` names and `cleanup.yml` removes them
 
 ### Requirement: Molecule coverage
-Molecule scenarios SHALL exist for `apt`, `cron`, `users`, `sshd`, `time`, `system` and `monitoring`. `monitoring` covers its collection half only (its Grafana tasks are skipped by tag) and SHALL be the one scenario with a `verify.yml` that asserts the role's end state in the container, not only its convergence.
+Molecule scenarios SHALL exist for `apt`, `cron`, `users`, `sshd`, `time`, `system` and `monitoring`. `monitoring` covers its collection half only (its Grafana tasks are skipped by tag). `monitoring`, `sshd` and `system` SHALL each have a `verify.yml` that asserts the role's end state in the container, not only its convergence.
 
 #### Scenario: Monitoring scenario
 - **WHEN** the `monitoring` scenario runs
 - **THEN** it fails if Prometheus, Alertmanager or node_exporter listens on a wildcard address, a scrape target is down, a rule fails to load, or the Watchdog alert is not routed to the mail receiver
+
+#### Scenario: sshd scenario
+- **WHEN** `sshd -T` in the converged container shows root login or password authentication enabled, or a non-hybrid key exchange
+- **THEN** the `sshd` scenario's verify step fails
+
+#### Scenario: system scenario
+- **WHEN** `modprobe --dry-run` in the converged container would load a blocked module, or a configured locale was not generated
+- **THEN** the `system` scenario's verify step fails; the hosts file is not checked there, since Docker bind-mounts it and the scenario skips that task
 
 ### Requirement: CI runs the molecule scenarios
 The CI matrix in `.github/workflows/test.yml` SHALL list the roles with a scenario explicitly, since CI does not discover them; adding a scenario SHALL add the role to that list.
@@ -100,3 +108,17 @@ A test fixture SHALL load the file that is deployed (for example through `vars_f
 #### Scenario: Retyped expression
 - **WHEN** a fixture would copy an expression from a role instead of loading the role's file
 - **THEN** it is rewritten to load the file, so it can only pass if the shipped file is right
+
+### Requirement: The default lab guest runs production's release
+The default lab guest (`yuggoth`) SHALL be created from the cloud image of the Ubuntu release production runs, so a lab deploy rehearses what `carcosa` will do without an override. The upgrade rehearsal guest (`hastur`) SHALL track production's release as well; an older release is used only for a single run through `LAB_VM_RELEASE`.
+
+#### Scenario: Resetting the default guest
+- **WHEN** `vm.sh reset` runs without `LAB_VM_RELEASE`
+- **THEN** `yuggoth` boots the same Ubuntu release as `carcosa`
+
+### Requirement: Molecule runs production's release
+Every molecule scenario SHALL use an init-enabled container image of the Ubuntu release production runs.
+
+#### Scenario: Converging sshd
+- **WHEN** the `sshd` scenario converges
+- **THEN** it takes the same ML-KEM branch a production host takes
