@@ -1,0 +1,114 @@
+# What this scenario can check beyond convergence: the configuration
+# sshd actually runs with, read from `sshd -T`, so a drop-in or a
+# default that overrides the role is caught as well as a wrong template.
+#
+# The key exchange check matches `lab.sh verify`'s: ML-KEM first where
+# this OpenSSH has it, otherwise the sntrup hybrid alone. It reads
+# `ssh -Q kex` rather than the release, the same way the role decides.
+- name: Verify
+  hosts: all
+  gather_facts: false
+  vars:
+    # converge.yml's values.
+    sshd_verify_hostname: moleculetest
+    sshd_verify_key_types:
+      - ed25519
+      - rsa
+    sshd_verify_files: >-
+      {{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}/files
+    sshd_verify_auth:
+      - permitrootlogin no
+      - passwordauthentication no
+      - kbdinteractiveauthentication no
+      - permitemptypasswords no
+    sshd_verify_mlkem: mlkem768x25519-sha256
+    sshd_verify_sntrup: sntrup761x25519-sha512@openssh.com
+  tasks:
+    - name: Read the effective sshd configuration
+      ansible.builtin.command:
+        cmd: sshd -T
+      register: sshd_verify_config
+      changed_when: false
+
+    - name: List the key exchange algorithms this OpenSSH supports
+      ansible.builtin.command:
+        cmd: ssh -Q kex
+      register: sshd_verify_kex_supported
+      changed_when: false
+
+    - name: Check that login is public key only and never as root
+      ansible.builtin.assert:
+        that:
+          - item in sshd_verify_config.stdout_lines
+        fail_msg: >-
+          sshd -T lacks "{{ item }}"
+        quiet: true
+      loop: "{{ sshd_verify_auth }}"
+
+    - name: Check that only the hybrid post-quantum key exchanges are offered
+      vars:
+        sshd_verify_kex_first: >-
+          {{ (sshd_verify_mlkem ~ ',')
+             if sshd_verify_mlkem in sshd_verify_kex_supported.stdout_lines
+             else '' }}
+        sshd_verify_kex: >-
+          kexalgorithms {{ sshd_verify_kex_first }}{{ sshd_verify_sntrup }}
+        sshd_verify_kex_found: >-
+          {{ sshd_verify_config.stdout_lines
+             | select('match', '^kexalgorithms ') | join('; ') }}
+      ansible.builtin.assert:
+        that:
+          - sshd_verify_kex in sshd_verify_config.stdout_lines
+        fail_msg: >-
+          expected "{{ sshd_verify_kex }}", sshd -T has
+          "{{ sshd_verify_kex_found }}"
+
+    - name: Check that sshd uses exactly the deployed host keys
+      vars:
+        sshd_verify_hostkeys: >-
+          {{ sshd_verify_key_types
+             | map('regex_replace', '^(.*)$',
+                   'hostkey /etc/ssh/ssh_' ~ sshd_verify_hostname
+                   ~ '_\1_key')
+             | sort }}
+        sshd_verify_hostkeys_found: >-
+          {{ sshd_verify_config.stdout_lines
+             | select('match', '^hostkey ') | sort }}
+      ansible.builtin.assert:
+        that:
+          - sshd_verify_hostkeys_found == sshd_verify_hostkeys
+        fail_msg: "sshd -T: {{ sshd_verify_hostkeys_found | join('; ') }}"
+
+    - name: Derive the public keys from the private keys on the target
+      # From the private key itself: given a private key path,
+      # `ssh-keygen -l` reads the `.pub` beside it when there is one,
+      # so a replaced private key with its old `.pub` left in place
+      # would pass a fingerprint comparison.
+      ansible.builtin.command:
+        cmd: >-
+          ssh-keygen -y -f
+          /etc/ssh/ssh_{{ sshd_verify_hostname }}_{{ item }}_key
+      loop: "{{ sshd_verify_key_types }}"
+      register: sshd_verify_target_pub
+      changed_when: false
+
+    - name: Check that the keys on the target are the ones the role deployed
+      # Type and key only; the comment field differs by design.
+      vars:
+        sshd_verify_source: >-
+          {{ sshd_verify_files }}/ssh_{{ sshd_verify_hostname
+          }}_{{ item.item }}_key.aes256.pub
+        sshd_verify_on_target: "{{ item.stdout.split()[:2] | join(' ') }}"
+        sshd_verify_deployed: >-
+          {{ lookup('ansible.builtin.file', sshd_verify_source).split()[:2]
+             | join(' ') }}
+      ansible.builtin.assert:
+        that:
+          - sshd_verify_on_target == sshd_verify_deployed
+        fail_msg: >-
+          {{ item.item }}: the key on the target is not the one
+          prepare.yml generated
+        quiet: true
+      loop: "{{ sshd_verify_target_pub.results }}"
+      loop_control:
+        label: "{{ item.item }}"

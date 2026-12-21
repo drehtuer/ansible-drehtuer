@@ -7,7 +7,7 @@ Only the `monitoring` scenario has a `verify.yml`; the other six prove convergen
 ## What Changes
 
 - `roles/sshd/molecule/default/verify.yml`: assert from `sshd -T` that `permitrootlogin no`, `passwordauthentication no` and `kbdinteractiveauthentication no`; that `kexalgorithms` contains only the hybrids (`mlkem768x25519-sha256` first where `ssh -Q kex` lists it, then `sntrup761x25519-sha512@openssh.com`); and that the host keys in use are the deployed ones. Lift these from `lab.sh verify` where they overlap rather than writing them twice differently.
-- `roles/system/molecule/default/verify.yml`: assert the `/etc/hosts` lines name the FQDN first, carry only addresses the container actually holds, and that the blocked kernel modules are listed in the modprobe configuration.
+- `roles/system/molecule/default/verify.yml`: assert that the blocked kernel modules cannot load (`modprobe --dry-run` runs `install /bin/false`) and that the configured locales were generated. The `/etc/hosts` lines cannot be asserted there: the scenario skips that task, because Docker bind-mounts `/etc/hosts` into the container.
 - Each assertion is shown to fail against a deliberately broken input once before it is trusted.
 
 ## Capabilities
