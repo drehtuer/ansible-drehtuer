@@ -195,7 +195,7 @@
   # settles at `changed=0`. Note what it costs: this is MariaDB's
   # spelling, so the task would need the old name back on MySQL.
   # Both the production host and the lab run MariaDB (roles/database).
-  community.mysql.mysql_user:
+  ansible.mariadb.mariadb_user:
     name: "{{ monitoring.exporters.mysqld.user }}"
     host: localhost
     plugin: unix_socket

@@ -120,14 +120,6 @@
       enabled: false,
     },
     {
-      // 5.x is a redirect to ansible.mysql. Moving there means renaming
-      // every community.mysql.* call in the roles - see
-      // openspec/changes/migrate-mysql-modules-to-ansible-mysql/.
-      matchDatasources: ['galaxy-collection'],
-      matchPackageNames: ['community.mysql'],
-      allowedVersions: '<5',
-    },
-    {
       // One CLI, one generator; they must match.
       groupName: 'Antora',
       matchPackageNames: ['@antora/cli', '@antora/site-generator'],

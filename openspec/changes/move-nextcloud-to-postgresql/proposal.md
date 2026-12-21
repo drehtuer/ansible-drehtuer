@@ -6,7 +6,7 @@ Once `add-postgresql` is done, MariaDB has two users left: Nextcloud and the mys
 - its root-account reconciliation;
 - its dump path in the backup;
 - the exporter;
-- the `community.mysql` pin.
+- the `ansible.mariadb` collection.
 
 `carcosa` then runs one database server instead of two. Nextcloud supports PostgreSQL fully. Nothing else on the host uses MariaDB: GoAccess has no database.
 
@@ -30,8 +30,8 @@ Once `add-postgresql` is done, MariaDB has two users left: Nextcloud and the mys
   - `roles/database`: the MariaDB tasks, the bind drop-in and the root reconciliation go, and the packages are purged;
   - `roles/backup`: the MariaDB dump path goes;
   - `roles/monitoring`: the mysqld exporter, its `prometheus@localhost` account and the `mysql_up` alert go;
-  - `requirements.yml`: `community.mysql` goes.
-- **`migrate-mysql-modules-to-ansible-mysql` becomes unnecessary.** If this change lands first, that change is deleted, not archived. If MariaDB has to stay longer, that change is still worth doing on its own.
+  - `requirements.yml`: `ansible.mariadb` goes.
+- **`migrate-mysql-modules-to-ansible-mariadb` becomes unnecessary.** If this change lands first, that change is deleted, not archived. If MariaDB has to stay longer, that change is still worth doing on its own.
 
 ## Capabilities
 
@@ -47,7 +47,7 @@ None.
 - `monitoring`: the MariaDB exporter requirement and `mysql_up` are removed.
 - `host-build`: the database role precedes `backup` because of what PostgreSQL holds, not MariaDB.
 - `sshd`: "Forwarding disabled" names PostgreSQL instead of MariaDB among the loopback-only services.
-- `tooling-and-ci`: Renovate's held-back `community.mysql` rule goes with the collection.
+- `tooling-and-ci`: no collection held back by Renovate remains (the `community.mysql` rule is already gone if `migrate-mysql-modules-to-ansible-mariadb` landed first).
 
 ## Impact
 

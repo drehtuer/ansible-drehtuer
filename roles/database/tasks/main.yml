@@ -26,7 +26,7 @@
   # absent or stale, and the socket alternative may have been dropped.
   # PASSWORD() hashes the candidate server-side so the comparison never
   # sends or stores a plaintext copy.
-  community.mysql.mysql_query:
+  ansible.mariadb.mariadb_query:
     login_unix_socket: "{{ database.mysql.socket }}"
     # The credential is supplied as well as the socket, and both are
     # needed for this to work on every host it has to. A host that
@@ -61,9 +61,9 @@
   # wrong or lost password can never lock this host out of its own
   # database, and it is what `mariadb` with no arguments, the packaged
   # /etc/mysql/debian.cnf and `roles/backup`'s dump all assume. The
-  # password half is what every community.mysql task here authenticates
+  # password half is what every ansible.mariadb task here authenticates
   # with, and what a non-root system user needs.
-  community.mysql.mysql_query:
+  ansible.mariadb.mariadb_query:
     login_unix_socket: "{{ database.mysql.socket }}"
     # The credential is supplied as well as the socket, and both are
     # needed for this to work on every host it has to. A host that
@@ -98,11 +98,11 @@
   # `host: database.mysql.ip4`. That is a second superuser with GRANT,
   # authenticated by password alone, where Ubuntu deliberately ships
   # none - and it was never the account anything actually connected as,
-  # since community.mysql defaults to login_host `localhost` and so
+  # since ansible.mariadb defaults to login_host `localhost` and so
   # reaches root@localhost over the socket. Removed rather than left:
   # an unused administrative account is a liability with no offsetting
   # use.
-  community.mysql.mysql_user:
+  ansible.mariadb.mariadb_user:
     name: "{{ database.mysql.root.user }}"
     host: "{{ database.mysql.ip4 }}"
     state: absent
