@@ -13,4 +13,4 @@ Renovate (`.github/renovate.json5`) SHALL watch every pinned version and open on
 
 #### Scenario: Held collection
 - **WHEN** `requirements.yml` is read after MariaDB was removed
-- **THEN** it lists no `community.mysql`, and Renovate's configuration holds no rule keeping a collection back
+- **THEN** it lists no MariaDB collection (`ansible.mariadb`, `community.mysql`), and Renovate's configuration holds no rule keeping a collection back
