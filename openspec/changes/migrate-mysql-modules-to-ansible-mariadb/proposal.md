@@ -17,6 +17,8 @@ The successor for this repository is `ansible.mariadb`, not `ansible.mysql` as f
 - `.github/renovate.json5`: drop the `community.mysql` `allowedVersions: '<5'` rule (its comment points at this change).
 - No behaviour change is intended. Check the `ansible.mysql` and `ansible.mariadb` changelogs for changed defaults before renaming, in particular `column_case_sensitive` on `mysql_user` (set explicitly in `roles/cloud`), check-mode support of `mysql_query`, and `login_unix_socket` / `login_host` defaults, which the root reconciliation in `roles/database` depends on.
 
+Not here: every MariaDB task warns that the MySQLdb connector (`python3-mysqldb`, installed by `roles/database`) is deprecated in favour of PyMySQL. The warning is the same with `community.mysql` 4.3.0, so it predates this change; moving the connector is its own step.
+
 ## Capabilities
 
 ### New Capabilities
