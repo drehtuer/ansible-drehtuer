@@ -54,13 +54,13 @@
     cloud_fpm_socket: /run/php/nextcloud-fpm.sock
     cloud_archive: "nextcloud-{{ cloud.nextcloud.version }}.tar.bz2"
 - name: Create Nextcloud database
-  community.mysql.mysql_db:
+  ansible.mariadb.mariadb_db:
     name: "{{ cloud.mysql.nextcloud.database }}"
     state: present
     login_user: "{{ cloud.mysql.root.user }}"
     login_password: "{{ cloud.mysql.root.password }}"
 - name: Create Nextcloud database user
-  community.mysql.mysql_user:
+  ansible.mariadb.mariadb_user:
     name: "{{ cloud.mysql.nextcloud.user }}"
     password: "{{ cloud.mysql.nextcloud.password }}"
     host: localhost
@@ -270,7 +270,7 @@
       # schema migration cannot be undone. This is the only thing that
       # makes the upgrade reversible, and it is deliberately taken
       # after maintenance mode so nothing is writing during it.
-      community.mysql.mysql_db:
+      ansible.mariadb.mariadb_db:
         name: "{{ cloud.mysql.nextcloud.database }}"
         state: dump
         target: >-
@@ -889,7 +889,7 @@
       # whole column definition - anything left out is re-derived from
       # the table default, which would silently re-collate a column
       # that had one of its own.
-      community.mysql.mysql_query:
+      ansible.mariadb.mariadb_query:
         login_db: "{{ cloud.mysql.nextcloud.database }}"
         # Nextcloud's own account rather than root, for the reason the
         # pre-upgrade dump gives above: it already holds every
@@ -913,7 +913,7 @@
       # Three statements and no index work: MariaDB converts the two
       # unique indexes to hash indexes as the columns widen past the
       # key limit, for the reason set out above.
-      community.mysql.mysql_query:
+      ansible.mariadb.mariadb_query:
         login_db: "{{ cloud.mysql.nextcloud.database }}"
         login_user: "{{ cloud.mysql.nextcloud.user }}"
         login_password: "{{ cloud.mysql.nextcloud.password }}"

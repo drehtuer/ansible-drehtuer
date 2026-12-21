@@ -71,6 +71,17 @@ argument_specs:
                 description:
                   - File to watch. Required for every backend other
                     than systemd.
+              optional_log:
+                type: bool
+                default: false
+                description:
+                  - The log at logpath is written by another role and
+                    may not exist yet. fail2ban treats a missing log as
+                    fatal for the whole server, so while it is missing
+                    the jail is written with `enabled = false`, and the
+                    first run after the log appears enables it. The
+                    packaged fail2ban (1.1.0 on 26.04) has no
+                    `skip_if_nologs` to do this itself.
               bantime:
                 type: str
                 description: Overrides defaults.bantime.

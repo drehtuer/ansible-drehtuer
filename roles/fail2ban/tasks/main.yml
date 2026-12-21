@@ -67,7 +67,24 @@
     - postfix-auth-unknown-user
   notify:
     - Reload fail2ban
+- name: Look for the logs other roles write
+  # Read-only, so it also runs in check mode and check-drift sees the
+  # same jail.local a real run would write.
+  ansible.builtin.stat:
+    path: "{{ item.logpath }}"
+  loop: "{{ fail2ban.jails | selectattr('optional_log', 'defined')
+            | selectattr('optional_log') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: fail2ban_optional_logs
 - name: Configure fail2ban
+  # Jails whose optional log is missing are written disabled; see
+  # `optional_log` in meta/argument_specs.yml. The first run after the
+  # log appears changes this file, and the reload enables the jail.
+  vars:
+    fail2ban_skipped: &fail2ban_skipped >-
+      {{ fail2ban_optional_logs.results | rejectattr('stat.exists')
+         | map(attribute='item.name') | list }}
   ansible.builtin.template:
     src: templates/jail.local.j2
     dest: /etc/fail2ban/jail.local
@@ -76,3 +93,52 @@
     mode: "0644"  # NOSONAR
   notify:
     - Reload fail2ban
+
+# Everything below makes sure the run ends with a working fail2ban.
+# The handlers only act on a changed package, filter or jail.local, so
+# a fail2ban that died on an earlier run would otherwise stay dead on
+# every later run, and the run would still report success.
+- name: Apply pending fail2ban configuration first
+  ansible.builtin.meta: flush_handlers
+- name: Start fail2ban
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    state: started
+    enabled: true
+- name: Read the running jails
+  # Read-only, so it runs in check mode too. In check mode on a host
+  # without fail2ban there is nothing to ask, which is not an error.
+  ansible.builtin.command: fail2ban-client status
+  register: fail2ban_status
+  changed_when: false
+  check_mode: false
+  failed_when: fail2ban_status.rc != 0 and not ansible_check_mode
+- name: Check that fail2ban runs every jail it was given
+  vars:
+    fail2ban_skipped: *fail2ban_skipped
+    fail2ban_running: >-
+      {{ (fail2ban_status.stdout | default('')
+          | regex_findall('Jail list:\s*(.*)') + [''])
+         | first | split(',') | map('trim') | select | list }}
+    fail2ban_absent: >-
+      {{ fail2ban.jails | map(attribute='name')
+         | reject('in', fail2ban_running) | reject('in', fail2ban_skipped)
+         | list }}
+  ansible.builtin.assert:
+    that:
+      - fail2ban_absent | length == 0
+    fail_msg: >-
+      fail2ban is not running these jails: {{ fail2ban_absent | join(', ') }}
+    success_msg: >-
+      fail2ban runs {{ fail2ban_running | length }} jails.
+      {{ ('Disabled until their log exists: '
+          ~ fail2ban_skipped | join(', ')) if fail2ban_skipped
+         else 'None disabled.' }}
+  when: not ansible_check_mode
+- name: Ping fail2ban
+  ansible.builtin.command: fail2ban-client ping
+  register: fail2ban_ping
+  changed_when: false
+  check_mode: false
+  failed_when: >-
+    'pong' not in fail2ban_ping.stdout and not ansible_check_mode

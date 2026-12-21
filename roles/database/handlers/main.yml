@@ -9,14 +9,14 @@
     state: reloaded
     enabled: true
 - name: Remove anonymous users
-  community.mysql.mysql_user:
+  ansible.mariadb.mariadb_user:
     name: ""
     host_all: true
     state: absent
     login_user: "{{ database.mysql.root.user }}"
     login_password: "{{ database.mysql.root.password }}"
 - name: Disable remote root login
-  community.mysql.mysql_user:
+  ansible.mariadb.mariadb_user:
     name: "{{ database.mysql.root.user }}"
     host: "{{ item }}"
     state: absent
@@ -26,7 +26,7 @@
     - "%"
     - "::1"
 - name: Remove test database
-  community.mysql.mysql_db:
+  ansible.mariadb.mariadb_db:
     name: test
     state: absent
     login_user: "{{ database.mysql.root.user }}"

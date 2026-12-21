@@ -57,3 +57,4 @@ fail2ban:
       backend: auto
       logpath: /var/log/nginx/access.log
       maxretry: 20
+      optional_log: true

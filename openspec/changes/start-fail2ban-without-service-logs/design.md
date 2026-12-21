@@ -22,10 +22,14 @@ Options considered:
 3. **`roles/http` and `roles/imap` notify a fail2ban restart when fail2ban is installed**, as `roles/firewall` does. Rejected as the primary fix: it spreads fail2ban knowledge into two more roles and still leaves a standalone `fail2ban.yml` run on a fresh host dead.
 4. **Ordering only.** Already in `playbooks/site.yml`; necessary but not sufficient, as above.
 
-Recommendation: option 1, plus a final block in the role that
+Recommendation was option 1. **It is not available:** 26.04 ships fail2ban 1.1.0, which has no `skip_if_nologs` (no mention in its source or `jail.conf`), and with the option set the missing-log jail still stopped the whole server on a pristine lab guest, 2026-12-21.
+
+**Decision: the role skips the jail itself.** A jail marked `optional_log: true` has its log checked (`stat`, read-only, so check mode renders the same file) before `jail.local` is written, and is written `enabled = false` while the log is missing. The first run after the log appears changes `jail.local`, and the reload handler enables the jail. This is close to option 2 without its flaw: the role never creates another role's log, it only reads whether it exists. `optional_log` is set on `dovecot`, `nginx-http-auth` and `nginx-404`; `recidive` reads fail2ban's own log and is not marked.
+
+The final block of the role then
 
 - ensures `fail2ban` is enabled and started (`ansible.builtin.systemd_service`, `state: started`), which also recovers a service that died on an earlier run;
-- compares the jails `fail2ban-client status` reports with `fail2ban.jails` and reloads when a configured jail is missing and its log now exists;
+- compares the jails `fail2ban-client status` reports with `fail2ban.jails` and fails when one is missing that was not disabled for a missing log, naming the disabled ones in its message;
 - fails if `fail2ban-client ping` does not answer.
 
 ## Risks / Trade-offs
@@ -36,4 +40,4 @@ Recommendation: option 1, plus a final block in the role that
 
 ## Open Questions
 
-- Is `skip_if_nologs` present in the fail2ban shipped by 26.04, and what does 24.04's fail2ban do with it?
+None. `skip_if_nologs` is not in 26.04's fail2ban 1.1.0 (answered above).

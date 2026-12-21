@@ -4,12 +4,12 @@
 
 After `add-postgresql`, `carcosa` runs PostgreSQL and MariaDB side by side. MariaDB's remaining users are Nextcloud (database `cloud.mysql.nextcloud.database`, account `cloud.mysql.nextcloud.user`) and the mysqld exporter.
 
-`roles/cloud` talks to MariaDB through `community.mysql` in three places:
+`roles/cloud` talks to MariaDB through `ansible.mariadb` in three places:
 - creating the account;
 - the pre-upgrade dump;
 - the gpoddersync widening, which relies on MariaDB turning an oversized unique index into a hash index.
 
-`roles/backup` dumps MariaDB with a root credential file. `requirements.yml` holds `community.mysql` at 4.3.0, and the open change `migrate-mysql-modules-to-ansible-mysql` exists only because of that pin.
+`roles/backup` dumps MariaDB with a root credential file. `requirements.yml` holds `ansible.mariadb` for the MariaDB modules.
 
 The motivation is in `proposal.md`; the target behaviour is in the spec deltas.
 
@@ -17,7 +17,7 @@ The motivation is in `proposal.md`; the target behaviour is in the spec deltas.
 
 **Goals:**
 - Nextcloud on PostgreSQL with every row kept, including gpoddersync episode actions longer than 500 characters.
-- MariaDB, its exporter, its dump path and `community.mysql` removed afterwards.
+- MariaDB, its exporter, its dump path and `ansible.mariadb` removed afterwards.
 - A conversion rehearsed on `yuggoth` with real data before `carcosa` sees it.
 
 **Non-Goals:**
@@ -82,9 +82,9 @@ MariaDB is removed only after the converted instance has run for a while and a n
 
 Until then, rolling back means pointing `config.php` back at MariaDB. That loses whatever was written since the switch, so rollback is only realistic within the maintenance window.
 
-### `migrate-mysql-modules-to-ansible-mysql` is deleted, not archived
+### `migrate-mysql-modules-to-ansible-mariadb` is deleted, not archived
 
-Its goal (moving off the `community.mysql` 4.3.0 pin) disappears with MariaDB. If this change lands first, that change directory and the Renovate rule pointing at it are deleted. If MariaDB has to stay longer, that change remains worth doing on its own.
+Its goal (moving off the `community.mysql` 4.3.0 pin onto `ansible.mariadb`) disappears with MariaDB. If this change lands first and that one is still open, its change directory is deleted. Once it has been archived, removing `ansible.mariadb` from `requirements.yml` is all that is left of it.
 
 ## Risks / Trade-offs
 
