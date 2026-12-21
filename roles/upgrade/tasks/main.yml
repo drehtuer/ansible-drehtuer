@@ -34,6 +34,39 @@
       ansible.builtin.apt:
         update_cache: true
 
+    # The release upgrade installs the next release's PostgreSQL major
+    # beside the running one, and the running cluster still needs its
+    # own major's binaries until pg_upgradecluster has moved it -
+    # further down, after the reboot. Without the mark, the autoremove
+    # below or the release upgrade's own obsolete-package removal could
+    # take them, leaving a cluster nothing can start or dump.
+    - name: Read the PostgreSQL clusters before the release upgrade
+      ansible.builtin.command:
+        cmd: pg_lsclusters --no-header
+      register: upgrade_pg_clusters_before
+      changed_when: false
+      check_mode: false
+      # Absent on a host without PostgreSQL: nothing to keep then.
+      failed_when: false
+
+    - name: Read the packages already marked as manually installed
+      ansible.builtin.command:
+        cmd: apt-mark showmanual
+      register: upgrade_manual_packages
+      changed_when: false
+      check_mode: false
+
+    - name: Keep the running PostgreSQL major's server installed
+      ansible.builtin.command:
+        cmd: apt-mark manual postgresql-{{ item }}
+      loop: >-
+        {{ upgrade_pg_clusters_before.stdout_lines
+           | map('split') | map('first') | unique | list
+           if upgrade_pg_clusters_before.rc == 0 else [] }}
+      when: >-
+        ('postgresql-' ~ item) not in upgrade_manual_packages.stdout_lines
+      changed_when: true
+
     - name: Fully upgrade the current release before switching release
       ansible.builtin.apt:
         upgrade: full
@@ -106,6 +139,161 @@
           After upgrade and reboot, release is still
           {{ ansible_facts['distribution_version'] }}, expected at least
           {{ upgrade.target_release }}.
+
+    # --- PostgreSQL ------------------------------------------------
+    # Installing the new release's postgresql-<new> made
+    # postgresql-common create an empty <new>/main beside the old,
+    # still online cluster. pg_upgradecluster refuses to run while that
+    # exists, so it is dropped first - only once it is proven to hold
+    # nothing but the three databases every new cluster has. Nothing
+    # here drops the old cluster: it is stopped by pg_upgradecluster
+    # and kept until the services on the new one are verified. Runs
+    # only in the run that performs the release upgrade; a failure
+    # leaves the old cluster online and serving, and
+    # doc/DATABASE.adoc has the same three steps by hand.
+    - name: Read the PostgreSQL clusters after the release upgrade
+      ansible.builtin.command:
+        cmd: pg_lsclusters --no-header
+      register: upgrade_pg_clusters
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    - name: Find the installed PostgreSQL majors
+      ansible.builtin.find:
+        paths: /usr/lib/postgresql
+        file_type: directory
+        patterns: '^[0-9]+$'
+        use_regex: true
+      register: upgrade_pg_majors
+
+    - name: Note the cluster to move and the major to move it to
+      # pg_lsclusters: version, cluster, port, status, owner, ...
+      vars:
+        clusters: >-
+          {{ upgrade_pg_clusters.stdout_lines | map('split') | list
+             if upgrade_pg_clusters.rc == 0 else [] }}
+        online_main: >-
+          {{ clusters | selectattr(1, 'eq', 'main')
+             | selectattr(3, 'eq', 'online')
+             | map(attribute=0) | map('int') | list }}
+      ansible.builtin.set_fact:
+        upgrade_pg_old: "{{ online_main | min if online_main else 0 }}"
+        upgrade_pg_new: >-
+          {{ upgrade_pg_majors.files | map(attribute='path')
+             | map('basename') | map('int') | max
+             if upgrade_pg_majors.files else 0 }}
+        upgrade_pg_main_majors: >-
+          {{ clusters | selectattr(1, 'eq', 'main')
+             | map(attribute=0) | map('int') | list }}
+
+    - name: Move the PostgreSQL cluster to the new major
+      when:
+        - upgrade_pg_old | int > 0
+        - upgrade_pg_old | int < upgrade_pg_new | int
+      block:
+        - name: List the databases of the cluster being moved
+          ansible.builtin.command:
+            cmd: >-
+              psql --cluster {{ upgrade_pg_old }}/main --no-psqlrc
+              --tuples-only --no-align
+              --command 'SELECT datname FROM pg_database ORDER BY 1'
+          become: true
+          become_user: postgres
+          register: upgrade_pg_old_databases
+          changed_when: false
+          check_mode: false
+
+        - name: List the databases of the auto-created new cluster
+          ansible.builtin.command:
+            cmd: >-
+              psql --cluster {{ upgrade_pg_new }}/main --no-psqlrc
+              --tuples-only --no-align
+              --command 'SELECT datname FROM pg_database ORDER BY 1'
+          become: true
+          become_user: postgres
+          register: upgrade_pg_new_databases
+          changed_when: false
+          check_mode: false
+          when: upgrade_pg_new | int in upgrade_pg_main_majors
+
+        - name: Refuse to drop a new cluster that holds anything
+          ansible.builtin.assert:
+            that:
+              - >-
+                upgrade_pg_new_databases.stdout_lines | sort
+                == ['postgres', 'template0', 'template1']
+            fail_msg: >-
+              {{ upgrade_pg_new }}/main holds
+              {{ upgrade_pg_new_databases.stdout_lines }}, not only the
+              three databases a new cluster has. Nothing was dropped;
+              {{ upgrade_pg_old }}/main is still online. Move it by
+              hand (doc/DATABASE.adoc).
+          when: upgrade_pg_new | int in upgrade_pg_main_majors
+
+        - name: Drop the empty auto-created cluster
+          ansible.builtin.command:
+            cmd: pg_dropcluster --stop {{ upgrade_pg_new }} main
+          when: upgrade_pg_new | int in upgrade_pg_main_majors
+          changed_when: true
+
+        - name: Upgrade the cluster to the new major
+          # Dump and restore, pg_upgradecluster's default: safe across
+          # any two majors, and quick at this size. The new cluster
+          # takes over the old one's port; the old one is stopped.
+          ansible.builtin.command:
+            cmd: pg_upgradecluster {{ upgrade_pg_old }} main
+          changed_when: true
+
+        - name: Read the clusters after the move
+          ansible.builtin.command:
+            cmd: pg_lsclusters --no-header
+          register: upgrade_pg_clusters_after
+          changed_when: false
+          check_mode: false
+
+        - name: List the databases of the upgraded cluster
+          ansible.builtin.command:
+            cmd: >-
+              psql --cluster {{ upgrade_pg_new }}/main --no-psqlrc
+              --tuples-only --no-align
+              --command 'SELECT datname FROM pg_database ORDER BY 1'
+          become: true
+          become_user: postgres
+          register: upgrade_pg_moved_databases
+          changed_when: false
+          check_mode: false
+
+        - name: Fail unless the new cluster is online with every database
+          # Online alone proves nothing: the empty auto-created cluster
+          # was online too.
+          vars:
+            new_main: >-
+              {{ upgrade_pg_clusters_after.stdout_lines | map('split')
+                 | selectattr(0, 'eq', upgrade_pg_new | string)
+                 | selectattr(1, 'eq', 'main') | list }}
+          ansible.builtin.assert:
+            that:
+              - new_main | length == 1
+              - new_main[0][3] == 'online'
+              - >-
+                upgrade_pg_moved_databases.stdout_lines | sort
+                == upgrade_pg_old_databases.stdout_lines | sort
+            fail_msg: >-
+              {{ upgrade_pg_new }}/main is not online with the databases
+              of {{ upgrade_pg_old }}/main
+              ({{ upgrade_pg_old_databases.stdout_lines }}); it has
+              {{ upgrade_pg_moved_databases.stdout_lines }}.
+
+        - name: Name the old cluster for removal by hand
+          ansible.builtin.debug:
+            msg: >-
+              PostgreSQL moved from {{ upgrade_pg_old }}/main to
+              {{ upgrade_pg_new }}/main. {{ upgrade_pg_old }}/main is
+              stopped and kept: once the services using PostgreSQL are
+              verified, remove it with
+              `pg_dropcluster {{ upgrade_pg_old }} main` and
+              `apt purge postgresql-{{ upgrade_pg_old }}`.
 
     - name: Name the services that are still stopped
       # Nothing has started them again yet, and nothing should until

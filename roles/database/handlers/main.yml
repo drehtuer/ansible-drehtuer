@@ -44,3 +44,15 @@
     name: redis-server
     state: restarted
     enabled: true
+- name: Restart postgresql
+  # postgresql.service is the umbrella unit; restarting it restarts
+  # every postgresql@<major>-<cluster> instance, of which there is one.
+  ansible.builtin.systemd:
+    name: postgresql
+    state: restarted
+    enabled: true
+- name: Reload postgresql
+  ansible.builtin.systemd:
+    name: postgresql
+    state: reloaded
+    enabled: true

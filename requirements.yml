@@ -26,3 +26,9 @@ collections:
   # mariadb_* instead of mysql_*.
   - name: ansible.mariadb
     version: 6.0.3
+  # The database role's PostgreSQL cluster, and the roles that create
+  # their own database and owner account in it (monitoring now; forgejo,
+  # artifact-keeper later), always as `become_user: postgres` over the
+  # socket, so no PostgreSQL superuser password exists anywhere.
+  - name: community.postgresql
+    version: 5.1.5

@@ -6,6 +6,13 @@ database:
     root:
       user: root
       password: test-root-password
+  postgresql:
+    min_major: 16
+    listen_addresses:
+      - 127.0.0.1
+      - "::1"
+    port: 5432
+    socket_dir: /var/run/postgresql
   redis:
     ip4: 127.0.0.1
     ip6: "::1"

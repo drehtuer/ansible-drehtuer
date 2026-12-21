@@ -151,6 +151,16 @@ monitoring:  # noqa: var-naming[no-role-prefix] - one dict per role
       my_cnf: /etc/prometheus/mysqld-exporter.my.cnf
       root_user: root
       root_password: ""
+    postgres:
+      enabled: false
+      port: 9187
+      # Like mysqld, no password: the exporter runs as the prometheus
+      # system user and connects over the socket, which pg_hba.conf
+      # admits by `peer` as the database role of the same name. That
+      # role is created with LOGIN and membership in pg_monitor and
+      # nothing else, by this role, as `become_user: postgres`.
+      user: prometheus
+      socket_dir: /var/run/postgresql
     redis:
       enabled: false
       port: 9121

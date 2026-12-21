@@ -62,6 +62,20 @@ backup:  # noqa: var-naming[no-role-prefix] - one dict per role
       - performance_schema
       - sys
 
+  postgresql:
+    # Dumped to files before the snapshot, like MariaDB: one
+    # `pg_dump --format=custom` per database that pg_database lists
+    # (every one but the templates, so a database a role adds later is
+    # never missed), plus `pg_dumpall --globals-only` for the roles and
+    # their grants. Unlike MariaDB no credential is needed: the dumps
+    # run as the system user `postgres` over the socket, which
+    # pg_hba.conf admits by `peer`.
+    #
+    # The custom format restores per database, and per table with
+    # pg_restore, and into a newer major than it was taken from.
+    enabled: true
+    dump_dir: /var/backups/postgresql
+
   nextcloud:
     # Maintenance mode is held around the database dump and nothing
     # else. Holding it across a walk of 104 GB would take the instance
@@ -77,6 +91,7 @@ backup:  # noqa: var-naming[no-role-prefix] - one dict per role
   # this role writes to.
   paths:
     - /var/backups/mysql
+    - /var/backups/postgresql
     - /home
     - /var/lib/rspamd/dkim
     - /etc/letsencrypt

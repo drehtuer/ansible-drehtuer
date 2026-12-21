@@ -28,11 +28,15 @@ backup:
       - information_schema
       - performance_schema
       - sys
+  postgresql:
+    enabled: true
+    dump_dir: /var/backups/postgresql
   nextcloud:
     enabled: true
     path: /var/www/nextcloud
   paths:
     - /var/backups/mysql
+    - /var/backups/postgresql
     - /home
     - /var/lib/rspamd/dkim
     - /etc/letsencrypt

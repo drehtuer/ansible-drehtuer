@@ -1052,6 +1052,7 @@ def antora_nav(
     'specs.adoc',
     'changes.adoc',
     'BACKUP.adoc',
+    'DATABASE.adoc',
     'TESTING.adoc',
     'environment-setup.adoc',
   ]

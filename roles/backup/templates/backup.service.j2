@@ -8,7 +8,7 @@ Description=Dump the databases and take a restic snapshot
 Documentation=file://{{ backup.repository }}
 # Nothing here needs the network for a local repository, but ordering
 # after it costs nothing and is correct the day this points off-host.
-After=network-online.target mariadb.service
+After=network-online.target mariadb.service postgresql.service
 Wants=network-online.target
 
 [Service]
