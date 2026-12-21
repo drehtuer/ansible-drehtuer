@@ -4,13 +4,16 @@
 #
 # The image is an init-enabled one: almost every role here uses
 # `systemd_service`, which does nothing useful in a container that is
-# not running systemd as PID 1. That is why a plain ubuntu:24.04
-# image will not do.
+# not running systemd as PID 1. That is why a plain ubuntu:26.04
+# image will not do. 26.04 because production runs it; pinned by
+# digest so a run is reproducible, and Renovate moves the digest
+# (customManagers in .github/renovate.json5).
 driver:
   name: docker
 platforms:
   - name: ansible-test-time
-    image: geerlingguy/docker-ubuntu2404-ansible:latest
+    image: >-
+      geerlingguy/docker-ubuntu2604-ansible:latest@sha256:c19147b326a2ac7ef53c48da97354cee5fc705d396e038595a653fc46c238b6a
     pre_build_image: true
     command: /lib/systemd/systemd
     privileged: true
