@@ -110,7 +110,7 @@ A test fixture SHALL load the file that is deployed (for example through `vars_f
 - **THEN** it is rewritten to load the file, so it can only pass if the shipped file is right
 
 ### Requirement: The default lab guest runs production's release
-The default lab guest (`yuggoth`) SHALL be created from the cloud image of the Ubuntu release production runs, so a lab deploy rehearses what `carcosa` will do without an override. Only the upgrade rehearsal guest (`hastur`) SHALL run an older release.
+The default lab guest (`yuggoth`) SHALL be created from the cloud image of the Ubuntu release production runs, so a lab deploy rehearses what `carcosa` will do without an override. The upgrade rehearsal guest (`hastur`) SHALL track production's release as well; an older release is used only for a single run through `LAB_VM_RELEASE`.
 
 #### Scenario: Resetting the default guest
 - **WHEN** `vm.sh reset` runs without `LAB_VM_RELEASE`
