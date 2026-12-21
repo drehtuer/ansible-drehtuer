@@ -221,6 +221,8 @@ Deploying a whole guest is one command now:
 invoke run-playbook --playbook=playbooks/site.yml --hosts=yuggoth
 ----
 
+`vm.sh reset` builds `yuggoth` from the cloud image of the release production runs, 26.04, so this rehearses what `carcosa` will do. `hastur` stays on 24.04 to rehearse the release upgrade; select it with `LAB_VM_HOST=hastur`.
+
 `nyarlathotep` is a LAN-only physical machine in the inventory's `testlab` group. It is what molecule and the static tests cannot be: real hardware, real systemd, real services talking to each other, with every role applied in order rather than one at a time. It is disposable — nothing on it is backed up, and it is rolled back between runs.
 
 Everything runs through `.claude/skills/testlab/lab.sh`; see that skill's `SKILL.md` for the full workflow, the lockout hazards and the reinstall path.

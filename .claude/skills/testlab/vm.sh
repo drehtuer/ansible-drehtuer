@@ -18,19 +18,22 @@ set -euo pipefail
 # in ~/.ssh/config; they run side by side, so several releases can be
 # up at once.
 #
-#   yuggoth  the default. Runs the same release as production, so a
-#            deploy here rehearses what carcosa will actually do.
-#   hastur   the upgrade rehearsal guest. Starts on the same release
-#            and carries upgrade.target_release, so it is the one that
-#            gets moved to the next LTS once Ubuntu offers it.
+#   yuggoth  the default. Runs the same release as production
+#            (26.04), so a deploy here rehearses what carcosa will
+#            actually do.
+#   hastur   the upgrade rehearsal guest. Stays one release behind
+#            production (24.04) and carries upgrade.target_release,
+#            so the upgrade role always has a real upgrade to do.
+#            It moves to 26.04, with the next LTS as its target, once
+#            Ubuntu offers a release newer than 26.04.
 #
-# Both therefore track production, not the newest release. For a
-# forward-compatibility check against a release production has not
-# reached yet, override it for one run:
-#   LAB_VM_RELEASE=26.04 vm.sh reset
+# yuggoth therefore tracks production, not the newest release. When
+# production moves, move DEFAULT_RELEASE below with it. For a check
+# against any other release, override it for one run:
+#   LAB_VM_RELEASE=24.04 vm.sh reset
 HOST="${LAB_VM_HOST:-yuggoth}"
 case "$HOST" in
-  yuggoth) DEFAULT_PORT=2222; DEFAULT_RELEASE=24.04 ;;
+  yuggoth) DEFAULT_PORT=2222; DEFAULT_RELEASE=26.04 ;;
   hastur)  DEFAULT_PORT=2223; DEFAULT_RELEASE=24.04 ;;
   *) printf 'Unknown guest "%s". Known: yuggoth, hastur.\n' "$HOST" >&2; exit 1 ;;
 esac
