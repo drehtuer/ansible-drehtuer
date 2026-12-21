@@ -12,4 +12,4 @@
 
 - [x] 2.1 `invoke test-molecule` passes for all seven roles in the Dev Container.
 - [x] 2.2 In the `sshd` scenario, `sshd -T` inside the container lists `mlkem768x25519-sha256` first: `mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com`, 2026-12-21.
-- [ ] 2.3 The *Molecule* jobs of `.github/workflows/test.yml` pass on the pull request and on `main`.
+- [x] 2.3 The *Molecule* jobs of `.github/workflows/test.yml` pass on the pull request and on `main`: all seven green on the pull request (run 50873412950) and on `main` at `bebcac7`, 2026-12-21.
