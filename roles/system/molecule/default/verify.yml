@@ -1,0 +1,66 @@
+# What this scenario can check beyond convergence.
+#
+# The kernel-module block and the generated locales are end state a
+# container holds like a host does. The hostname and /etc/hosts are
+# not: both tasks are skipped here (molecule.yml), because Docker owns
+# the container's hostname and bind-mounts its /etc/hosts, so there is
+# nothing of this role's to look at. The hosts template is only
+# rendered, by `invoke test-static`.
+#
+# The expected values come from the role's own defaults, which the
+# converge does not override, so a changed default is checked rather
+# than a copy of it going stale here.
+- name: Verify
+  hosts: all
+  gather_facts: false
+  vars:
+    system_verify_defaults: >-
+      {{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}/defaults/main.yml
+  tasks:
+    - name: Read the role defaults
+      ansible.builtin.include_vars:
+        file: "{{ system_verify_defaults }}"
+
+    - name: Ask modprobe what loading each blocked module would do
+      # --dry-run with --verbose prints the command modprobe would run.
+      # An `install` line replaces the load itself, so this answers
+      # whether every load path is blocked without loading anything,
+      # and without the module having to exist in the container.
+      ansible.builtin.command:
+        cmd: modprobe --dry-run --verbose {{ item }}
+      loop: "{{ system.kernel_modules_disabled }}"
+      register: system_verify_modprobe
+      changed_when: false
+      failed_when: false
+
+    - name: Check that every blocked module would run /bin/false instead
+      ansible.builtin.assert:
+        that:
+          - "'install /bin/false' in item.stdout"
+        fail_msg: >-
+          modprobe would load {{ item.item }}:
+          {{ item.stdout }} {{ item.stderr }}
+        quiet: true
+      loop: "{{ system_verify_modprobe.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: List the generated locales
+      ansible.builtin.command:
+        cmd: locale -a
+      register: system_verify_locales
+      changed_when: false
+
+    - name: Check that every configured locale was generated
+      # `locale -a` spells them `en_US.utf8`; the inventory uses the
+      # `en_US.UTF-8` spelling locale-gen takes.
+      vars:
+        system_verify_name: "{{ item | regex_replace('\\.UTF-8$', '.utf8') }}"
+      ansible.builtin.assert:
+        that:
+          - system_verify_name in system_verify_locales.stdout_lines
+        fail_msg: >-
+          {{ item }} is not among the generated locales:
+          {{ system_verify_locales.stdout_lines | join(', ') }}
+        quiet: true
+      loop: "{{ system.locales.locale_gen }}"

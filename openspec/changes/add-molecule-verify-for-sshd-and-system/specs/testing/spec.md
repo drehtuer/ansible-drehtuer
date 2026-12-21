@@ -12,5 +12,5 @@ Molecule scenarios SHALL exist for `apt`, `cron`, `users`, `sshd`, `time`, `syst
 - **THEN** the `sshd` scenario's verify step fails
 
 #### Scenario: system scenario
-- **WHEN** the converged hosts file does not name the FQDN first or a blocked module is missing from the modprobe configuration
-- **THEN** the `system` scenario's verify step fails
+- **WHEN** `modprobe --dry-run` in the converged container would load a blocked module, or a configured locale was not generated
+- **THEN** the `system` scenario's verify step fails; the hosts file is not checked there, since Docker bind-mounts it and the scenario skips that task
