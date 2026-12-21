@@ -1,19 +1,3 @@
-- name: Install nsd
-  ansible.builtin.apt:
-    install_recommends: false
-    name:
-      - nsd
-      # `dig`, for the serial checks at the end of this role. Present
-      # on the current host already, but nothing declared it, so a
-      # from-scratch provision would only find out at the check.
-      - bind9-dnsutils
-      # dnssec-keygen and dnssec-signzone, for the signing script.
-      # bind9-dnsutils is a different package and does not carry them:
-      # deploying without this got as far as running the script and
-      # failing with "dnssec-signzone: command not found".
-      - bind9-utils
-  notify:
-    - Restart nsd
 - name: Create the nsd.service drop-in directory
   ansible.builtin.file:
     path: /etc/systemd/system/nsd.service.d
@@ -34,8 +18,41 @@
     owner: root
     group: root
     mode: "0644"  # NOSONAR
+- name: Load the drop-in before nsd is installed or started
+  # Immediately rather than through the `Reload systemd` handler, and
+  # before the package is installed. Installing nsd starts it straight
+  # away with the packaged nsd.conf, which binds every address and so
+  # collides with unbound on port 53. With the packaged unit's limits
+  # those five failures take under a second, systemd marks the unit
+  # start-limit-hit, and every later start this run asks for is
+  # refused ("Start request repeated too quickly") - found on a
+  # pristine 26.04 lab guest given playbooks/site.yml. With the
+  # drop-in loaded first, the packaged start retries slowly enough to
+  # stay within its limit, and the restart further down brings it up
+  # on the real nsd.conf.
+  #
+  # Unconditional, and so not reported as a change: a reload with
+  # nothing new is harmless, and tying it to the template task would
+  # miss a drop-in written by a run that failed before reloading.
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  changed_when: false
+- name: Install nsd
+  ansible.builtin.apt:
+    install_recommends: false
+    name:
+      - nsd
+      # `dig`, for the serial checks at the end of this role. Present
+      # on the current host already, but nothing declared it, so a
+      # from-scratch provision would only find out at the check.
+      - bind9-dnsutils
+      # dnssec-keygen and dnssec-signzone, for the signing script.
+      # bind9-dnsutils is a different package and does not carry them:
+      # deploying without this got as far as running the script and
+      # failing with "dnssec-signzone: command not found".
+      - bind9-utils
   notify:
-    - Reload systemd
+    - Restart nsd
 - name: Create zone directory
   ansible.builtin.file:
     path: /etc/nsd/zones
@@ -364,6 +381,23 @@
     # replaces is not lost, only moved.
     - not nsd.dnssec.enabled
 
+- name: Read whether nsd is running
+  ansible.builtin.systemd_service:
+    name: nsd
+  register: nsd_unit
+- name: Start nsd with the configuration just written
+  # `state: started` is not enough on a fresh install. The packaged
+  # start failed on the packaged nsd.conf (see the drop-in tasks at the
+  # top), and while systemd waits RestartSec before retrying, the unit
+  # is "activating" - which the module takes for running, so it starts
+  # nothing, and the reload handler below then fails on an inactive
+  # unit. Restart whatever is not active right now, so nsd comes up on
+  # the nsd.conf above; a running nsd is left alone.
+  ansible.builtin.systemd_service:
+    name: nsd
+    state: restarted
+    enabled: true
+  when: nsd_unit.status.ActiveState != 'active'
 - name: Systemd enable nsd
   ansible.builtin.systemd_service:
     name: nsd
