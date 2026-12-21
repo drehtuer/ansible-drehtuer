@@ -7,7 +7,7 @@ Defines the development and CI environment: one shared build container, a toolch
 ## Requirements
 
 ### Requirement: One container for development and CI
-The Dev Container SHALL be the shared `ansible` build container (github.com/drehtuer/BuildContainers) plus a thin layer adding only `wireguard-tools` and `qrencode`, and every CI job that runs a repository check SHALL run in the same `ansible` image, pinned by the same digest as `.devcontainer/Dockerfile`.
+The Dev Container SHALL be the shared `ansible` build container (github.com/drehtuer/BuildContainers) plus a thin layer adding only `wireguard-tools`, `qrencode` and `keepassxc-cli`, and every CI job that runs a repository check SHALL run in the same `ansible` image, pinned by the same digest as `.devcontainer/Dockerfile`.
 
 #### Scenario: Reproducing a CI failure
 - **WHEN** a check fails in CI

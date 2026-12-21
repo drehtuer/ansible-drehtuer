@@ -17,7 +17,7 @@ Where each tool comes from:
 [cols="h,d,d", options="autowidth"]
 |===
 | The image | QEMU, `cloud-image-utils`, `socat` (the testlab VM), `asciidoctor`, `kramdoc`, `gitleaks`, the Docker CLI, `gh`, Node.js, `uv` and Python 3.14 | Shared with the other repositories built on it.
-| `.devcontainer/Dockerfile` | `wireguard-tools`, `qrencode` | Only `roles/wireguard/scripts/` uses them, by hand; no check needs them, so CI goes without.
+| `.devcontainer/Dockerfile` | `wireguard-tools`, `qrencode`, `keepassxc-cli` (as `keepassxc-minimal`) | Used only by hand: the first two by `roles/wireguard/scripts/`, the last to read and write the KeePass databases of this repository's secrets (see <<Mounts>>). No check needs them, so CI goes without.
 | `pyproject.toml` + `uv.lock` | `ansible-core`, `ansible-lint`, `yamllint`, `ruff`, `shellcheck` (as `shellcheck-py`), `actionlint` (as `actionlint-py`), `zizmor`, `prek`, `molecule`, `molecule-plugins`, `invoke`, `badkeys` | Installed into `.venv` by `uv sync`, wheels only; Renovate keeps the lock current. `actionlint-py` has no wheel, so `pyproject.toml` lets uv build that one package: its build downloads the upstream actionlint release and checks it against the SHA-256 it carries.
 | `requirements.yml` | the collections `community.general`, `ansible.posix`, `community.docker` | Installed into `~/.ansible/collections`, the path `ansible.cfg` names.
 | `package.json` + `package-lock.json` | Antora (`@antora/cli`, `@antora/site-generator`) | Installed into `node_modules` by `npm ci`.
@@ -86,6 +86,7 @@ A tool the work needs comes from the image, the thin layer or a lock file, never
 |===
 | git config | `~/.gitconfig` | Who commits. Read-only.
 | SSH | `~/.ssh` | The keys and host aliases (`~/.ssh/config`) the playbooks connect with, to `carcosa` and to the testlab VMs. Read-only: every `IdentityFile` is written with `~`, which resolves to `/home/builder` inside, and the testlab hosts keep no `known_hosts`.
+| KeePass | `~/keepass` | The folder holding this repository's two KeePass databases, kept apart from any private one: `carcosa.kdbx` with the production secrets and the vault password, `testlab.kdbx` with the testlab ones. It lives in the synced Nextcloud folder so every device has it, by default `X:\Nextcloud\drehtuer\Keys\carcosa` (`/mnt/x/...` from WSL); set `KEEPASS_ANSIBLE_DIR` on the host to mount another. Read-write, for `keepassxc-cli`. The folder rather than the files, because KeePass saves by replacing a file and a single-file bind would keep showing the old one. It has to exist, or the container does not start.
 | Docker socket | `/var/run/docker.sock` | See below.
 | uv cache | volume `uv-cache` | uv's package cache, shared by every repository on these images, so `uv sync` installs from disk.
 |===

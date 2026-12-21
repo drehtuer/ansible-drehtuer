@@ -1,14 +1,15 @@
 # syntax=docker/dockerfile:1
 #
 # The Dev Container: the shared `ansible` build container
-# (https://github.com/drehtuer/BuildContainers) plus the two tools only
-# this repository needs. Everything else comes from that image (QEMU
+# (https://github.com/drehtuer/BuildContainers) plus the three tools
+# only this repository needs. Everything else comes from that image (QEMU
 # and cloud-image-utils for the testlab VM, asciidoctor, kramdoc,
 # gitleaks, the Docker CLI, gh, Node.js, uv), from uv.lock (Ansible,
 # the linters, molecule) or from package-lock.json (Antora).
 #
-# CI runs in the same `ansible` image without this layer: neither tool
-# is used by a check, only by the WireGuard scripts run by hand here.
+# CI runs in the same `ansible` image without this layer: no tool here
+# is used by a check, only by scripts run by hand here, and CI never
+# holds a secret to look up.
 #
 # Pinned by digest; Renovate proposes the next one in its
 # "build container" pull request, together with the workflows.
@@ -35,6 +36,13 @@ RUN apt-get update \
         # Windows box, a phone). The tunnel is never brought up here;
         # only the tools are needed.
         wireguard-tools \
+        # keepassxc-cli, to read and write the KeePass database that
+        # holds this repository's secrets and keys, kept apart from any
+        # private one and mounted at ~/keepass (devcontainer.json).
+        # -minimal is the build without browser integration and the
+        # network features: nothing here needs them, and the CLI is
+        # the same.
+        keepassxc-minimal \
  && rm -rf /var/lib/apt/lists/*
 
 USER builder

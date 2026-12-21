@@ -84,6 +84,14 @@
     // Read-only: nothing in the container has to change either.
     "source=${localEnv:HOME}/.gitconfig,target=/home/builder/.gitconfig,type=bind,readonly",
     "source=${localEnv:HOME}/.ssh,target=/home/builder/.ssh,type=bind,readonly",
+    // The folder holding this repository's KeePass database (secrets
+    // and keys, apart from any private database), read and written
+    // with keepassxc-cli (Dockerfile). It sits in a synced cloud folder
+    // so every device has it; set KEEPASS_ANSIBLE_DIR on the host if
+    // yours is elsewhere. A folder rather than the file: KeePass saves
+    // by replacing the file, which a single-file bind would not see.
+    // It must exist, or the container will not start.
+    "source=${localEnv:KEEPASS_ANSIBLE_DIR:/mnt/x/Nextcloud/drehtuer/Keys/carcosa},target=/home/builder/keepass,type=bind",
     // The host's docker socket, so molecule's docker driver can talk to
     // the host's daemon directly; no daemon runs in the container.
     "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind",
