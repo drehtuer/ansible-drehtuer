@@ -11,6 +11,9 @@
     "dockerfile": "Dockerfile"
   },
   "remoteUser": "builder",
+  // Runs on the host before the container starts: prepares the KeePass
+  // folder mounted below (keepass-dir.sh).
+  "initializeCommand": "bash ${localWorkspaceFolder}/.devcontainer/keepass-dir.sh",
   // The workspace sits at the same path as on the host. molecule's
   // docker driver talks to the host's daemon through the socket below,
   // and any path it hands that daemon has to mean the same thing on
@@ -84,14 +87,14 @@
     // Read-only: nothing in the container has to change either.
     "source=${localEnv:HOME}/.gitconfig,target=/home/builder/.gitconfig,type=bind,readonly",
     "source=${localEnv:HOME}/.ssh,target=/home/builder/.ssh,type=bind,readonly",
-    // The folder holding this repository's KeePass database (secrets
+    // The folder holding this repository's KeePass databases (secrets
     // and keys, apart from any private database), read and written
-    // with keepassxc-cli (Dockerfile). It sits in a synced cloud folder
-    // so every device has it; set KEEPASS_ANSIBLE_DIR on the host if
-    // yours is elsewhere. A folder rather than the file: KeePass saves
-    // by replacing the file, which a single-file bind would not see.
-    // It must exist, or the container will not start.
-    "source=${localEnv:KEEPASS_ANSIBLE_DIR:/mnt/x/Nextcloud/drehtuer/Keys/carcosa},target=/home/builder/keepass,type=bind",
+    // with keepassxc-cli (Dockerfile). The same host path everywhere:
+    // initializeCommand links it to KEEPASS_ANSIBLE_DIR, or leaves an
+    // empty folder where that is not set. A folder rather than the
+    // file: KeePass saves by replacing the file, which a single-file
+    // bind would not see.
+    "source=${localEnv:HOME}/.keepass-ansible,target=/home/builder/keepass,type=bind",
     // The host's docker socket, so molecule's docker driver can talk to
     // the host's daemon directly; no daemon runs in the container.
     "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind",
