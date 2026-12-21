@@ -8,6 +8,35 @@ database:  # noqa: var-naming[no-role-prefix] - one dict per role
     root:
       user: root
       password: ""
+  # PostgreSQL, from the Ubuntu archive: whatever major the release
+  # packages, patched by unattended-upgrades like everything else. The
+  # role installs it next to MariaDB and Redis and owns two files of
+  # the packaged `main` cluster: a conf.d drop-in for its settings and
+  # pg_hba.conf in full.
+  #
+  # The account rule, for every role that needs a database here
+  # (forgejo, artifact-keeper, later cloud): the consuming role creates
+  # its own database and an owner account with
+  # community.postgresql.postgresql_db, postgresql_user and
+  # postgresql_privs, run with `become_user: postgres` over the socket
+  # (login_unix_socket: socket_dir below), so no superuser password is
+  # ever needed or stored - the `postgres` superuser has none. The
+  # owner account logs in with a password vaulted per environment and
+  # gets NOSUPERUSER, NOCREATEDB, NOCREATEROLE and NOREPLICATION;
+  # CONNECT on the new database is revoked from PUBLIC, so each account
+  # reaches its own database and no other. Applications connect over
+  # TCP on loopback (scram-sha-256 in pg_hba.conf); local system users
+  # (the backup, the exporter) use the socket and `peer`.
+  postgresql:
+    # Artifact Keeper supports nothing older. The role fails before
+    # writing any PostgreSQL file when the archive's major is below it.
+    min_major: 16
+    # Loopback only, both address families, like MariaDB and Redis.
+    listen_addresses:
+      - 127.0.0.1
+      - "::1"
+    port: 5432
+    socket_dir: /var/run/postgresql
   redis:
     ip4: 127.0.0.1
     ip6: "::1"

@@ -122,6 +122,81 @@
     mode: "0644"  # NOSONAR
   notify:
     - Restart mariadb
+- name: Install PostgreSQL
+  # The archive's metapackage, which depends on the release's major.
+  # python3-psycopg2 is what the community.postgresql modules talk to
+  # the server with. acl, because every PostgreSQL task here and in the
+  # consuming roles runs with `become_user: postgres`: becoming an
+  # unprivileged user from an unprivileged SSH login, without
+  # pipelining, needs setfacl to hand Ansible's temporary files over.
+  ansible.builtin.apt:
+    install_recommends: false
+    name:
+      - postgresql
+      - python3-psycopg2
+      - acl
+    update_cache: true
+  notify:
+    - Restart postgresql
+- name: Read the packaged PostgreSQL major
+  # The metapackage's version is `<major>+<postgresql-common version>`.
+  # Read from the installed package rather than from the running
+  # cluster: the role configures the major the release packages, and
+  # roles/upgrade is what moves an older cluster onto it.
+  ansible.builtin.command:
+    cmd: dpkg-query --showformat=${Version} --show postgresql
+  register: database_postgresql_version
+  changed_when: false
+  check_mode: false
+  # In check mode on a host that never had it, the install above was
+  # only simulated; the tasks below skip rather than fail then.
+  failed_when: >-
+    database_postgresql_version.rc != 0 and not ansible_check_mode
+- name: Note the PostgreSQL major and its configuration directory
+  ansible.builtin.set_fact:
+    database_postgresql_major: >-
+      {{ database_postgresql_version.stdout.split('+')[0] | int }}
+    database_postgresql_conf_dir: >-
+      /etc/postgresql/{{
+      database_postgresql_version.stdout.split('+')[0] }}/main
+  when: database_postgresql_version.rc == 0
+- name: Refuse a PostgreSQL major older than the minimum
+  ansible.builtin.assert:
+    that:
+      - database_postgresql_major | int >= database.postgresql.min_major
+    fail_msg: >-
+      The archive packages PostgreSQL {{ database_postgresql_major }},
+      older than {{ database.postgresql.min_major }}, the oldest the
+      services that use it support. Nothing was configured.
+  when: database_postgresql_version.rc == 0
+- name: Configure PostgreSQL
+  ansible.builtin.template:
+    src: templates/postgresql/99-ansible.conf.j2
+    dest: "{{ database_postgresql_conf_dir }}/conf.d/99-ansible.conf"
+    owner: postgres
+    group: postgres
+    mode: "0644"  # NOSONAR
+  when: database_postgresql_version.rc == 0
+  notify:
+    - Restart postgresql
+- name: Configure PostgreSQL client authentication
+  ansible.builtin.template:
+    src: templates/postgresql/pg_hba.conf.j2
+    dest: "{{ database_postgresql_conf_dir }}/pg_hba.conf"
+    owner: postgres
+    group: postgres
+    mode: "0640"
+  when: database_postgresql_version.rc == 0
+  notify:
+    - Reload postgresql
+- name: Start PostgreSQL
+  # The package starts the cluster itself on install; this is for a
+  # host where it was stopped by hand or by roles/upgrade.
+  ansible.builtin.systemd_service:
+    name: postgresql
+    state: started
+    enabled: true
+  when: database_postgresql_version.rc == 0
 - name: Install redis
   ansible.builtin.apt:
     install_recommends: false

@@ -31,6 +31,21 @@ monitoring_exporters:
         --web.listen-address={{ monitoring.exporters.listen_address
         }}:{{ monitoring.exporters.mysqld.port }}
       - --config.my-cnf={{ monitoring.exporters.mysqld.my_cnf }}
+  - name: postgres
+    enabled: "{{ monitoring.exporters.postgres.enabled }}"
+    args:
+      - >-
+        --web.listen-address={{ monitoring.exporters.listen_address
+        }}:{{ monitoring.exporters.postgres.port }}
+    # The only exporter configured through its environment as well:
+    # it takes the connection as DATA_SOURCE_NAME. A host and no
+    # password - the socket directory, and peer authentication as the
+    # system user the unit runs as.
+    env:
+      DATA_SOURCE_NAME: >-
+        user={{ monitoring.exporters.postgres.user }}
+        host={{ monitoring.exporters.postgres.socket_dir }}
+        dbname=postgres sslmode=disable
   - name: redis
     enabled: "{{ monitoring.exporters.redis.enabled }}"
     args:

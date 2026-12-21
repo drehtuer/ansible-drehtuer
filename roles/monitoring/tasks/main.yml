@@ -220,6 +220,35 @@
   notify:
     - Restart mysqld exporter
 
+- name: Create the postgres exporter role
+  # LOGIN and nothing else here; what it may read comes from pg_monitor
+  # below. No password is set: the exporter runs as the prometheus
+  # system user and pg_hba.conf admits it over the socket by `peer`.
+  # The task runs as `postgres` over the same socket, so it needs no
+  # superuser password either - none exists.
+  community.postgresql.postgresql_user:
+    name: "{{ monitoring.exporters.postgres.user }}"
+    role_attr_flags: LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION
+    login_unix_socket: "{{ monitoring.exporters.postgres.socket_dir }}"
+    state: present
+  become: true
+  become_user: postgres
+  when: monitoring.exporters.postgres.enabled
+
+- name: Let the postgres exporter read server statistics
+  # pg_monitor is PostgreSQL's built-in role for exactly this: the
+  # statistics views and settings, and no table data of any database.
+  community.postgresql.postgresql_membership:
+    groups:
+      - pg_monitor
+    target_roles:
+      - "{{ monitoring.exporters.postgres.user }}"
+    login_unix_socket: "{{ monitoring.exporters.postgres.socket_dir }}"
+    state: present
+  become: true
+  become_user: postgres
+  when: monitoring.exporters.postgres.enabled
+
 - name: Configure the service exporters
   ansible.builtin.template:
     src: templates/default/exporter.j2

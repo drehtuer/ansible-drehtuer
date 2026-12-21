@@ -86,6 +86,11 @@ Two checks, both in `tests/static.yml`:
 * The `nsd` zone template is rendered once per entry in `nsd.zones` rather than only for the first, and the test asserts that `tsig.conf` renders as many distinct key names as there are zones. The role used to emit one transfer key for the whole server; one key per zone is what Hetzner's naming scheme forces, and a template regressing to a single shared block would otherwise render perfectly valid config that no secondary could use. The test inventory carries two zones for exactly this reason.
 * The Grafana dashboards are parsed as JSON after rendering, and `roles/monitoring`'s `uptime.json.j2` is rendered a *second* time with the blackbox probes and every service exporter switched off. Its probe and self-report panels are conditional, so the test inventory - which has all of them on - exercises one branch only, and the other is exactly where a stray comma would sit. What that catches is quiet by nature: Grafana logs a malformed dashboard and carries on without it, so a broken file is a missing page rather than a failed run. The role validates the same thing with `validate:` at deploy time; this is the check moved to where it costs nothing and needs no host.
 
+Two rendered files are checked for what they say rather than for whether they render:
+
+* PostgreSQL's `pg_hba.conf` must admit the unix socket by `peer` and TCP from `127.0.0.1/32` and `::1/128` only, with no `trust` line. Comments are stripped first, since they may mention `trust`. This half of "not reachable off-host" does not depend on the firewall, so it is worth a test of its own.
+* `roles/backup`'s `backup-run.sh` must pass `bash -n`. shellcheck cannot read a Jinja template, so without this a syntax error in it would first show in a real 02:30 run.
+
 These tests are quick and need no container, which is why CI runs them before anything else.
 
 == Pinned checksums

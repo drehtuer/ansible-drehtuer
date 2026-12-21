@@ -1,10 +1,12 @@
 argument_specs:
   main:
-    short_description: MariaDB and Redis, both loopback-only
+    short_description: MariaDB, PostgreSQL and Redis, all loopback-only
     description:
       - Installs MariaDB, secures the root account on first run (marker
-        file at /root/.mysql_root_password_set), and installs Redis.
-        Both are bound to 127.0.0.1/::1 only.
+        file at /root/.mysql_root_password_set), installs PostgreSQL
+        from the Ubuntu archive with a repository-owned conf.d drop-in
+        and pg_hba.conf, and installs Redis. All three are bound to
+        127.0.0.1/::1 only.
     options:
       database:
         type: dict
@@ -46,6 +48,35 @@ argument_specs:
                     type: str
                     required: true
                     description: Root account password.
+          postgresql:
+            type: dict
+            required: true
+            description: PostgreSQL settings.
+            options:
+              min_major:
+                type: int
+                required: true
+                description:
+                  - Oldest packaged major the role accepts. It fails
+                    before writing any PostgreSQL file below this.
+              listen_addresses:
+                type: list
+                elements: str
+                required: true
+                description:
+                  - Addresses PostgreSQL listens on, written to the
+                    conf.d drop-in. Loopback only.
+              port:
+                type: int
+                required: true
+                description: TCP port PostgreSQL listens on.
+              socket_dir:
+                type: str
+                required: true
+                description:
+                  - Directory of the unix socket that local system
+                    users (postgres, the backup, the exporter) connect
+                    through with peer authentication.
           redis:
             type: dict
             required: true

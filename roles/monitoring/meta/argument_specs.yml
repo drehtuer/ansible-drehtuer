@@ -311,6 +311,32 @@ argument_specs:
                     type: str
                     required: true
                     description: Its password.
+              postgres:
+                type: dict
+                required: true
+                description:
+                  - PostgreSQL. The exporter connects over the unix
+                    socket as the prometheus system user, admitted by
+                    peer authentication, so there is no password.
+                options:
+                  enabled:
+                    type: bool
+                    required: true
+                    description: Whether this host runs it.
+                  port:
+                    type: int
+                    required: true
+                    description: Port the exporter binds.
+                  user:
+                    type: str
+                    required: true
+                    description:
+                      - Database role the exporter connects as, the
+                        same name as the system user it runs as.
+                  socket_dir:
+                    type: str
+                    required: true
+                    description: Directory of PostgreSQL's unix socket.
               redis:
                 type: dict
                 required: true

@@ -8,7 +8,7 @@
 
     * the scrape - Prometheus reached the exporter (`up`),
     * the service's own report - the exporter reached what it exports
-      (`nginx_up`, `mysql_up`, `redis_up`, `postfix_up`),
+      (`nginx_up`, `mysql_up`, `pg_up`, `redis_up`, `postfix_up`),
     * the probe - the name answers correctly from a client's side of
       the socket (`probe_success`).
 
@@ -55,6 +55,9 @@
 {% endif %}
 {% if monitoring.exporters.mysqld.enabled %}
 {%   set _ = self_report.append(('mysql_up', 'MariaDB')) %}
+{% endif %}
+{% if monitoring.exporters.postgres.enabled %}
+{%   set _ = self_report.append(('pg_up', 'PostgreSQL')) %}
 {% endif %}
 {% if monitoring.exporters.redis.enabled %}
 {%   set _ = self_report.append(('redis_up', 'Redis')) %}

@@ -78,6 +78,11 @@ monitoring:
       # database role's own variables rather than a second copy here.
       root_user: "{{ database.mysql.root.user }}"
       root_password: "{{ database.mysql.root.password }}"
+    postgres:
+      enabled: true
+      port: 9187
+      user: prometheus
+      socket_dir: /var/run/postgresql
     redis:
       enabled: true
       port: 9121

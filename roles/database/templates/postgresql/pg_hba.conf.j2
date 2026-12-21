@@ -1,0 +1,21 @@
+{{ ansible_managed | comment }}
+#
+# Owned in full by roles/database. pg_hba.conf has no include that
+# keeps the packaged rules out, and it is written by pg_createcluster
+# rather than shipped as a conffile, so owning it is safe across
+# package upgrades. A change here reloads PostgreSQL.
+#
+# There is deliberately no `trust` line, and no line for any address
+# but loopback.
+
+# TYPE  DATABASE  USER  ADDRESS  METHOD
+
+# Local system users over the socket, as the database user of the same
+# name: `postgres` (the superuser, which has no password), the backup
+# dump and the metrics exporter.
+local   all       all            peer
+
+# Application accounts, over TCP on loopback, with the password their
+# role vaulted.
+host    all       all   127.0.0.1/32  scram-sha-256
+host    all       all   ::1/128       scram-sha-256

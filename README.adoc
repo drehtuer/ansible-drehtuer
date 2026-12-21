@@ -172,6 +172,19 @@ ssh <host> sudo systemctl start backup.service
 
 See link:{url-doc-backup} for what is backed up, what deliberately is not and why, and - the part most likely to cost time under pressure - the order a restore has to happen in.
 
+== Databases
+
+:url-doc-database: doc/DATABASE.adoc[Databases]
+
+`roles/database` runs MariaDB, PostgreSQL and Redis on every host, all three on loopback only. PostgreSQL comes from the Ubuntu archive; the role owns a `conf.d` drop-in and `pg_hba.conf`, and every service that needs a database creates its own database and owner account, through `community.postgresql` as the `postgres` system user, so no superuser password exists anywhere.
+
+[source, bash]
+----
+invoke run-playbook --playbook=playbooks/database.yml --hosts=production
+----
+
+See link:{url-doc-database} for who connects how, how a role adds its database, and how to move the cluster to a new major by hand if a release upgrade's automatic move fails.
+
 == Game server
 
 :url-webmap: https://github.com/f00d4tehg0dz/valheim-webmap[valheim-webmap^]

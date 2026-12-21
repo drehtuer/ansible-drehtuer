@@ -7,7 +7,8 @@
 # Ordering is the whole of the design here:
 #
 #   1. Dumps are taken before the snapshot, so what restic reads is a
-#      consistent file rather than a live /var/lib/mysql mid-write.
+#      consistent file rather than a live /var/lib/mysql or
+#      /var/lib/postgresql mid-write.
 #   2. Maintenance mode is held around the dump only. Across a walk of
 #      104 GB it would take the instance off the air for the length of
 #      the backup, and the file data does not need it.
@@ -27,6 +28,7 @@ EXCLUDE_FILE={{ backup.exclude_file | quote }}
 TEXTFILE_DIR={{ backup.metrics.textfile_dir | quote }}
 NEXTCLOUD_PATH={{ backup.nextcloud.path | quote }}
 MYSQL_DEFAULTS={{ backup.mysql.defaults_file | quote }}
+PG_DUMP_DIR={{ backup.postgresql.dump_dir | quote }}
 
 export RESTIC_REPOSITORY="${REPOSITORY}"
 export RESTIC_PASSWORD_FILE={{ backup.password_file | quote }}
@@ -120,6 +122,58 @@ for database in "${databases[@]}"; do
 done
 
 maintenance_off
+{% endif %}
+
+{% if backup.postgresql.enabled %}
+# --- postgresql --------------------------------------------------
+install -d -m 0700 -o root -g root "${PG_DUMP_DIR}"
+# The client tools run as `postgres` and would complain that they
+# cannot read whatever directory the script is in.
+cd /
+
+# No credential: `postgres` reaches its own server over the socket by
+# peer authentication. pg_dump and psql are Debian's pg_wrapper, which
+# picks the client binaries of the cluster's own major - a dump taken
+# with a different major's pg_dump can be refused.
+#
+# Every database is dumped except the templates and any that refuses
+# connections, so one a role adds later is not silently missed.
+mapfile -t pg_databases < <(
+  sudo -u postgres psql --no-psqlrc --quiet --tuples-only --no-align \
+    --command 'SELECT datname FROM pg_database
+               WHERE NOT datistemplate AND datallowconn
+               ORDER BY datname'
+)
+
+{% raw %}
+pg_count=${#pg_databases[@]}
+{% endraw %}
+
+# Same reasoning as for MariaDB: an empty list is a server that could
+# not be reached, never a host without databases - `postgres` itself
+# is always there.
+if ((pg_count == 0)); then
+  log "postgresql: no databases listed - refusing to snapshot stale dumps"
+  exit 1
+fi
+
+for database in "${pg_databases[@]}"; do
+  log "postgresql: dumping ${database}"
+  # Custom format: compressed, restorable per database and per table
+  # with pg_restore, and into a newer major. Written by root's shell
+  # into the 0700 directory, then moved into place, so an interrupted
+  # dump leaves only the temporary file incomplete.
+  sudo -u postgres pg_dump --format=custom --dbname="${database}" \
+    > "${PG_DUMP_DIR}/${database}.dump.tmp"
+  mv "${PG_DUMP_DIR}/${database}.dump.tmp" "${PG_DUMP_DIR}/${database}.dump"
+done
+
+# Roles, their password hashes and their memberships, which no
+# per-database dump contains. Restored first.
+log "postgresql: dumping globals"
+sudo -u postgres pg_dumpall --globals-only \
+  > "${PG_DUMP_DIR}/globals.sql.tmp"
+mv "${PG_DUMP_DIR}/globals.sql.tmp" "${PG_DUMP_DIR}/globals.sql"
 {% endif %}
 
 # --- snapshot ----------------------------------------------------

@@ -321,6 +321,41 @@
         label: "{{ item | basename }}"
       changed_when: false
 
+    - name: Read the rendered PostgreSQL client authentication
+      ansible.builtin.slurp:
+        src: "{{ rendered }}/roles_database_templates_postgresql_pg_hba.conf.j2"
+      register: pg_hba
+
+    - name: PostgreSQL admits the socket and loopback only, never by trust
+      # The whole of "not reachable off-host" for PostgreSQL that does
+      # not depend on the firewall. Comments are dropped first: they
+      # are allowed to say `trust`.
+      vars:
+        pg_hba_rules: >-
+          {{ (pg_hba.content | b64decode).splitlines()
+             | map('regex_replace', '#.*$', '') | map('trim')
+             | select | list }}
+      ansible.builtin.assert:
+        that:
+          - pg_hba_rules | select('search', '\btrust\b') | list | length == 0
+          - >-
+            pg_hba_rules | reject('match', '^local\s')
+            | reject('search', '\s(127\.0\.0\.1/32|::1/128)\s')
+            | list | length == 0
+          - pg_hba_rules | select('match', '^local\s+all\s+all\s+peer$')
+            | list | length == 1
+        fail_msg: >-
+          pg_hba.conf admits more than the socket and loopback:
+          {{ pg_hba_rules }}
+
+    - name: The rendered backup script is valid bash
+      # shellcheck cannot read a Jinja template, so the rendered output
+      # is the only place a syntax error in it shows before a real
+      # 02:30 run.
+      ansible.builtin.command:
+        cmd: bash -n {{ rendered }}/roles_backup_templates_backup-run.sh.j2
+      changed_when: false
+
     - name: Report
       ansible.builtin.debug:
         msg: >-

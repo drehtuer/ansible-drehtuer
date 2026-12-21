@@ -78,6 +78,16 @@ scrape_configs:
       - targets:
           - {{ e.listen_address }}:{{ e.mysqld.port }}
 {% endif %}
+{% if e.postgres.enabled %}
+
+  # `pg_up` plus connection, transaction and database-size counters.
+  # Like the mysql job, the exporter reaches its server over the unix
+  # socket, so this loopback scrape is the only network hop.
+  - job_name: postgres
+    static_configs:
+      - targets:
+          - {{ e.listen_address }}:{{ e.postgres.port }}
+{% endif %}
 {% if e.redis.enabled %}
 
   # `redis_up`, memory, keyspace and eviction counters. Worth having

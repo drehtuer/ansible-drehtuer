@@ -1,0 +1,105 @@
+= Databases
+include::.attributes-page.adoc[]
+
+`roles/database` runs three servers side by side on every host: MariaDB (Nextcloud today), PostgreSQL (the services planned next — Forgejo, Artifact Keeper, and Nextcloud once it moves) and Redis. All three listen on loopback only, and the firewall opens none of their ports. The requirements are in `openspec/specs/database/spec.md`; this page covers how PostgreSQL is set up and the one operation that has to be done by hand when automation fails: moving the cluster to a new major after a release upgrade.
+
+== PostgreSQL
+
+=== What the role owns
+
+PostgreSQL comes from the Ubuntu archive, whatever major the release packages (18 on 26.04), and is patched by unattended-upgrades like every other package. The role fails before writing any PostgreSQL file if that major is older than `database.postgresql.min_major` (16, the oldest Artifact Keeper supports).
+
+It owns two files of the packaged `main` cluster, and nothing else:
+
+`/etc/postgresql/<major>/main/conf.d/99-ansible.conf`::
+`listen_addresses` (`127.0.0.1,::1`), `port`, the socket directory and `password_encryption = scram-sha-256`. The packaged `postgresql.conf` ends with `include_dir = 'conf.d'`, so this drop-in wins without that file being edited, the same way `99-bind-address.cnf` works for MariaDB. A change restarts PostgreSQL.
+
+`/etc/postgresql/<major>/main/pg_hba.conf`::
+Written in full: `peer` on the unix socket, `scram-sha-256` over TCP from `127.0.0.1/32` and `::1/128`, nothing else, and no `trust` line anywhere. `invoke test-static` asserts that on the rendered file. A change reloads PostgreSQL.
+
+=== Who connects, and how
+
+[cols="1,1,2", options="header"]
+|===
+| Client | How | Why
+
+| The `postgres` superuser
+| socket, `peer`
+| Has no password at all. Every task that creates a database or an account runs as `become_user: postgres` with `community.postgresql`.
+
+| The backup
+| socket, `peer`, as `postgres`
+| No credential to store, unlike the MariaDB dump. See xref:BACKUP.adoc[Backup].
+
+| The metrics exporter
+| socket, `peer`, as `prometheus`
+| A `prometheus` role with `LOGIN` in `pg_monitor` and nothing else; `pg_up` feeds the `PostgresDown` alert.
+
+| Application accounts
+| TCP on loopback, `scram-sha-256`
+| Each service runs as its own system user and expects a host and a password.
+|===
+
+=== Adding a database for a service
+
+Each role that needs a database creates its own, the way `roles/cloud` does for MariaDB today:
+
+. `community.postgresql.postgresql_user` — the owner account, with a password vaulted per environment (`group_vars/production`, `group_vars/testlab`, and a fake one in `inventories/test`) and `NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION`.
+. `community.postgresql.postgresql_db` — the database, owned by that account.
+. `community.postgresql.postgresql_privs` — revoke `CONNECT` on it from `PUBLIC`, so the account reaches its own database and no other.
+
+All three run with `become: true`, `become_user: postgres` and `login_unix_socket: "{{ database.postgresql.socket_dir }}"`. The backup picks the new database up without any change, and the role adds its service to `upgrade.services_stopped`, so nothing writes to the cluster while a release upgrade moves it.
+
+[#cluster-move]
+== Moving the cluster to a new major by hand
+
+A release upgrade installs the next release's PostgreSQL major beside the running one. `roles/upgrade` keeps the old major installed (`apt-mark manual`), and after the reboot moves the cluster with `pg_upgradecluster`. If that step fails, the run fails and the old cluster stays online and serving. Finish it by hand, as root, in the same order the role uses. `<old>` and `<new>` are the two majors, for example 16 and 18.
+
+. *Look at what is there.*
++
+[source, bash]
+----
+pg_lsclusters
+----
++
+Expect `<old>/main` online on 5432 and, if the package install created one, `<new>/main` on 5433.
+
+. *Make sure the new cluster is empty, then drop it.* `pg_upgradecluster` refuses to run while it exists. It must hold only the three databases every new cluster has:
++
+[source, bash]
+----
+sudo -u postgres psql --cluster <new>/main -Atc 'SELECT datname FROM pg_database ORDER BY 1'
+# postgres, template0, template1 - and nothing else
+pg_dropcluster --stop <new> main
+----
++
+Anything else in that list means someone used the new cluster. Stop and find out why before dropping it.
+
+. *Upgrade.*
++
+[source, bash]
+----
+pg_upgradecluster <old> main
+----
++
+The default method is dump and restore. The new cluster takes over port 5432; the old one is stopped and moved to another port.
+
+. *Compare.* The new cluster must be online *and* list the same databases as the old one. Being online alone proves nothing, because the empty auto-created cluster was online too.
++
+[source, bash]
+----
+pg_lsclusters
+sudo -u postgres psql --cluster <new>/main -Atc 'SELECT datname FROM pg_database ORDER BY 1'
+----
+
+. *Start the services* by running their playbooks, as for every service in `upgrade.services_stopped`, then verify them.
+
+. *Only then, drop the old cluster.*
++
+[source, bash]
+----
+pg_dropcluster <old> main
+apt purge postgresql-<old>
+----
+
+If the old major's binaries were removed despite the mark, the cluster cannot be started or dumped any more. Reinstall `postgresql-<old>` from the old release's archive, or restore the nightly dumps (xref:BACKUP.adoc#restore-order[restore order]) into the new cluster: `globals.sql` first with `psql`, then each `<database>.dump` with `pg_restore --create`.

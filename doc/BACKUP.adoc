@@ -53,6 +53,10 @@ Four failure modes, because they need different answers and a design that confla
 | local + off-site
 | The metadata layer that makes the client-side file replica meaningful, and the *only* copy of calendars, contacts, shares and tags. See <<nextcloud-clients,the Nextcloud decision above>>.
 
+| PostgreSQL databases and globals (dumps)
+| local + off-site
+| Whatever the services on PostgreSQL keep there (Forgejo and Artifact Keeper, once they exist). Every database `pg_database` lists is dumped, so one added later needs no change here.
+
 | `/home/*` — including the Maildirs at `~/.mail`
 | local + off-site
 | User data, and mail as a side effect of where mail lives. Small today; that is not a reason to exclude it.
@@ -272,6 +276,10 @@ At the time, `carcosa`'s `root@localhost` had been changed to password-only with
 
 `roles/database` reconciles that on every run now, so both hosts carry socket *and* password and the socket path this section originally wanted exists on both. The credential file stays: it costs nothing and covers a caller that is not the system root user.
 
+* **PostgreSQL** — `pg_dump --format=custom` per database into `/var/backups/postgresql` (`<database>.dump`), plus `pg_dumpall --globals-only` (`globals.sql`) for the roles, their password hashes and memberships, which no per-database dump contains. Never back up a live `/var/lib/postgresql`.
++
+No credential is involved. The dumps run as the system user `postgres` over the socket, which `pg_hba.conf` admits by `peer`, so `backup.postgresql` has nothing to vault. `pg_dump` is Debian's `pg_wrapper`, which runs the client of the cluster's own major: a dump from a different major's `pg_dump` can be refused on restore. Each dump is written to a `.tmp` name and renamed, and an empty database list fails the run, exactly as for MariaDB. `pg_dump` takes its own consistent snapshot, so no service has to be paused for it.
+
 == Retention and integrity
 
 * `restic forget --prune` runs **after** a successful backup, never before, so a failed run cannot prune the last good snapshot.
@@ -298,6 +306,7 @@ The ordering is the part that will cost time under pressure if it is not written
 . **Restore the DKIM keys before `spam.yml`.** `dkim_keygen.sh` skips a key that exists and generates one that does not — so running the role first silently rotates the keys under a published selector, and mail signs against records that no longer match.
 . **Restore `config/config.php` before `cloud.yml`.** The role runs `occ maintenance:install` on a host with no `config.php`. Running it first gives a *fresh instance*, and restoring the file afterwards is too late — the `instanceid` and `secret` will not match the database being restored.
 . **Restore the database**, then the Nextcloud data directory or a client re-sync, then `occ` repair as needed.
+. **Restore PostgreSQL globals before its databases**, and both before the playbook of the service that uses them. `globals.sql` creates the roles the dumps are owned by: `sudo -u postgres psql -f globals.sql` (the `postgres` role already exists, so its line errors harmlessly), then `sudo -u postgres pg_restore --create --dbname=postgres <database>.dump` for each. The custom format restores into the same or a newer major. Run the service's role afterwards: it finds its database and account present and changes only what differs.
 . **Retrain RSpamd** from the restored mail with `rspamd-train-bulk`, once and not twice.
 . **DNS last.** The zone is a hidden primary with hand-managed serials; bump them, and remember that a DS in the parent (once published) makes a key mismatch *bogus* rather than unsigned.
 

@@ -1,0 +1,20 @@
+{{ ansible_managed | comment }}
+#
+# Read after the packaged postgresql.conf, which ends with
+# `include_dir = 'conf.d'`, so these settings win without the packaged
+# file being edited - a package upgrade may replace that file and
+# these still apply. Same approach as MariaDB's 99-bind-address.cnf.
+#
+# A change here restarts PostgreSQL: listen_addresses and port are read
+# only at server start.
+
+# Loopback on both address families, plus the unix socket. Nothing
+# outside this host reaches the database directly, and the firewall
+# opens nothing for it either.
+listen_addresses = '{{ database.postgresql.listen_addresses | join(',') }}'
+port = {{ database.postgresql.port }}
+unix_socket_directories = '{{ database.postgresql.socket_dir }}'
+
+# The default since PostgreSQL 14, set anyway so a password set by a
+# consuming role can never be stored as md5.
+password_encryption = scram-sha-256

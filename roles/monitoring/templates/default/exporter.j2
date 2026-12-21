@@ -7,3 +7,6 @@
 # the listen address, which every one of them binds on all interfaces
 # out of the box and none of them should.
 ARGS="{{ exporter.args | join(' ') }}"
+{% for name, value in (exporter.env | default({})).items() %}
+{{ name }}="{{ value }}"
+{% endfor %}

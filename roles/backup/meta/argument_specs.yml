@@ -86,6 +86,26 @@ argument_specs:
                 description:
                   - Databases not dumped. Everything else is, so that
                     a database added later is not silently missed.
+          postgresql:
+            type: dict
+            required: true
+            description:
+              - PostgreSQL dumps, taken before the snapshot as the
+                system user postgres over the socket, so no
+                credential is stored.
+            options:
+              enabled:
+                type: bool
+                required: true
+                description:
+                  - Dump every PostgreSQL database and the globals.
+                    The run fails if none is listed.
+              dump_dir:
+                type: str
+                required: true
+                description:
+                  - Where the dumps are written (0700, root). Must be
+                    in paths to reach the snapshot.
           nextcloud:
             type: dict
             required: true

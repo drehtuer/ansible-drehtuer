@@ -25,7 +25,7 @@ groups:
       # below are for.
       - alert: ServiceExporterDown
         expr: >-
-          up{job=~"nginx|mysql|redis|postfix|dovecot|rspamd"} == 0
+          up{job=~"nginx|mysql|postgres|redis|postfix|dovecot|rspamd"} == 0
         for: 10m
         labels:
           severity: warning
@@ -62,6 +62,18 @@ groups:
           description: >-
             The exporter cannot query MariaDB. Nextcloud returns
             errors rather than degrading when this happens.
+{% endraw %}
+
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 5m
+        labels:
+          severity: critical
+{% raw %}        annotations:
+          summary: PostgreSQL is not answering
+          description: >-
+            The exporter cannot query PostgreSQL over its socket.
+            Every service that keeps its data there is failing.
 {% endraw %}
 
       - alert: RedisDown
