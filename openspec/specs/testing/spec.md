@@ -74,7 +74,7 @@ CI SHALL run the static tests before the molecule scenarios, which depend on the
 - **THEN** no molecule container is started
 
 ### Requirement: Deployment tests on disposable hosts
-The `testlab` group SHALL hold disposable hosts that are never part of the served infrastructure and are never backed up: `testlab_vm` (`yuggoth`, the default, a QEMU/KVM guest inside the Dev Container that `vm.sh reset` returns to a pristine cloud image; `hastur`, kept one release behind for the `upgrade` role) and `testlab_metal` (`nyarlathotep`, a LAN machine rolled back by LVM snapshot). Deployment tests SHALL run locally only.
+The `testlab` group SHALL hold disposable hosts that are never part of the served infrastructure and are never backed up: `testlab_vm` (`yuggoth`, the default, a QEMU/KVM guest inside the Dev Container that `vm.sh reset` returns to a pristine cloud image; `hastur`, the guest for the `upgrade` role) and `testlab_metal` (`nyarlathotep`, a LAN machine rolled back by LVM snapshot). Deployment tests SHALL run locally only.
 
 #### Scenario: Default target
 - **WHEN** a role is tried on a real system before production

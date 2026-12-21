@@ -301,7 +301,7 @@ The ordering is the part that will cost time under pressure if it is not written
 . **Retrain RSpamd** from the restored mail with `rspamd-train-bulk`, once and not twice.
 . **DNS last.** The zone is a hidden primary with hand-managed serials; bump them, and remember that a DS in the parent (once published) makes a key mismatch *bogus* rather than unsigned.
 
-**The restore is the deliverable, not the backup.** `yuggoth` resets to a pristine 24.04 image in seconds and `lab.sh deploy` runs the stack against it, so the rig for proving all of the above already exists — and doing it would be the first evidence for the migration/disaster-recovery goal the README claims, which nothing currently provides.
+**The restore is the deliverable, not the backup.** `yuggoth` resets to a pristine image of production's release in seconds and `lab.sh deploy` runs the stack against it, so the rig for proving all of the above already exists — and doing it would be the first evidence for the migration/disaster-recovery goal the README claims, which nothing currently provides.
 
 [#key-management]
 == Key management

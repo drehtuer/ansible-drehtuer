@@ -132,7 +132,7 @@ cd roles/users && molecule test
 
 === Why the container image matters
 
-Almost every role uses `systemd_service`, which does nothing useful in a container that is not running systemd as PID 1. The scenarios therefore use an init-enabled image (`geerlingguy/docker-ubuntu2404-ansible`) started with `/lib/systemd/systemd`, `privileged: true` and the host cgroup namespace. A plain `ubuntu:24.04` image will not work.
+Almost every role uses `systemd_service`, which does nothing useful in a container that is not running systemd as PID 1. The scenarios therefore use an init-enabled image (`geerlingguy/docker-ubuntu2604-ansible`) started with `/lib/systemd/systemd`, `privileged: true` and the host cgroup namespace. A plain `ubuntu:26.04` image will not work.
 
 The Dev Container needs access to a Docker daemon for this — the host's own, reached over a bind-mounted socket (see `doc/environment-setup.adoc`), not one running inside the container. `invoke test-static` does not need it. `sudo host-access` at container start gives `builder` the socket's group; a shell started before it ran has to be replaced, see the same doc. CI does the same: its molecule jobs run in the build container against the runner's daemon, after the same `sudo host-access`.
 
@@ -221,7 +221,7 @@ Deploying a whole guest is one command now:
 invoke run-playbook --playbook=playbooks/site.yml --hosts=yuggoth
 ----
 
-`vm.sh reset` builds `yuggoth` from the cloud image of the release production runs, 26.04, so this rehearses what `carcosa` will do. `hastur` stays on 24.04 to rehearse the release upgrade; select it with `LAB_VM_HOST=hastur`.
+`vm.sh reset` builds `yuggoth` from the cloud image of the release production runs, 26.04, so this rehearses what `carcosa` will do. `hastur`, the guest for the release upgrade, is on 26.04 too until Ubuntu offers the next LTS to upgrade to; select it with `LAB_VM_HOST=hastur`.
 
 `nyarlathotep` is a LAN-only physical machine in the inventory's `testlab` group. It is what molecule and the static tests cannot be: real hardware, real systemd, real services talking to each other, with every role applied in order rather than one at a time. It is disposable — nothing on it is backed up, and it is rolled back between runs.
 

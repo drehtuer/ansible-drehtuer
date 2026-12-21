@@ -48,11 +48,11 @@ lab.sh deploy          # every playbook, dependency order
 lab.sh verify          # units, sockets, config validators, firewall, TLS
 ```
 
-There are two guests: `yuggoth`, the default, and `hastur`, which carries `upgrade.target_release` and exists to rehearse the release upgrade. `yuggoth` runs **26.04**, the release production runs — it is meant to mirror carcosa, not to run ahead of it. `hastur` stays one release behind on **24.04**, so the `upgrade` role has a real upgrade to perform; it moves up once Ubuntu offers a release newer than 26.04. Select one with `LAB_VM_HOST=hastur`, and check another release ad hoc with `LAB_VM_RELEASE=24.04 vm.sh reset`.
+There are two guests: `yuggoth`, the default, and `hastur`, which carries `upgrade.target_release` and exists to rehearse the release upgrade. Both run **26.04**, the release production runs — they are meant to mirror carcosa, not to run ahead of it. `hastur`'s `upgrade.target_release` is 26.04 as well, so the `upgrade` role stops at "target already reached" until it is raised to the next LTS, once Ubuntu offers one. Select it with `LAB_VM_HOST=hastur`, and check another release ad hoc with `LAB_VM_RELEASE=26.10 vm.sh reset`.
 
 The disk is a qcow2 overlay on an untouched base image, so `reset` is "delete the overlay and re-run cloud-init". That is a real from-scratch provision every time, which neither molecule nor the metal box can do.
 
-Defaults: 4 GiB RAM, 4 vCPUs, 20 GiB disk, Ubuntu cloud image of the guest's release (26.04 for `yuggoth`, 24.04 for `hastur`), state in `/var/tmp/testlab-vm`. Override with `LAB_VM_MEM`, `LAB_VM_CPUS`, `LAB_VM_DISK`, `LAB_VM_RELEASE`, `LAB_VM_IMAGE_URL`, `LAB_VM_STATE`, `LAB_VM_SSH_PORT`.
+Defaults: 4 GiB RAM, 4 vCPUs, 20 GiB disk, Ubuntu cloud image of the guest's release (26.04 for both), state in `/var/tmp/testlab-vm`. Override with `LAB_VM_MEM`, `LAB_VM_CPUS`, `LAB_VM_DISK`, `LAB_VM_RELEASE`, `LAB_VM_IMAGE_URL`, `LAB_VM_STATE`, `LAB_VM_SSH_PORT`.
 
 ## The metal loop
 

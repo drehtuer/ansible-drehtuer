@@ -2,7 +2,7 @@
 
 ## 1. Implement
 
-- [x] 1.1 Decide `hastur`'s release (stay on 24.04 as the upgrade rehearsal guest until a newer LTS exists) and write the decision into the `vm.sh` header.
+- [x] 1.1 Decide `hastur`'s release and write the decision into the `vm.sh` header: first kept on 24.04 as the upgrade rehearsal guest, then moved to 26.04 too (2026-12-21), since the 24.04 -> 26.04 upgrade has been rehearsed and production has made it.
 - [x] 1.2 Set `yuggoth`'s `DEFAULT_RELEASE` to 26.04 in `.claude/skills/testlab/vm.sh` and rewrite the header comment.
 - [x] 1.3 Correct the release statements in `.claude/skills/testlab/SKILL.md` and `doc/TESTING.adoc`.
 - [x] 1.4 Run `invoke lint` (shellcheck covers `vm.sh`).
