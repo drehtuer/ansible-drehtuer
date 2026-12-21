@@ -1,0 +1,143 @@
+# Design
+
+## Context
+
+See `proposal.md` for why. Today:
+- The checks are `.github/workflows/{lint,test,security,sonar,docs}.yml`, all running in the shared `ansible` image pinned by digest. They share a local composite action, `.github/actions/toolchain`.
+- `claude-review.yml` and `dependency-review.yml` are written by ansible-github. `add-pr-security-checks` replaces `dependency-review.yml` before this change.
+- `tasks.py` (`workflow_lint_cmds()`) runs `actionlint` and `zizmor --offline .` without paths. `.githooks/pre-commit` triggers them on `.github/workflows/*`, `.github/actions/*`, `.github/actionlint.yaml` and `.pre-commit-config.yaml`. `.github/actionlint.yaml` declares the one extra runner label, `ubuntu-26.04`.
+- Renovate moves the build image digest in `.devcontainer/Dockerfile` and in every workflow's `container:` in one pull request.
+
+This change depends on `add-forgejo` (server, OIDC, and the confirmed protected-file and fork-secret behaviour), `add-forgejo-runners` (labels `build` and `claude`, rootless Podman) and `add-pr-security-checks`.
+
+**Spec ordering:** the MODIFIED blocks for "Linting runs in three places" in `specs/tooling-and-ci/spec.md` are written against that requirement as `add-pr-security-checks` leaves it (with `lint-security` and its second scenario). Archive `add-pr-security-checks` first. If the order ever flips, re-derive those blocks from the main spec before archiving.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Every check that gates `main` runs on Forgejo, on our runners, before a merge.
+- An agent with push rights cannot get a secret, weaken a gate unnoticed, or run code on a runner with secrets.
+- The GitHub mirror stays a passive copy, and the documentation site stays on GitHub Pages.
+
+**Non-Goals:**
+- Running Renovate (`self-host-renovate`).
+- Changing what the checks check; they move unchanged.
+- The agent task workflows themselves. They live in ansible-forgejo; this change only fixes what they may push.
+
+## Decisions
+
+### Workflow files: this repository's checks stay here, secret-holding workflows live in ansible-forgejo
+
+`lint`, `test`, `security`, `sonar` and the pull request security job move to `.forgejo/workflows/` in this repository. The reason is the image-digest rule ("One container for development and CI"): Renovate has to move the digest in `.devcontainer/Dockerfile` and in every `container:` together, and a workflow written from another repository would split that pin across two repositories.
+
+The workflows that need valuable secrets live in ansible-forgejo: the Claude review, agent tasks, release publishing to GitHub, and documentation publishing. ansible-forgejo writes no file into this repository.
+
+*Alternative considered:* ansible-forgejo writes every workflow file, as ansible-github writes `claude-review.yml`. That would self-heal drift, but it breaks the digest rule. The protected file patterns and the gate-integrity check cover drift instead.
+
+### Forgejo specifics in the workflows
+
+- `runs-on: build` instead of `ubuntu-26.04`. `.github/actionlint.yaml` declares `build`, `claude` and `llm-local`.
+- `uses: ./.github/actions/toolchain` keeps working: the path is relative to the checkout. The `# zizmor: ignore[self-repository]` comments stay, as long as actionlint still cannot parse the `$/` form.
+- Forgejo reads `.forgejo/workflows/` and ignores `.github/workflows/` once the former exists. Confirm this on the lab instance; the switch-over order below does not rely on it.
+- Forgejo-only keys (`enable-openid-connect`) are not needed by any workflow here. If one ever is, actionlint will reject the key and the workflow needs a scoped exception with its reason.
+- `actionlint` gets `.forgejo/workflows/*.yml` as explicit arguments. `zizmor --offline` gets `.forgejo/workflows .github/actions .pre-commit-config.yaml`. The hook's trigger list gains `.forgejo/workflows/*`.
+
+### Molecule in CI under rootless Podman
+
+The `build` runner has no Docker socket, only the runner user's rootless Podman (`add-forgejo-runners`). The molecule scenarios use the Docker driver with systemd-enabled, privileged containers.
+
+The runner's own Podman socket is not an option. `add-forgejo-runners` forbids an engine socket in any job container, and for good reason: `test.yml` runs pull request code, so an `agent/*` branch holding the `runner` user's socket could start sibling containers as `runner`, mount the runner's registration and take over the runner.
+
+**Decision:** molecule starts its own Podman service *inside* the job container and points the Docker driver at that (`DOCKER_HOST=unix:///run/user/<uid>/podman/podman.sock` inside the container), so `molecule.yml` and the Dev Container setup stay unchanged. The nested engine is rootless inside an already rootless, unprivileged job container. Whatever a scenario starts lives inside the job's own user namespace and is gone when the job ends. The runner spec is not relaxed by this change.
+
+*Alternative:* molecule's Podman driver. It would need a second driver configuration per scenario, and the Dev Container uses Docker. It also still needs an engine, so it does not remove the nesting.
+
+The risk is that nested rootless Podman with a systemd container does not run in an unprivileged job container: it needs user namespaces inside the container, `newuidmap` with a subordinate ID range, and possibly `/dev/fuse`. Prove it on the lab runner with the `monitoring` scenario before porting `test.yml`. If it only works with a privileged job container or an engine socket from the host, stop there. That is a decision for the owner, taken as a change to the `forgejo-runner` spec with its threat stated, not a silent exception. The candidate then is a separate runner under its own user with its own registration, carrying only the molecule jobs, so a compromised job reaches nothing but that runner.
+
+### The Claude review
+
+The port lives in ansible-forgejo and runs the Claude Code CLI headless:
+- It checks out the pull request at its head without credentials and computes `git diff base...head`.
+- It passes the earlier review bodies, read through Forgejo's API, as it does today.
+- It runs `claude -p` with `--output-format json` and the same `--json-schema`, with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` and bubblewrap.
+- A separate step posts one review through `POST /repos/{owner}/{repo}/pulls/{index}/reviews`, with inline comments and the same fallback to a body-only review that the current `post` job has.
+
+**Trigger decision: a schedule in ansible-forgejo.** The review workflow runs every five minutes, lists this repository's open non-draft pull requests through Forgejo's API, and reviews each head commit it has not reviewed yet. It recognises those by its own earlier reviews, which name the commit they reviewed, as the current `post` job's reviews already do.
+
+This repository then holds no token for the review at all, which keeps two requirements intact: "Valuable secrets stay out of this repository" and "Jobs holding a secret run only code from main".
+
+*Alternative considered:* a step in this repository's pull request workflow that dispatches the review with a dispatch-only token. It reviews sooner, but it puts a second secret here and gives it to a job running on a pull request. Both specs would need an exception. Rejected for that. A delay of up to five minutes is acceptable for a review.
+
+### Agent account and protected files
+
+ansible-forgejo creates the bot account `agent` with write access to this repository and a branch protection rule on `agent/*`:
+- pushes allowed for `agent`;
+- protected file patterns `.forgejo/workflows/**;.github/**;.yamllint;.ansible-lint;pyproject.toml;.gitleaks.toml;.pre-commit-config.yaml`.
+
+A second rule on `main` allows no pushes except the owner's and requires the checks. Tags are protected so that only the owner creates them.
+
+A protection rule only limits pushes to the branches it matches. Write access alone would let `agent` create `fix/x`, where no protected file pattern applies and the gate-integrity check passes, and a new workflow file there would run on push. So a **catch-all rule** (`*`, and `**` if Forgejo's globs need it for names with a slash) allows pushes by the owner only. The specific rules (`main`, `agent/*`, `renovate/*`, `gh-pages`) name who else may push to them. Lab task 1.1 confirms which rule Forgejo applies when several match, and that `agent` pushing `x/y` is rejected. The same rule keeps the automatic job token, and `renovate`, from creating branches outside their own.
+
+`tasks.py`, `.githooks/**` and `tests/**` are left out of the push rule on purpose: agents legitimately change `tasks.py`. Those files are caught by the gate-integrity check, which only the owner can override.
+
+### Gate-integrity check
+
+A job compares the pull request's changed paths (`git diff --name-only base...head`) against both lists and fails if any path matches. It runs from the pull request's workflow file, but `.forgejo/workflows/` cannot change on an agent branch, so the job definition is the one from `main`.
+
+**Scope: `agent/*` heads only.** The check exists because agents run unattended. The owner's own branches and Renovate's `renovate/*` branches pass it: the owner reads and merges both anyway, and Renovate changes gate files all the time (action pins in `.forgejo/workflows/`, tool versions in `pyproject.toml` and `.pre-commit-config.yaml`). Failing those would make the override routine, and a routine override stops meaning anything. Renovate's pull requests are not automerged (`self-host-renovate`), so a gate-file bump still waits for the owner.
+
+**Override.** The owner overrides by merging with admin rights, which Forgejo records. That override is not per check: as far as Forgejo's branch protection goes, it waives every required check on that pull request, lint, test and security included. So the rule is that the owner overrides only when every other required check is green. Lab task 1.5 confirms how Forgejo's admin merge behaves. *Alternative:* required review approval by the owner. That would need a second account, since nobody can approve their own pull request.
+
+### Secrets only on `main`
+
+Every job is checked against the rule "a job that references `secrets.*` has only `push` (branches: `main`) or `schedule` triggers, and a `workflow_dispatch` trigger only together with a job condition `github.ref == 'refs/heads/main'`". A manual dispatch can name any branch, so without that condition it would run a branch's code with the secret. Tags are not on the list: nothing here holds a secret on a tag, and a release job belongs to ansible-forgejo. The rule is checked:
+- by review now;
+- by an Opengrep rule over `.forgejo/workflows/` (added to `tests/opengrep/local/`), so it is enforced rather than remembered.
+
+**The automatic job token is not an Actions secret under this rule.** Forgejo hands every job a token whether the workflow names it or not, so naming it adds no exposure. The rule exempts it: the Opengrep rule ignores `secrets.GITHUB_TOKEN`, `secrets.FORGEJO_TOKEN`, `github.token` and `forgejo.token`, and the pull request security job passes it to reviewdog to post comments. What the token can do is handled instead by treating it as reachable from any branch's code: no protection rule trusts it, and the catch-all branch rule below keeps it from creating branches (see also the documentation site below).
+
+### Documentation site
+
+**Decision: publishing moves to ansible-forgejo.** A job in this repository would push with Forgejo's automatic token, and `gh-pages` would have to trust that token's identity. A pull request job from an `agent/*` branch gets the same identity and, for a branch of the same repository, possibly write access (lab task 1.4), while it runs the branch's `tasks.py`. Trusting the token would let agent code rewrite the site. So nothing in this repository publishes, and `docs.yml` is not ported.
+
+The workflow in ansible-forgejo:
+- runs every ten minutes and on manual dispatch, so the "on demand" publishing of today stays. A scheduled run does nothing unless `main`'s head differs from the commit named in the last `gh-pages` commit message; a manual dispatch skips that comparison and always republishes;
+- checks out this repository's `main` as the `pages` account, which has read access to the repository (Forgejo requires signing in to view anything), and runs `invoke docs`, which is trusted code, since only the owner merges to `main`;
+- checks out `gh-pages`, replaces its content with `public/` (`DOCS_OUT_DIR` in `tasks.py`) plus an empty `.nojekyll`, since GitHub Pages would otherwise run Jekyll over the branch and drop Antora's `_` directories, and commits with `main`'s commit id in the message;
+- pushes as the `pages` bot account, whose token lives in ansible-forgejo. Branch protection on `gh-pages` allows that account only;
+- runs in the shared `ansible` image. Its digest is pinned in ansible-forgejo and moved by the same self-hosted Renovate, and the job first compares it with the digest in this repository's `.devcontainer/Dockerfile` on `main` and fails on a mismatch, so the site is never built with a different toolchain than CI.
+
+The push mirror carries `gh-pages` to GitHub; ansible-github sets Pages to "Deploy from a branch: gh-pages /". An optional second step copies the same files over SSH to a static nginx vhost on `carcosa`. That copy belongs to whichever change adds the vhost, not here.
+
+*Alternative considered:* a `main`-only job here with a deploy key allowed on `gh-pages`. That puts a second secret in this repository, against "Valuable secrets stay out of this repository".
+
+*Alternative, if the branch route fails:* keep `docs.yml` in `.github/workflows/`, allow Actions on the mirror for that one workflow, and rely on Forgejo ignoring `.github/workflows/` (verify first). This brings back GitHub Actions and is the second choice.
+
+### GitHub side
+
+ansible-github, on the mirror repository:
+- Actions disabled;
+- issues and pull requests disabled;
+- Renovate app removed (`self-host-renovate`);
+- branch protection on `main` removed, since the push mirror force-updates it;
+- Pages from `gh-pages`.
+
+The SonarQube Cloud project stays bound to the GitHub repository: the scanner uploads from Forgejo with `SONAR_TOKEN`, and the binding is only needed for the project's settings.
+
+## Risks / Trade-offs
+
+- [Nested rootless Podman cannot run the systemd containers in an unprivileged job container] → Prove it on the lab first (task 1.3). This change has no fallback: if it fails, stop and take the runner-spec decision described above to the owner.
+- [Protected file patterns do not catch added files, or do not apply per pattern as assumed] → `add-forgejo` confirms them on the lab before this change starts. The gate-integrity check is the second line either way.
+- [A push-mirror failure leaves GitHub stale silently] → Forgejo shows the mirror's last-update time. A blackbox or API check on it belongs to `add-forgejo`'s monitoring.
+- [Switching CI while pull requests are open] → Merge or close open pull requests first. Renovate is moved in its own change.
+- [A pull request job's automatic token can write more than assumed] → No protection rule trusts it ("No protection rule trusts the job token"), so the worst it reaches is unprotected branches and comments. Lab task 1.4 records its actual scope, and whether a workflow's `permissions:` narrows it; if it does, the pull request jobs set the narrowest scope that still lets reviewdog comment.
+- [The SonarQube Cloud project's analysis dates] → Sonar rejects an analysis older than its last one. Keep `concurrency` with `cancel-in-progress: false` in the ported `sonar.yml`.
+
+## Migration Plan
+
+1. On the lab Forgejo: port `lint.yml` and `test.yml`, prove molecule under rootless Podman, and confirm the protected-file behaviour with an `agent` push.
+2. On `carcosa`'s Forgejo: add `.forgejo/workflows/` next to `.github/workflows/`. Both CI systems run until the Forgejo checks are green on `main` and on a pull request.
+3. ansible-forgejo: create `agent` and the branch protection, and schedule the review. ansible-github: switch off Actions, pull requests and issues on the mirror, and set Pages to the branch.
+4. Remove `.github/workflows/` and the ansible-github-managed workflow files.
+
+Rollback: re-enable Actions on the mirror and restore `.github/workflows/` from git. Nothing on GitHub is deleted before step 4.
