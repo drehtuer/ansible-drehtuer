@@ -71,6 +71,21 @@
       datasourceTemplate: 'docker',
     },
     {
+      // Renovate has no molecule manager. The scenarios pin
+      // `image: name:tag@digest` (folded onto the next line to stay
+      // within yamllint's line length), and all seven move together
+      // (packageRules: groupName 'molecule image').
+      description: 'Molecule scenario images pinned as name:tag@digest',
+      customType: 'regex',
+      managerFilePatterns: [
+        '/^roles/[^/]+/molecule/[^/]+/molecule\\.yml$/',
+      ],
+      matchStrings: [
+        'image: (?:>-\\n\\s+)?(?<depName>[^:@\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})',
+      ],
+      datasourceTemplate: 'docker',
+    },
+    {
       description: 'YAML versions marked with a renovate comment',
       customType: 'regex',
       managerFilePatterns: [
@@ -118,6 +133,12 @@
       // (#179). It moves with the image, by hand.
       matchManagers: ['pyenv'],
       enabled: false,
+    },
+    {
+      // The same image in all seven molecule scenarios: one pull
+      // request, so they never run on different digests.
+      groupName: 'molecule image',
+      matchFileNames: ['roles/*/molecule/**'],
     },
     {
       // One CLI, one generator; they must match.
