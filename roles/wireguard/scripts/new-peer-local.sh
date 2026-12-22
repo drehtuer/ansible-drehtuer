@@ -4,14 +4,16 @@
 # a phone, a router - to the tunnel.
 #
 #   new-peer-local.sh <inventory-host> <name> <tunnel-ipv4> <tunnel-ipv6>
-#     [--lan <router-lan-address>/<prefix>]
+#     [--lan <router-lan-address>/<prefix>
+#      [--lan6 <router-ula-address>/<prefix>]]
 #
 # e.g.
 #
 #   roles/wireguard/scripts/new-peer-local.sh \
 #     carcosa Cthugha 10.7.0.2 fd9c:a40e:a2a8::2
 #   roles/wireguard/scripts/new-peer-local.sh \
-#     carcosa M_HvP 10.7.0.5 fd9c:a40e:a2a8::5 --lan 192.168.178.1/24
+#     carcosa M_HvP 10.7.0.5 fd9c:a40e:a2a8::5 --lan 192.168.178.1/24 \
+#     --lan6 fd12:3456:789a::1/64
 #
 # Without --lan the peer is a device and gets a full tunnel: all of its
 # traffic, both families, goes through this host.
@@ -24,9 +26,19 @@
 # for that import rather than for wg-quick: its Address is the router's
 # own LAN address, it carries no DNS or MTU, and no comments, since
 # FRITZ!OS treats the file as a LAN-LAN description and is not
-# documented to accept anything beyond the plain keys. IPv4 only, for
-# the same reason. The inventory entry gets the LAN as `networks`, so
-# the server accepts and routes it.
+# documented to accept anything beyond the plain keys. The inventory
+# entry gets the LAN as `networks`, so the server accepts and routes
+# it.
+#
+# --lan6 adds IPv6: the router's own ULA address (the FRITZ!Box shows
+# it under Home Network > Network > Network Settings > IPv6 Settings),
+# the tunnel's IPv6 network in AllowedIPs, and the ULA network to
+# `networks`. FRITZ!OS carries IPv6 in a WireGuard tunnel from 8.0 on,
+# and only in a connection set up under 8.0 or later. The ULA and not
+# the global prefix, because the provider can change the global one,
+# and a LAN machine only picks its ULA as the source towards the
+# tunnel's ULA if it has one - on a FRITZ!Box that means "Unique Local
+# Addresses: always assign".
 #
 # The one difference from new-peer.sh is where the device's private
 # key is born: there on the device, here on the controller. What comes
@@ -55,14 +67,19 @@
 set -euo pipefail
 
 usage() {
-  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 1
 }
 
+lan=""
+lan6=""
 if [[ "$#" -eq 4 ]]; then
-  lan=""
+  :
 elif [[ "$#" -eq 6 ]] && [[ "$5" == "--lan" ]]; then
   lan="$6"
+elif [[ "$#" -eq 8 ]] && [[ "$5" == "--lan" ]] && [[ "$7" == "--lan6" ]]; then
+  lan="$6"
+  lan6="$8"
 else
   usage
 fi
@@ -100,6 +117,24 @@ print(lan.network)
   )" || {
     echo "--lan wants the router's own IPv4 LAN address with its" >&2
     echo "prefix, e.g. 192.168.178.1/24." >&2
+    exit 1
+  }
+fi
+if [[ -n "${lan6}" ]]; then
+  lan6_network="$(
+    python3 -c '
+import ipaddress
+import sys
+
+lan = ipaddress.ip_interface(sys.argv[1])
+assert lan.version == 6
+assert lan.network.subnet_of(ipaddress.ip_network("fc00::/7"))
+assert lan.network.prefixlen <= 64
+print(lan.network)
+' "${lan6}" 2>/dev/null
+  )" || {
+    echo "--lan6 wants the router's own IPv6 ULA address (fc00::/7) with" >&2
+    echo "its prefix, e.g. fd12:3456:789a::1/64." >&2
     exit 1
   }
 fi
@@ -196,6 +231,7 @@ redirect_port="$(get wireguard.redirect_port)"
 # would not stop anything, and before a key exists or a file is
 # written.
 network_ip4="$(get wireguard.network.ip4)"
+network_ip6="$(get wireguard.network.ip6)"
 dns="$(get wireguard.dns)"
 mtu="$(get wireguard.mtu)"
 
@@ -216,12 +252,12 @@ if [[ -n "${lan}" ]]; then
   cat > "${out}" <<CONF
 [Interface]
 PrivateKey = ${private}
-Address = ${lan}
+Address = ${lan}${lan6:+, ${lan6}}
 
 [Peer]
 PublicKey = ${server_public}
 PresharedKey = ${preshared}
-AllowedIPs = ${network_ip4}
+AllowedIPs = ${network_ip4}${lan6:+, ${network_ip6}}
 Endpoint = ${endpoint}:${listen_port}
 PersistentKeepalive = 25
 CONF
@@ -270,6 +306,9 @@ cat <<YAML
 YAML
 if [[ -n "${lan}" ]]; then
   printf '    networks:\n      - %s\n' "${lan_network}"
+  if [[ -n "${lan6}" ]]; then
+    printf '      - %s\n' "${lan6_network}"
+  fi
 fi
 # encrypt_string indents the block scalar to line up under its own
 # key. Re-indent to the repo's 2-space style, nested one level deeper

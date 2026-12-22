@@ -118,7 +118,9 @@ argument_specs:
                 required: false
                 default: []
                 description:
-                  - For a router peer, the LAN behind it in CIDR form.
+                  - For a router peer, the LAN behind it in CIDR form,
+                    one entry per family (its IPv4 network and, for
+                    IPv6, its ULA network).
                     Added to its AllowedIPs, so this host accepts
                     traffic from that LAN and routes replies back
                     through the tunnel. The role refuses a network
