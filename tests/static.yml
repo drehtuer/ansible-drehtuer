@@ -356,6 +356,117 @@
         cmd: bash -n {{ rendered }}/roles_backup_templates_backup-run.sh.j2
       changed_when: false
 
+    - name: Read the rendered unbound configuration
+      ansible.builtin.slurp:
+        src: "{{ rendered }}/roles_dns_templates_unbound.conf.j2"
+      register: unbound_on
+
+    - name: Render unbound with the tunnel off
+      # The override branch is only rendered with dns.vpn.enabled, so
+      # the inventory's (on) exercises one side. The other is what
+      # every host that is not a VPN gateway gets, and must carry no
+      # override for any name.
+      vars:
+        dns: >-
+          {{ hostvars_plain.dns | combine({'vpn': {'enabled': false}},
+                                          recursive=true) }}
+      ansible.builtin.template:
+        src: "{{ repo }}/roles/dns/templates/unbound.conf.j2"
+        dest: "{{ rendered }}/dns_unbound_vpn_off.conf"
+        mode: "0600"
+
+    - name: Read unbound with the tunnel off
+      ansible.builtin.slurp:
+        src: "{{ rendered }}/dns_unbound_vpn_off.conf"
+      register: unbound_off
+
+    - name: Tunnel-only names are overridden with the tunnel on, never off
+      vars:
+        text_on: "{{ unbound_on.content | b64decode }}"
+        text_off: "{{ unbound_off.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - dns.vpn.local_names | length > 0
+          - >-
+            dns.vpn.local_names
+            | reject('in', text_on
+                     | regex_findall('local-zone: "([^"]+)\\." static'))
+            | list | length == 0
+          - "'local-zone' not in text_off"
+          - "'local-data' not in text_off"
+        fail_msg: >-
+          unbound must override {{ dns.vpn.local_names }} with the tunnel
+          on and nothing with it off.
+
+    - name: Read the rendered prometheus configuration
+      ansible.builtin.slurp:
+        src: "{{ rendered }}/roles_monitoring_templates_prometheus.yml.j2"
+      register: prometheus_yml
+
+    - name: The Forgejo token is referenced, never inlined
+      vars:
+        text: "{{ prometheus_yml.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - "'job_name: forgejo' in text"
+          - monitoring.exporters.forgejo.token_file in text
+          - monitoring.exporters.forgejo.token not in text
+        fail_msg: prometheus.yml must name the Forgejo token file only.
+
+    - name: Read the rendered backup excludes
+      ansible.builtin.slurp:
+        src: "{{ rendered }}/roles_backup_templates_excludes.j2"
+      register: backup_excludes
+
+    - name: Forgejo's rebuildable state is excluded from the backup
+      vars:
+        lines: "{{ (backup_excludes.content | b64decode).splitlines() }}"
+      ansible.builtin.assert:
+        that:
+          - "'/var/lib/forgejo' in backup.paths"
+          - "'/var/lib/forgejo/data/indexers' in lines"
+          - "'/var/lib/forgejo/data/queues' in lines"
+          - "'/var/lib/forgejo/data/sessions' in lines"
+        fail_msg: >-
+          Forgejo's data directory is backed up without its indexers,
+          queues and sessions: {{ lines }}
+
+    - name: Read the rendered catch-all and Forgejo vhosts
+      ansible.builtin.slurp:
+        src: "{{ rendered }}/{{ item }}"
+      loop:
+        - roles_http_templates_default_server.conf.j2
+        - roles_forgejo_templates_nginx_forgejo.conf.j2
+      register: tunnel_vhosts
+
+    - name: The tunnel listens never bind a socket of their own
+      # `bind` (or `reuseport`) on a tunnel address would make nginx
+      # fail to start while wg0 is down, taking every public site with
+      # it. And Forgejo must not listen on any public address.
+      vars:
+        catchall: "{{ tunnel_vhosts.results[0].content | b64decode }}"
+        forge: "{{ tunnel_vhosts.results[1].content | b64decode }}"
+        listen_re: '(?m)^\s*listen\s+([^;]+);'
+        forge_listens: "{{ forge | regex_findall(listen_re) }}"
+        all_listens: "{{ (catchall ~ forge) | regex_findall(listen_re) }}"
+        tunnel_default: >-
+          {{ dns.vpn.server.ip4 }}:{{ http.port_https }} ssl http2
+          default_server
+        tunnel_re: >-
+          ^({{ dns.vpn.server.ip4 | regex_escape }}|\[{{
+          dns.vpn.server.ip6 | regex_escape }}\]):
+      ansible.builtin.assert:
+        that:
+          - all_listens | select('search', '(^|\s)(bind|reuseport)(\s|$)')
+            | list | length == 0
+          - tunnel_default in all_listens
+          - forge_listens | length == 2
+          - forge_listens | select('match', tunnel_re) | list | length == 2
+        fail_msg: >-
+          The Forgejo vhost listens on {{ forge_listens }}; it must use the
+          tunnel addresses only, without bind, and the catch-all must be the
+          default there.
+
     - name: Report
       ansible.builtin.debug:
         msg: >-

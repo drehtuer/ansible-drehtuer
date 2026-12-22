@@ -11,3 +11,10 @@ dns:  # noqa: var-naming[no-role-prefix] - one dict per role
     network:
       ip4: ""
       ip6: ""
+    # Names served on the tunnel addresses alone (git.<domain> for
+    # roles/forgejo). unbound answers each with server.ip4/ip6 instead
+    # of the public records, to every client it serves - peers and the
+    # host itself. NSD keeps publishing the public records, which
+    # certbot's HTTP-01 challenge needs. Ignored while `enabled` is
+    # false.
+    local_names: []

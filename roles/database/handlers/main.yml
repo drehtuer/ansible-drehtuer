@@ -47,12 +47,19 @@
 - name: Restart postgresql
   # postgresql.service is the umbrella unit; restarting it restarts
   # every postgresql@<major>-<cluster> instance, of which there is one.
+  #
+  # Only once the package is really there. In check mode on a host
+  # that never had PostgreSQL the install is simulated but still
+  # notifies, and the unit does not exist - which failed the first
+  # `invoke check-drift` against carcosa before its deploy.
   ansible.builtin.systemd:
     name: postgresql
     state: restarted
     enabled: true
+  when: database_postgresql_version.rc == 0
 - name: Reload postgresql
   ansible.builtin.systemd:
     name: postgresql
     state: reloaded
     enabled: true
+  when: database_postgresql_version.rc == 0

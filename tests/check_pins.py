@@ -67,9 +67,28 @@ def prometheus(version: str) -> tuple[str, dict[str, str]]:
   return url, {f'checksums.{arch}': value for arch, value in sums.items()}
 
 
+def forgejo(version: str) -> tuple[str, dict[str, str]]:
+  """
+  Return one `checksums` entry per architecture, from Codeberg.
+
+  Codeberg publishes one `.sha256` file per binary rather than one
+  list, so each architecture the repo pins is fetched on its own.
+  """
+  base = (
+    'https://codeberg.org/forgejo/forgejo/releases/download/'
+    f'v{version}/forgejo-{version}-linux-'
+  )
+  sums = {
+    arch: fetch(f'{base}{arch}.sha256').split()[0]
+    for arch in ('amd64', 'arm64')
+  }
+  return f'{base}<arch>.sha256', {f'checksums.{a}': v for a, v in sums.items()}
+
+
 # depName -> how to get the published checksums for a version, keyed
 # by the path of the field they belong in.
 UPSTREAM: dict[str, Callable[[str], tuple[str, dict[str, str]]]] = {
+  'forgejo/forgejo': forgejo,
   'nextcloud/server': nextcloud,
   'prometheus/prometheus': prometheus,
 }

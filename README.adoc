@@ -185,6 +185,19 @@ invoke run-playbook --playbook=playbooks/database.yml --hosts=production
 
 See link:{url-doc-database} for who connects how, how a role adds its database, and how to move the cluster to a new major by hand if a release upgrade's automatic move fails.
 
+== Forgejo
+
+:url-doc-forgejo: doc/FORGEJO.adoc[Forgejo]
+
+`roles/forgejo` runs Forgejo, the primary forge for private repositories and CI, with GitHub as a one-way public mirror. It is reachable only through the WireGuard tunnel: nginx serves `git.<domain>` on the tunnel addresses alone, and unbound answers that name with the tunnel address to peers and to the host itself, while the public zones keep the public record the certificate needs. The role owns the server - binary, `app.ini`, database, service, vhost and the first administrator; what is inside the forge is managed from ansible-forgejo.
+
+[source, bash]
+----
+invoke run-playbook --playbook=playbooks/forgejo.yml --hosts=production
+----
+
+See link:{url-doc-forgejo} for how the tunnel-only exposure works, what a client needs, and how to restore it.
+
 == Game server
 
 :url-webmap: https://github.com/f00d4tehg0dz/valheim-webmap[valheim-webmap^]

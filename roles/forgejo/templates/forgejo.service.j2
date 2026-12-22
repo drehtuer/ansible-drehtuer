@@ -1,0 +1,43 @@
+{{ ansible_managed | comment }}
+# After PostgreSQL, which Forgejo cannot start without. Wants= rather
+# than Requires=: a database restart must not stop the forge with it,
+# Forgejo reconnects on its own.
+[Unit]
+Description=Forgejo
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User={{ forgejo.user }}
+Group={{ forgejo.group }}
+WorkingDirectory={{ forgejo.work_path }}
+ExecStart={{ forgejo.binary }} web --config {{ forgejo.config_dir }}/app.ini --work-path {{ forgejo.work_path }}
+Restart=always
+RestartSec=2s
+Environment=USER={{ forgejo.user }} HOME={{ forgejo.work_path }} FORGEJO_WORK_DIR={{ forgejo.work_path }}
+
+# Nothing outside its own data directory is writable, its
+# configuration included - which is the point of app.ini being
+# root-owned, enforced a second time.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths={{ forgejo.work_path }}
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

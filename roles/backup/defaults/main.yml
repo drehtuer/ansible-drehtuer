@@ -97,6 +97,9 @@ backup:  # noqa: var-naming[no-role-prefix] - one dict per role
     - /etc/letsencrypt
     - /var/www/nextcloud/config
     - /var/www/nextcloud/data
+    # Forgejo's repositories, LFS objects and attachments
+    # (roles/forgejo). Its database is in the PostgreSQL dump above.
+    - /var/lib/forgejo
 
   # Read by restic as an --exclude-file, one pattern per line.
   exclude_file: /etc/restic/excludes
@@ -117,6 +120,11 @@ backup:  # noqa: var-naming[no-role-prefix] - one dict per role
     # directory. Live data, and doc/BACKUP.adoc records losing it as
     # acceptable.
     - /var/www/nextcloud/data/nextcloud.log*
+    # Forgejo rebuilds its search indexers on start; queues and web
+    # sessions are transient - a restore signs everyone out.
+    - /var/lib/forgejo/data/indexers
+    - /var/lib/forgejo/data/queues
+    - /var/lib/forgejo/data/sessions
 
   # Applied by `restic forget --prune` after a successful backup, never
   # before one: a failed run must not be able to prune the last good

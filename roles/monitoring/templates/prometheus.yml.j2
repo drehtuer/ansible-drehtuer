@@ -137,6 +137,19 @@ scrape_configs:
       - targets:
           - {{ e.listen_address }}:{{ e.rspamd.port }}
 {% endif %}
+{% if e.forgejo.enabled %}
+
+  # Forgejo's own /metrics: repositories, users, issues and the like,
+  # plus Go runtime counters. Behind a bearer token, read from a file
+  # on every scrape so the token is never part of this file.
+  - job_name: forgejo
+    authorization:
+      type: Bearer
+      credentials_file: {{ e.forgejo.token_file }}
+    static_configs:
+      - targets:
+          - 127.0.0.1:{{ e.forgejo.port }}
+{% endif %}
 {% if monitoring.blackbox.enabled %}
 {% set b = monitoring.blackbox %}
 {#

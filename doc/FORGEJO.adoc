@@ -1,0 +1,72 @@
+= Forgejo
+include::.attributes-page.adoc[]
+
+`roles/forgejo` runs Forgejo as the primary forge: private repositories and CI on this host, with GitHub kept as a one-way public mirror. It is reachable only through the WireGuard tunnel. The requirements are in `openspec/specs/forgejo/spec.md`; this page covers how the pieces fit, what a client needs, and how to restore it.
+
+== What the role owns, and what it does not
+
+The server, and nothing inside it:
+
+* the binary, `/usr/local/bin/forgejo`: the release `forgejo.version` names, from Codeberg's release downloads, checked against the sha256 pinned beside it before it replaces the installed one. The pin follows the long-term-support line; Renovate proposes its patch releases, `invoke check-pins` compares the checksums with Codeberg's `.sha256` files, and the yearly hop to the next LTS is a deliberate pin change. The role refuses a pin older than the installed release, since Forgejo cannot start on a database a newer release has migrated;
+* `/etc/forgejo/app.ini`, `root:git` `0640`, written in full with every secret from the vault, so Forgejo can read it and never rewrite it;
+* its PostgreSQL database and owner account `forgejo`, the way xref:DATABASE.adoc[Databases] describes;
+* the `forgejo` systemd unit, running as the system user `git` with its data in `/var/lib/forgejo`, on `127.0.0.1:3001` (not `3000`, which Grafana holds);
+* the nginx vhost `git.<domain>` for every served domain;
+* the first administrator, created once from the vault while no administrator exists.
+
+Organisations, repositories, users and bot accounts, branch and tag protection, protected file patterns, Actions secrets, push mirrors and their GitHub tokens, and workflow files belong to *ansible-forgejo*, which works through Forgejo's API with its own vaulted administrator token. A run of this role changes none of them.
+
+The instance is closed: registration is off, signing in is required to see anything, new repositories are private, and git is served over HTTPS only. SSH is a later decision (Forgejo's own SSH server on its own port, or the system `sshd` with `AuthorizedKeysCommand` for `git`); either must meet `post-quantum-key-exchange`.
+
+== Reachable through the tunnel only
+
+Three parts, each needed:
+
+nginx::
+The vhost listens on the tunnel addresses alone, `10.7.0.1:443` and `[fd9c:a40e:a2a8::1]:443`, without `bind`. nginx already holds the wildcard `*:443` and `[::]:443` sockets, so it opens no socket of its own for them and still starts while `wg0` is down. On the public addresses the name falls to `default_server.conf`, which rejects the TLS handshake. `default_server.conf` is also the `default_server` on the tunnel addresses, so an unknown name or a bare IP there is rejected too, rather than answered by Forgejo with the shared certificate.
+
+The certificate::
+`git` is in `http.letsencrypt.subdomains` and `git.<domain>` is a CNAME to the apex in both public zones, like every other certificate name. certbot validates it over HTTP-01 on port 80, where the redirect vhost serves the challenge. *Publish the records, and let Hetzner's secondaries pick up the serial, before the `http` playbook adds the name* — a name that does not resolve fails the whole certificate.
+
+Split DNS::
+unbound answers each name in `dns.vpn.local_names` with the tunnel addresses, to every client it serves: WireGuard peers and the host itself (runner jobs on the host reach Forgejo through the tunnel listener). Everyone else gets NSD's public answer and a rejected handshake.
+
+So *a peer has to use the tunnel's resolver*, which the WireGuard client configuration sets. A peer on another resolver gets the public address and a failed handshake.
+
+[source, bash]
+----
+# From a WireGuard peer
+dig +short git.drehtuer.net @10.7.0.1          # 10.7.0.1
+curl -sI https://git.drehtuer.net/ | head -1    # 200 (the sign-in page)
+git clone https://git.drehtuer.net/<owner>/<repo>.git   # a personal access token as the password
+----
+
+== Actions
+
+Actions are on, with `DEFAULT_ACTIONS_URL = https://github.com`, so a workflow's `uses: actions/checkout@<sha>` resolves as it does on GitHub. A queued job waits `96h` (`ABANDONED_JOB_TIMEOUT`) for a runner before it is abandoned, which covers `Cthugha` being off over a weekend. Runners are `add-forgejo-runners`.
+
+A job whose workflow sets `enable-openid-connect` gets an OIDC ID token, from `ACTIONS_ID_TOKEN_REQUEST_URL` with `ACTIONS_ID_TOKEN_REQUEST_TOKEN`. The issuer is `<ROOT_URL>api/actions`, so `ROOT_URL` stays `https://git.drehtuer.net/`: changing it invalidates every consumer's trust configuration. The signing key is generated under `/var/lib/forgejo/data` on first use and is backed up with it.
+
+== Metrics
+
+`/metrics` needs the bearer token `forgejo.metrics.token`. `roles/monitoring` writes it to `/etc/prometheus/forgejo-metrics.token` (`root:prometheus` `0640`) and scrapes with `credentials_file`, so the token is never in `prometheus.yml`. A failed scrape raises `ServiceExporterDown` like every other service job.
+
+== Backup and restore
+
+`/var/lib/forgejo` (repositories, LFS objects, attachments, the Actions signing key) is in `backup.paths`; its `indexers`, `queues` and `sessions` are excluded. The database is in the nightly PostgreSQL dump, which runs before the file snapshot. See xref:BACKUP.adoc#restore-order[the restore order]:
+
+. Restore the PostgreSQL globals and the `forgejo` dump.
+. Restore `/var/lib/forgejo`, owned by `git`.
+. Run `playbooks/forgejo.yml`. It finds the database, the account and the administrator present and changes only what differs.
+. Check the repositories against the database:
++
+[source, bash]
+----
+sudo -u git forgejo doctor check --all --config /etc/forgejo/app.ini --work-path /var/lib/forgejo
+----
++
+A repository created between the dump and the snapshot exists on disk without a database row; `doctor` reports it. A push caught mid-snapshot leaves at worst a slightly older ref: git objects are immutable and refs are updated atomically.
+
+Restoring signs every user out (the sessions are not backed up) and Forgejo rebuilds the issue indexer on start.
+
+If Forgejo is down, pushing to the GitHub mirror directly still works. Its push mirror then has to be re-synced from Forgejo (a force-push) once it is back.
