@@ -238,9 +238,14 @@
 - name: Let the postgres exporter read server statistics
   # pg_monitor is PostgreSQL's built-in role for exactly this: the
   # statistics views and settings, and no table data of any database.
+  # memberships + granted_by_any replace the top-level `groups`,
+  # deprecated in community.postgresql 5.x: the same membership,
+  # whichever role recorded the grant.
   community.postgresql.postgresql_membership:
-    groups:
-      - pg_monitor
+    memberships:
+      - groups:
+          - pg_monitor
+    granted_by_any: true
     target_roles:
       - "{{ monitoring.exporters.postgres.user }}"
     login_unix_socket: "{{ monitoring.exporters.postgres.socket_dir }}"
