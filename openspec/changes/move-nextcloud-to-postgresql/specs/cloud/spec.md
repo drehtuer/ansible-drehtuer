@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: gpoddersync uniqueness covers the whole value
-The role SHALL replace each unique index gpoddersync defines on `<dbtableprefix>gpodder_episode_action` over a widened column with a unique index that keeps the other columns and indexes an md5 of each widened column, re-asserted on every run. No value length can then exceed PostgreSQL's btree entry limit (about 2.7 kB), and uniqueness stays on the whole value. The statements SHALL use Nextcloud's own account.
+The role SHALL replace each unique index gpoddersync defines on `<dbtableprefix>gpodder_episode_action` over a widened column with a unique index of the same name that keeps the other columns and indexes an md5 of each widened column, re-asserted on every run. No value length can then exceed PostgreSQL's btree entry limit (about 2.7 kB), and uniqueness stays on the whole value. The statements SHALL use Nextcloud's own account.
 
 #### Scenario: Very long episode URL
 - **WHEN** a client stores an episode action whose `episode` value is 1000 characters long and, made of three-byte UTF-8 characters, 3000 bytes
@@ -10,7 +10,7 @@ The role SHALL replace each unique index gpoddersync defines on `<dbtableprefix>
 #### Scenario: App update recreates the original index
 - **GIVEN** an app update recreated gpoddersync's own unique index
 - **WHEN** the role runs
-- **THEN** the original index is replaced again and exactly one unique index covers those columns
+- **THEN** the original index is replaced again, under its own name, and exactly one unique index covers those columns
 
 ## MODIFIED Requirements
 

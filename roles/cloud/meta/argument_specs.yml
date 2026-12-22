@@ -1,6 +1,6 @@
 argument_specs:
   main:
-    short_description: Nextcloud on nginx, PHP-FPM and MariaDB
+    short_description: Nextcloud on nginx, PHP-FPM and MariaDB or PostgreSQL
     description:
       - Creates the Nextcloud database and user, installs a pinned
         Nextcloud release, and adds its own PHP-FPM pool, nginx
@@ -68,6 +68,42 @@ argument_specs:
                     type: str
                     required: true
                     description: MariaDB administrative password.
+          postgresql:
+            type: dict
+            required: true
+            description: >-
+              PostgreSQL database settings, the target of the move off
+              MariaDB.
+            options:
+              nextcloud:
+                type: dict
+                required: true
+                description: Nextcloud's own database and owner account.
+                options:
+                  database:
+                    type: str
+                    required: true
+                    description: Database name.
+                  user:
+                    type: str
+                    required: true
+                    description: Owner account.
+                  password:
+                    type: str
+                    required: true
+                    description: >-
+                      Owner account password (scram-sha-256 over
+                      loopback).
+              host:
+                type: str
+                required: true
+                description: Address Nextcloud connects to.
+              socket_dir:
+                type: str
+                required: true
+                description: >-
+                  Server socket directory, used by the role's own tasks
+                  as the system user postgres.
           nextcloud:
             type: dict
             required: true
