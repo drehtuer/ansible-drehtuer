@@ -13,12 +13,15 @@
 - [x] 2.1 Generate `M_HvP` for the FRITZ!Box's real LAN, `192.168.89.1/24`.
 - [x] 2.2 `invoke run-playbook --playbook=playbooks/wireguard.yml --hosts=production`.
 - [ ] 2.3 Import the new configurations: `show-peer.sh Sho-Gath --qr` for the phone, the `.conf` files on `Cthugha` and `Hastur` (replacing the old tunnels), `M_HvP.conf` through the FRITZ!Box's WireGuard import for another router.
+  - Progress 2026-12-22: imported on `Cthugha` and on the FRITZ!Box (`M_HvP`), both reported working by the user. Still open: `Hastur` (Windows host) and `Sho-Gath` (phone).
 
 ## 3. Verify
 
 - [ ] 3.1 `wg show wg0` on `carcosa` shows a recent handshake for all four peers.
+  - 2026-12-22 03:00: `M_HvP` handshake 6 s ago (endpoint over IPv6), `Cthugha` 6 h 20 min ago with 157 MiB / 318 MiB transferred. `Hastur` and `Sho-Gath` have never shaken hands with the new keys.
 - [ ] 3.2 From a full-tunnel peer, the public address seen by the internet is `carcosa`'s, and names resolve through `10.7.0.1`.
 - [ ] 3.3 From a machine in the `M_HvP` LAN, `10.7.0.1` answers (ping, SSH), while its public address stays the FRITZ!Box's own.
+  - Partly checked 2026-12-22, from `carcosa`'s side: `192.168.89.1` answers ping over `wg0` (about 10 ms, `ip route get` shows `dev wg0 src 10.7.0.1`), so the route to the LAN and the peer's `networks` work. The check from a machine inside the LAN is still to do.
 
 ## 4. Archive
 
