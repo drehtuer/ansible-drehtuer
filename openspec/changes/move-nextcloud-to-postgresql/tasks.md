@@ -40,8 +40,7 @@
 
 - [x] 2.7 Deploy `playbooks/cloud.yml` to `yuggoth`, then `carcosa`. Verify: Nextcloud still runs on MariaDB, and the empty PostgreSQL database exists.
   - carcosa, 2026-12-22 12:29, from `main` 9730734: `failed=0`, `changed=8`: the packages (`php-pgsql`), the account, the database and its `PUBLIC` revoke, the `notify_push` unit and its restart, and the deploy stamp. Afterwards `dbtype` is still `mysql`, `pdo_pgsql` is loaded, the `nextcloud` database exists, owned by `nextcloud`, and `status.php` answers 200.
-
-  `yuggoth` half done (2026-12-22): on the restored production instance, still on MariaDB, the run created the empty PostgreSQL database and account and left Nextcloud on `mysql`; the fresh-install path was also run (installs on PostgreSQL). `carcosa` half open.
+  - `yuggoth` (2026-12-22): on the restored production instance, still on MariaDB, the run created the empty PostgreSQL database and account and left Nextcloud on `mysql`; the fresh-install path was also run (installs on PostgreSQL).
 
 ## 3. Phase 2: rehearsal on the lab
 
