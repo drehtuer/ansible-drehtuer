@@ -66,13 +66,30 @@ server:
   private-address: fd00::/8
 {% if dns.vpn.enabled %}
   # The tunnel ranges are inside the two entries above already
-  # (10.0.0.0/8 and fd00::/8). Left as they are on purpose: nothing
-  # here resolves to a tunnel address, so there is no answer to
-  # protect, and narrowing the guard to make room for one would weaken
-  # the rebinding protection for every other name.
+  # (10.0.0.0/8 and fd00::/8). Left as they are on purpose: the only
+  # names that resolve to a tunnel address are the local-data below,
+  # which unbound answers itself and never filters, so there is no
+  # recursive answer to make room for - and narrowing the guard would
+  # weaken the rebinding protection for every other name.
 {% endif %}
   private-address: fe80::/10
   private-address: ::ffff:0:0/96
+{% if dns.vpn.enabled and dns.vpn.local_names | default([]) | length > 0 %}
+
+  # Split DNS for the names served on the tunnel addresses only. The
+  # public zones (NSD, and the secondaries) carry the public address,
+  # where nginx rejects the handshake for these names; here, to every
+  # client this resolver serves - peers and the host itself - they are
+  # the tunnel addresses. The host needs it as much as a peer does:
+  # its CI jobs reach the forge through the tunnel listener. `static`,
+  # so no other type of query for the name leaks through to the
+  # public answer.
+{% for name in dns.vpn.local_names %}
+  local-zone: "{{ name }}." static
+  local-data: "{{ name }}. 3600 IN A {{ dns.vpn.server.ip4 }}"
+  local-data: "{{ name }}. 3600 IN AAAA {{ dns.vpn.server.ip6 }}"
+{% endfor %}
+{% endif %}
 
 # Runtime statistics and cache inspection via `unbound-control stats`.
 #

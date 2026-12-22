@@ -82,6 +82,18 @@ HTTPS with personal access tokens covers the first stage: you, the bots and the 
 - **ansible-github:** the GitHub mirror repositories.
 - Splitting it this way keeps every forge-level credential out of this repository and its CI.
 
+### Decided while implementing
+- **The vhost lives in `roles/forgejo`**, not in `roles/http`, like every role that brings its own application (`cloud`, `spam`, `monitoring`). `roles/http` only gains the catch-all's tunnel listens. The role asserts `dns.vpn.enabled` and that every `git.<domain>` is in `dns.vpn.local_names` before it writes anything, since a vhost without the tunnel would have nothing to listen on.
+- **The vhost includes `conf-server/ssl.conf` only**, and sets HSTS and `nosniff` itself. `security.conf`'s Content-Security-Policy would intersect with what Forgejo's frontend needs, and `general.conf`'s dot-file deny would hide every `.forgejo/` path in the repository browser.
+- **The binary is a plain file at `/usr/local/bin/forgejo`, replaced by `get_url` with the checksum**, not a symlink to a versioned copy. `get_url` verifies into a temporary file and only then moves it over the installed one, which is the "fail before replacing" requirement for free. A symlink would be cheaper to roll back, but Forgejo writes its own resolved path into every repository's git hooks, and a versioned target breaks them on the next upgrade.
+- **`ABANDONED_JOB_TIMEOUT`** is the key name in Forgejo 15's `app.example.ini` (default `24h`); `ID_TOKEN_EXPIRATION_TIME` is in seconds.
+- **`LANDING_PAGE = login`.** With `REQUIRE_SIGNIN_VIEW` alone, `/` still served Forgejo's generic landing page to an anonymous visitor.
+- **The rebuildable state is put in fixed places** (`[indexer]`, `[queue]`, `[session]` under `/var/lib/forgejo/data`), so `backup.excludes` can name them.
+- **The first administrator's name and e-mail are vaulted too**, as `forgejo.admin.{name,email,password}`. Production uses `drehtuer` and `postmaster@drehtuer.net`; to review.
+- **Renovate's `gitea-releases` datasource with `registryUrls: ['https://codeberg.org']`** and `allowedVersions: '<16'` keeps the pin on v15 LTS. The hop to v19 changes that range by hand.
+- **`forgejo` in `upgrade.services_stopped`** is in the host_vars of `carcosa` and `hastur`, the only places that set the list. `roles/upgrade` stops each listed unit unconditionally, so on `carcosa` the upgrade fails at that task until Forgejo is deployed there.
+- **On the lab host only**, `system.extra_names` (the `/etc/hosts` entries that let a lab guest resolve its own names) leaves out `dns.vpn.local_names`, or `/etc/hosts` would map `git.<domain>` to the public address ahead of unbound's tunnel answer.
+
 ## Risks / Trade-offs
 
 - **A peer on another resolver gets the public answer and a rejected handshake.** → Documented: peers must use the tunnel's resolver, which the WireGuard client configuration already sets.
@@ -92,7 +104,7 @@ HTTPS with personal access tokens covers the first stage: you, the bots and the 
   - Are secrets withheld from fork pull requests?
   - Does Artifact Keeper accept Forgejo's OIDC tokens?
 
-  → Tasks in group 6 test each on `yuggoth` before `move-ci-to-forgejo` and `add-artifact-keeper` rely on them.
+  → Tasks in group 6 test each on the lab (`hastur`) before `move-ci-to-forgejo` and `add-artifact-keeper` rely on them.
 
 ## Migration Plan
 

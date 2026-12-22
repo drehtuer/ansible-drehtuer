@@ -58,6 +58,9 @@ PLAYBOOKS=(
   # served through a vhost whose name has to be on the seeded
   # certificate - so `seed-certs` has to have covered `weblog`.
   analytics
+  # Needs nginx and the seeded certificate (`git` is on it), PostgreSQL
+  # from `database`, and the unbound override from `dns`.
+  forgejo
   # Last: it delivers its alerts through the local Postfix, so mail
   # has to exist before the alert path can be shown to work.
   monitoring

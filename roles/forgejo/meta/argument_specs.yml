@@ -1,0 +1,182 @@
+argument_specs:
+  main:
+    short_description: Forgejo, served on the WireGuard tunnel only
+    description:
+      - Installs the pinned, checksum-verified Forgejo release from
+        Codeberg, refuses a downgrade, runs it as the system user
+        `git` on loopback with a fully templated, read-only app.ini,
+        creates its PostgreSQL database and account, creates the
+        first administrator once, and serves it through nginx on the
+        tunnel addresses alone.
+      - What is inside the forge is managed by ansible-forgejo, not
+        by this role.
+    options:
+      forgejo:
+        type: dict
+        required: true
+        description: Forgejo settings.
+        options:
+          version:
+            type: str
+            required: true
+            description:
+              - Release to install, from the long-term-support line.
+                Carries a `# renovate:` comment; `invoke check-pins`
+                compares the checksums with upstream.
+          checksums:
+            type: dict
+            required: true
+            description:
+              - sha256 of the release binary per Go architecture
+                (amd64, arm64), from Codeberg's `.sha256` files.
+          binary:
+            type: str
+            required: true
+            description: Where the binary is installed.
+          user:
+            type: str
+            required: true
+            description: System user Forgejo runs as.
+          group:
+            type: str
+            required: true
+            description: Its group, which may read app.ini.
+          work_path:
+            type: str
+            required: true
+            description:
+              - Forgejo's work path. Repositories, LFS objects,
+                attachments and logs live below it; roles/backup
+                snapshots it.
+          config_dir:
+            type: str
+            required: true
+            description: Directory of the root-owned app.ini.
+          subdomain:
+            type: str
+            required: true
+            description:
+              - Served as <subdomain>.<domain> for every entry in
+                http.domains. Must be in http.letsencrypt.subdomains,
+                and every such name in dns.vpn.local_names.
+          app_name:
+            type: str
+            required: true
+            description: Instance name shown in the page title.
+          http_addr:
+            type: str
+            required: true
+            description: Address Forgejo listens on; loopback.
+          http_port:
+            type: int
+            required: true
+            description:
+              - Port Forgejo listens on. Not 3000, which Grafana
+                holds on the same loopback address.
+          secrets:
+            type: dict
+            required: true
+            description: Generated secrets, vaulted per environment.
+            options:
+              secret_key:
+                type: str
+                required: true
+                description: "[security] SECRET_KEY."
+              internal_token:
+                type: str
+                required: true
+                description: "[security] INTERNAL_TOKEN."
+              jwt_secret:
+                type: str
+                required: true
+                description: "[oauth2] JWT_SECRET, base64url of 32 bytes."
+              lfs_jwt_secret:
+                type: str
+                required: true
+                description: "[server] LFS_JWT_SECRET, base64url of 32 bytes."
+          database:
+            type: dict
+            required: true
+            description: Forgejo's own PostgreSQL database and account.
+            options:
+              name:
+                type: str
+                required: true
+                description: Database name.
+              user:
+                type: str
+                required: true
+                description: Owner account Forgejo connects as.
+              password:
+                type: str
+                required: true
+                description: Its password, vaulted per environment.
+              host:
+                type: str
+                required: true
+                description: Loopback address Forgejo connects to.
+              port:
+                type: int
+                required: true
+                description: PostgreSQL's port.
+              socket_dir:
+                type: str
+                required: true
+                description:
+                  - PostgreSQL's socket directory, which the role
+                    creates the account and database through as
+                    `postgres`.
+          admin:
+            type: dict
+            required: true
+            description:
+              - The first administrator, created only while none
+                exists.
+            options:
+              name:
+                type: str
+                required: true
+                description: User name.
+              email:
+                type: str
+                required: true
+                description: E-mail address.
+              password:
+                type: str
+                required: true
+                description: Initial password, vaulted.
+          metrics:
+            type: dict
+            required: true
+            description: The /metrics endpoint.
+            options:
+              token:
+                type: str
+                required: true
+                description:
+                  - Bearer token /metrics requires, vaulted.
+                    roles/monitoring scrapes with it.
+          actions:
+            type: dict
+            required: true
+            description: Forgejo Actions.
+            options:
+              default_actions_url:
+                type: str
+                required: true
+                description:
+                  - Where `uses:` without a host resolves.
+                    https://github.com keeps GitHub-pinned actions
+                    working.
+              abandoned_job_timeout:
+                type: str
+                required: true
+                description:
+                  - How long a job waits for a runner before it is
+                    abandoned ([actions] ABANDONED_JOB_TIMEOUT).
+              id_token_lifetime:
+                type: int
+                required: true
+                description:
+                  - Lifetime of a job's OIDC ID token in seconds
+                    ([actions] ID_TOKEN_EXPIRATION_TIME).

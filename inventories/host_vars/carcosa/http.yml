@@ -27,6 +27,11 @@ http:
       # builds server_name from its own `subdomain`, so the two must
       # agree or the vhost is served with a mismatched certificate.
       - f2b
+      # Forgejo, see roles/forgejo. Served on the WireGuard tunnel
+      # only, but on the certificate like every other name, so it
+      # must resolve publicly (a CNAME in nsd.zones) before it is
+      # added here: certbot validates it over HTTP-01 on port 80.
+      - git
       - mail
       # MTA-STS policy, served by roles/mail. Must resolve (a CNAME in
       # nsd.zones) before it is added here, or certbot's HTTP-01

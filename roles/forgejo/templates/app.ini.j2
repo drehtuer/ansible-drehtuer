@@ -1,0 +1,108 @@
+{{ ansible_managed | comment }}
+;
+; Owned in full by roles/forgejo, root:git 0640: Forgejo reads this and
+; cannot write it. Every secret it would otherwise generate and save
+; here on first start comes from the vaulted inventory instead, so a
+; missing one is a failed start rather than a value that lives only on
+; the host. Keys are documented in Forgejo's configuration cheat sheet
+; for the pinned release ({{ forgejo.version }}).
+{% set f = forgejo %}
+{% set data = f.work_path ~ '/data' %}
+APP_NAME = {{ f.app_name }}
+RUN_USER = {{ f.user }}
+RUN_MODE = prod
+WORK_PATH = {{ f.work_path }}
+
+[server]
+PROTOCOL = http
+; Loopback only; nginx serves it on the tunnel addresses.
+HTTP_ADDR = {{ f.http_addr }}
+HTTP_PORT = {{ f.http_port }}
+DOMAIN = {{ f.subdomain }}.{{ domain }}
+; The primary domain, whichever name a client used. The Actions OIDC
+; issuer is derived from it, so changing it invalidates every
+; consumer's trust configuration.
+ROOT_URL = https://{{ f.subdomain }}.{{ domain }}/
+APP_DATA_PATH = {{ data }}
+; Git over HTTPS only: no SSH clone URL, no built-in SSH server.
+DISABLE_SSH = true
+START_SSH_SERVER = false
+LFS_START_SERVER = true
+LFS_JWT_SECRET = {{ f.secrets.lfs_jwt_secret }}
+; No CDN or Gravatar lookups from a closed instance.
+OFFLINE_MODE = true
+; An anonymous visitor lands on the sign-in page rather than the
+; generic landing page.
+LANDING_PAGE = login
+
+[database]
+DB_TYPE = postgres
+; TCP on loopback with scram-sha-256 (roles/database pg_hba.conf).
+HOST = {{ f.database.host }}:{{ f.database.port }}
+NAME = {{ f.database.name }}
+USER = {{ f.database.user }}
+PASSWD = `{{ f.database.password }}`
+SSL_MODE = disable
+
+[security]
+INSTALL_LOCK = true
+SECRET_KEY = {{ f.secrets.secret_key }}
+INTERNAL_TOKEN = {{ f.secrets.internal_token }}
+
+[oauth2]
+JWT_SECRET = {{ f.secrets.jwt_secret }}
+
+[service]
+; Accounts come from ansible-forgejo, never from a sign-up form.
+DISABLE_REGISTRATION = true
+REQUIRE_SIGNIN_VIEW = true
+DEFAULT_KEEP_EMAIL_PRIVATE = true
+ENABLE_NOTIFY_MAIL = false
+
+[openid]
+ENABLE_OPENID_SIGNIN = false
+ENABLE_OPENID_SIGNUP = false
+
+[repository]
+ROOT = {{ data }}/forgejo-repositories
+DEFAULT_PRIVATE = private
+
+[mirror]
+; Push mirrors to GitHub. Their credentials are set per repository by
+; ansible-forgejo and are never in this file.
+ENABLED = true
+
+[actions]
+ENABLED = true
+DEFAULT_ACTIONS_URL = {{ f.actions.default_actions_url }}
+ABANDONED_JOB_TIMEOUT = {{ f.actions.abandoned_job_timeout }}
+; Seconds. The signing key is generated under APP_DATA_PATH on first
+; use and is backed up with it.
+ID_TOKEN_EXPIRATION_TIME = {{ f.actions.id_token_lifetime }}
+
+[metrics]
+ENABLED = true
+; Bearer token Prometheus scrapes with (roles/monitoring).
+TOKEN = {{ f.metrics.token }}
+
+; Rebuildable state, in fixed places so roles/backup can exclude it.
+[indexer]
+ISSUE_INDEXER_PATH = {{ data }}/indexers/issues.bleve
+
+[queue]
+DATADIR = {{ data }}/queues/
+
+[session]
+PROVIDER = file
+PROVIDER_CONFIG = {{ data }}/sessions
+COOKIE_SECURE = true
+
+[log]
+; To the journal, through the unit's stdout.
+MODE = console
+LEVEL = Info
+ROOT_PATH = {{ f.work_path }}/log
+
+[cron.update_checker]
+; Renovate tracks releases; the instance does not phone home.
+ENABLED = false

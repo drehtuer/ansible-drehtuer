@@ -410,6 +410,32 @@ argument_specs:
                     type: str
                     required: true
                     description: Controller password.
+              forgejo:
+                type: dict
+                required: true
+                description:
+                  - Forgejo, which serves /metrics itself behind a
+                    bearer token.
+                options:
+                  enabled:
+                    type: bool
+                    required: true
+                    description: Whether to scrape it.
+                  port:
+                    type: int
+                    required: true
+                    description: Forgejo's loopback HTTP port.
+                  token:
+                    type: str
+                    required: true
+                    description: The bearer token /metrics requires.
+                  token_file:
+                    type: str
+                    required: true
+                    description:
+                      - Where the token is written, root:prometheus
+                        0640. prometheus.yml names this file, never
+                        the token.
           blackbox:
             type: dict
             required: true

@@ -6,8 +6,12 @@
 # vhost before the TLS vhosts are written, so nginx can start without
 # a certificate that cannot be issued without nginx.
 #
-# `analytics` last, and only because it is cheapest there: it needs
-# nginx and the certificate, and nothing needs it.
+# `analytics` after Nextcloud, and only because it is cheapest there:
+# it needs nginx and the certificate, and nothing needs it.
+#
+# `forgejo` last: it needs nginx and the certificate from `http`, and
+# from `site-platform.yml` both PostgreSQL (`database`) and the
+# unbound override that points its name at the tunnel (`dns`).
 #
 # Note what is *not* here: `fail2ban` and `fail2ban_ui`. Both are in
 # `site-security.yml`, which runs after the mail stack as well - see
@@ -18,3 +22,5 @@
   ansible.builtin.import_playbook: cloud.yml
 - name: Web traffic report
   ansible.builtin.import_playbook: analytics.yml
+- name: Forgejo
+  ansible.builtin.import_playbook: forgejo.yml

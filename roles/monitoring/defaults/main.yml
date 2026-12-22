@@ -182,6 +182,15 @@ monitoring:  # noqa: var-naming[no-role-prefix] - one dict per role
       enabled: false
       port: 11334
       password: ""
+    # Forgejo serves /metrics itself, behind a bearer token
+    # (roles/forgejo). The token is written to token_file and the
+    # scrape reads it from there, so it never appears in
+    # prometheus.yml.
+    forgejo:
+      enabled: false
+      port: 3001
+      token: ""
+      token_file: /etc/prometheus/forgejo-metrics.token
   # End-to-end probes, via the packaged blackbox exporter. Everything
   # else in this role measures a service from the inside - a process
   # that is running, a counter that moves - and none of that says the

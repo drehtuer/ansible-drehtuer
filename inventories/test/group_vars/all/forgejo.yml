@@ -1,0 +1,45 @@
+# Fake and deliberately not vault-encrypted, like everything under
+# inventories/test - which is what lets the static tests run in CI,
+# where there is no vault password. Nothing here is ever deployed.
+#
+# Mirrors the role defaults, because the static tests render templates
+# from this inventory alone - without role defaults - so anything a
+# template reads has to be defined here or the render fails. The
+# role asserts every secret is non-empty, so none is left blank.
+forgejo:
+  # renovate: datasource=gitea-releases depName=forgejo/forgejo
+  version: "15.0.14"
+  checksums:
+    amd64: 94196168d6cbe0046450f480160a2025d8f310a0da9f67c275e6db2ee8855031
+    arm64: decd7162787847251e44c2932475f4ea8307adc0e91208946a43bdb8b0c3f6c8
+  binary: /usr/local/bin/forgejo
+  user: git
+  group: git
+  work_path: /var/lib/forgejo
+  config_dir: /etc/forgejo
+  subdomain: git
+  app_name: Forgejo
+  http_addr: 127.0.0.1
+  http_port: 3001
+  secrets:
+    secret_key: not-the-real-forgejo-secret-key
+    internal_token: not-the-real-forgejo-internal-token
+    jwt_secret: not-the-real-forgejo-jwt-secret
+    lfs_jwt_secret: not-the-real-forgejo-lfs-jwt-secret
+  database:
+    name: forgejo
+    user: forgejo
+    password: not-the-real-forgejo-database-password
+    host: 127.0.0.1
+    port: "{{ database.postgresql.port }}"
+    socket_dir: "{{ database.postgresql.socket_dir }}"
+  admin:
+    name: test-admin
+    email: test-admin@test.invalid
+    password: not-the-real-forgejo-admin-password
+  metrics:
+    token: not-the-real-forgejo-metrics-token
+  actions:
+    default_actions_url: https://github.com
+    abandoned_job_timeout: 96h
+    id_token_lifetime: 3600

@@ -25,7 +25,7 @@ groups:
       # below are for.
       - alert: ServiceExporterDown
         expr: >-
-          up{job=~"nginx|mysql|postgres|redis|postfix|dovecot|rspamd"} == 0
+          up{job=~"nginx|mysql|postgres|redis|postfix|dovecot|rspamd|forgejo"} == 0
         for: 10m
         labels:
           severity: warning

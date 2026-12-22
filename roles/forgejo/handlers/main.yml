@@ -1,0 +1,19 @@
+# The unit is this role's own file, so systemd has to re-read it before
+# a restart means anything.
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+# A new binary or app.ini only takes effect on restart; Forgejo
+# applies any database migration of a new release as it starts.
+- name: Restart forgejo
+  ansible.builtin.systemd_service:
+    name: forgejo
+    state: restarted
+    enabled: true
+
+- name: Reload nginx
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: reloaded
+    enabled: true

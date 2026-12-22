@@ -506,6 +506,25 @@
   notify:
     - Reload prometheus
 
+- name: Write the Forgejo metrics token
+  # Before prometheus.yml, which names this file: `promtool check
+  # config` refuses a credentials_file that does not exist. Prometheus
+  # reads it on every scrape, so a new token needs no reload.
+  ansible.builtin.copy:
+    content: "{{ monitoring.exporters.forgejo.token }}"
+    dest: "{{ monitoring.exporters.forgejo.token_file }}"
+    owner: root
+    group: prometheus
+    mode: "0640"
+  when: monitoring.exporters.forgejo.enabled
+  no_log: true
+
+- name: Remove the Forgejo metrics token where it is not scraped
+  ansible.builtin.file:
+    path: "{{ monitoring.exporters.forgejo.token_file }}"
+    state: absent
+  when: not monitoring.exporters.forgejo.enabled
+
 - name: Configure prometheus
   ansible.builtin.template:
     src: templates/prometheus.yml.j2

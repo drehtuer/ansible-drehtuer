@@ -1,0 +1,57 @@
+{{ ansible_managed | comment }}
+#
+# {{ forgejo.subdomain }}.<domain> - Forgejo, on the WireGuard tunnel
+# addresses only.
+#
+# No `bind` (and nothing else that forces a socket of its own, such as
+# `reuseport`) on these listens. nginx already holds the wildcard
+# *:443 and [::]:443 sockets for every other vhost, so it opens no
+# socket for a tunnel address and picks this server by the
+# connection's local address instead. A socket of its own would fail
+# to bind while wg0 is down, and nginx would then refuse to start at
+# all, taking every public site with it.
+#
+# On the public addresses this name falls to default_server.conf,
+# which rejects the handshake on 443. Port 80 keeps answering the ACME
+# challenge for it through the redirect vhost, so the shared
+# certificate still renews. default_server.conf is also the
+# default_server on the tunnel addresses, so this vhost never answers
+# for another name there.
+#
+# conf-server/security.conf and general.conf are deliberately not
+# included. security.conf's Content-Security-Policy would intersect
+# with what Forgejo's frontend needs, and general.conf's dot-file deny
+# would hide every `.forgejo/` and `.github/` path in the repository
+# browser.
+server {
+  listen {{ dns.vpn.server.ip4 }}:{{ http.port_https }} ssl http2;
+  listen [{{ dns.vpn.server.ip6 }}]:{{ http.port_https }} ssl http2;
+  server_name {{ http.domains | map('regex_replace', '^', forgejo.subdomain ~ '.') | join(' ') }};
+
+  include conf-server/ssl.conf;
+
+  # HSTS as conf-server/security.conf sets it, and nosniff. Declared
+  # here, at server level, and nowhere below: nginx drops inherited
+  # add_header directives in any block that sets its own.
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+  add_header X-Content-Type-Options    "nosniff" always;
+
+  # Pushes and LFS uploads. Forgejo enforces its own limits on top.
+  client_max_body_size 512M;
+
+  location / {
+    proxy_pass http://{{ forgejo.http_addr }}:{{ forgejo.http_port }};
+
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+
+    # Large clones and pushes stream for longer than the default 60s.
+    proxy_read_timeout 600s;
+    proxy_send_timeout 600s;
+    proxy_request_buffering off;
+  }
+}
