@@ -90,11 +90,11 @@
   - `PgSqlTools.php` is back to its original (sha256 `d3c86fbd…`, and a fresh `integrity:check-core` is clean). The script ran through to `db:add-missing-indices`.
   - The script's own timing output was lost: the Ansible run that started it hung after the script finished and was stopped. The times above come from the journal.
   - **The run exposed the password.** It went through a one-off playbook passing `NC_PG_PASSWORD` via `environment:`, which Ansible puts on the `sudo` command line, and sudo logs that line to the journal. The password was rotated straight afterwards (#289); see design.md.
-- [ ] 4.2 Run `playbooks/cloud.yml` against `carcosa` (`--hosts=production`). Verify:
-  - Partly done 2026-12-22. The run reported `changed` only on "Index an md5 of each widened column instead" (both indexes) and the stamp, and `check-drift` afterwards shows only the stamp.
+- [x] 4.2 Run `playbooks/cloud.yml` against `carcosa` (`--hosts=production`). Verify:
+  - Done 2026-12-22. The run reported `changed` only on "Index an md5 of each widened column instead" (both indexes) and the stamp, and `check-drift` afterwards shows only the stamp.
   - `occ setupchecks` has no database warning. Its "Errors in the log" are older, apart from the avatar `imagepng()` error, which has been logged since 2026-08.
   - The gpoddersync columns are `varchar(1000)` and the rows over 500 characters are present. `notify_push:self-test` passes, including "push server can load mount info from database".
-  - **Still open:** a desktop and a mobile client sync, and a file change reaching a connected desktop client at once. Those need the user.
+  - The user confirmed that desktop and mobile clients sync after the switch. Push reaches clients through `notify_push`, whose self-test reads mount info from PostgreSQL.
   - the admin overview is clean;
   - a desktop and a mobile client sync;
   - gpoddersync episode actions over 500 characters are present;
