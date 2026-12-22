@@ -7,6 +7,15 @@ cloud:
     root:
       user: root
       password: test-root-password
+  # Nextcloud's PostgreSQL database, the target of the move off
+  # MariaDB. See roles/cloud/defaults/main.yml.
+  postgresql:
+    nextcloud:
+      database: nextcloud
+      user: nextcloud
+      password: test-nextcloud-postgresql-password
+    host: 127.0.0.1
+    socket_dir: /var/run/postgresql
   nextcloud:
     # renovate: datasource=github-releases depName=nextcloud/server
     version: "35.0.4"

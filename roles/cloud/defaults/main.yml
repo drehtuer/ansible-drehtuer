@@ -7,6 +7,26 @@ cloud:  # noqa: var-naming[no-role-prefix] - one dict per role
     root:
       user: root
       password: ""
+  # Nextcloud's PostgreSQL database and owner account, created next to
+  # the MariaDB ones while Nextcloud still runs on MariaDB, so the
+  # one-time `occ db:convert-type` (see
+  # openspec/changes/move-nextcloud-to-postgresql/design.md) has a
+  # target. Which of the two Nextcloud actually uses is whatever
+  # config.php's `dbtype` says; the role reads it and runs only the
+  # matching dump and schema tasks.
+  #
+  # The account logs in with its password over TCP on loopback
+  # (scram-sha-256 in roles/database's pg_hba.conf), which is how
+  # Nextcloud and notify_push connect. The role itself creates and
+  # inspects things as the system user `postgres` over the socket, by
+  # `peer`, so no superuser password exists or is needed.
+  postgresql:
+    nextcloud:
+      database: nextcloud
+      user: nextcloud
+      password: ""
+    host: 127.0.0.1
+    socket_dir: /var/run/postgresql
   nextcloud:
     # Pinned rather than tracking `latest`, so a rebuild produces the
     # same version and the checksum below can be verified.

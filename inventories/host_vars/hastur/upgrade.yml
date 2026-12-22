@@ -13,6 +13,12 @@ upgrade:
   # Dovecot 2.4 cannot read the 2.3 configuration, see the role default.
   services_stopped:
     - dovecot
+    # The two that write to Nextcloud's database, so nothing writes
+    # while the role moves the PostgreSQL cluster to the new major.
+    # PHP-FPM by the unit of the release running now; the new
+    # release's is started by roles/cloud.
+    - notify_push
+    - php8.5-fpm
   async_timeout: 5400
   poll_interval: 30
   reboot_timeout: 1800
