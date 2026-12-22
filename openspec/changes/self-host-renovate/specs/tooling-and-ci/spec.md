@@ -14,8 +14,8 @@ Renovate, run self-hosted against Forgejo with `.github/renovate.json5`, SHALL w
 - **THEN** each major comes as its own pull request, since the role refuses to skip one
 
 #### Scenario: Held collection
-- **WHEN** `community.mysql` 5.x is available
-- **THEN** Renovate does not offer it, since 5.x only redirects to `ansible.mysql`
+- **WHEN** a collection in `requirements.yml` has a new major release
+- **THEN** Renovate offers it like any other release; no collection is held back
 
 #### Scenario: No second Renovate on the mirror
 - **WHEN** a pin can be updated

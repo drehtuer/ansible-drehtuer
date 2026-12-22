@@ -132,8 +132,8 @@ Renovate (`.github/renovate.json5`) SHALL watch every pinned version and open on
 - **THEN** each major comes as its own pull request, since the role refuses to skip one
 
 #### Scenario: Held collection
-- **WHEN** `community.mysql` 5.x is available
-- **THEN** Renovate does not offer it, since 5.x only redirects to `ansible.mysql`
+- **WHEN** a collection in `requirements.yml` has a new major release
+- **THEN** Renovate offers it like any other release; no collection is held back
 
 ### Requirement: Pinned checksums are checked against upstream
 `invoke check-pins` (`tests/check_pins.py`) SHALL compare every checksum next to a `# renovate:` pinned version with the one upstream publishes for that version, and fail on a mismatch or on a checksum it has no upstream source for. CI SHALL run it as its own job on every push and pull request.
