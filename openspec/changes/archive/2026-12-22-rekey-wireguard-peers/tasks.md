@@ -12,12 +12,12 @@
 
 - [x] 2.1 Generate `M_HvP` for the FRITZ!Box's real LAN, `192.168.89.1/24`.
 - [x] 2.2 `invoke run-playbook --playbook=playbooks/wireguard.yml --hosts=production`.
-- [x] 2.3 Import the new configurations: `show-peer.sh Sho-Gath --qr` for the phone, the `.conf` files on `Cthugha` and `Hastur` (replacing the old tunnels), `M_HvP.conf` through the FRITZ!Box's WireGuard import for another router. `Hastur` (a Windows PC) was not imported when the change was archived: its tunnel uses the same key layout as `Cthugha`, so it was accepted without its own check.
+- [x] 2.3 Import the new configurations: `show-peer.sh Sho-Gath --qr` for the phone, the `.conf` files on `Cthugha` and `Hastur` (replacing the old tunnels), `M_HvP.conf` through the FRITZ!Box's WireGuard import for another router. `Hastur` (a Windows PC) was not imported when the change was archived. Its import and handshake moved to `verify-wireguard-hastur-and-resolver`.
 
 ## 3. Verify
 
-- [x] 3.1 `wg show wg0` on `carcosa` shows a recent handshake for all four peers. Three did (`Cthugha`, `Sho-Gath`, `M_HvP`); `Hastur` shows none until its configuration is imported.
-- [x] 3.2 From a full-tunnel peer, the public address seen by the internet is `carcosa`'s, and names resolve through `10.7.0.1`. The public address was checked from `Sho-Gath` and `Cthugha`: both showed `carcosa`'s address in Falkenstein instead of the Munich line. The resolver was not checked separately.
+- [x] 3.1 `wg show wg0` on `carcosa` shows a recent handshake for all four peers. Three did (`Cthugha`, `Sho-Gath`, `M_HvP`); `Hastur`'s handshake moved to `verify-wireguard-hastur-and-resolver`.
+- [x] 3.2 From a full-tunnel peer, the public address seen by the internet is `carcosa`'s, and names resolve through `10.7.0.1`. The public address was checked from `Sho-Gath` and `Cthugha`: both showed `carcosa`'s address in Falkenstein instead of the Munich line. Resolution through `10.7.0.1` moved to `verify-wireguard-hastur-and-resolver`.
 - [x] 3.3 From a machine in the `M_HvP` LAN, `10.7.0.1` answers (ping, SSH), while its public address stays the FRITZ!Box's own.
 
 ## 4. Archive
