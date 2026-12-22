@@ -67,6 +67,7 @@ TEST_INVENTORY = f'{INVENTORY_DIR}/test/machines.yml'
 TESTS_DIR = 'tests'
 STATIC_TESTS = f'{TESTS_DIR}/static.yml'
 CHECK_PINS = f'{TESTS_DIR}/check_pins.py'
+KEEPASS_SYNC = f'{TESTS_DIR}/keepass_sync.py'
 # Pull the SSH public keys out of the inventory, then check them for
 # strength and against the leak lists. CI runs the same pair in
 # .github/workflows/security.yml.
@@ -1326,6 +1327,32 @@ def check_ssh_keys(
     )
   finally:
     rmtree(workdir, ignore_errors=True)
+
+
+@task(iterable=['database'])
+def keepass_sync(
+  ctx: context,
+  apply: bool = False,
+  database: list[str] | None = None,
+) -> None:
+  """
+  Check that KeePass holds every vault secret; --apply adds the rest.
+
+  Compares carcosa.kdbx and testlab.kdbx in ~/keepass with every
+  vault-encrypted value and file of the repository, the way
+  openspec/specs/secrets/spec.md lays them out, and lists what is
+  missing or different by entry path only - never a value. Asks for
+  each database's master password. `--apply` writes the differences
+  through keepassxc-cli; close KeePass on every device first.
+  `--database carcosa` limits it to one. Fails on a dry run that
+  found differences.
+  """
+  cmd = ['python3', KEEPASS_SYNC]
+  if apply:
+    cmd.append('--apply')
+  cmd.extend(database or [])
+  # A terminal, so the master password prompt does not echo.
+  ctx.run(' '.join(cmd), pty=True)
 
 
 @task(pre=[clean], iterable=['role'])

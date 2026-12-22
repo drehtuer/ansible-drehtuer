@@ -121,6 +121,22 @@ invoke check-ssh-keys
 
 Both were first run locally on 2026-11-27, at the versions CI pins: gitleaks found no leaks in 317 commits, and all three SSH keys passed.
 
+== KeePass
+
+[source, bash]
+----
+# Dry run: lists what KeePass lacks, writes nothing
+invoke keepass-sync
+# Writes it; close KeePass on every device first
+invoke keepass-sync --apply
+----
+
+`tests/keepass_sync.py` compares every vault-encrypted value and file of the repository with the KeePass databases in `~/keepass` (the KeePass mount in `doc/environment-setup.adoc`), `carcosa.kdbx` for production and `testlab.kdbx` for the lab, laid out as the `secrets` spec says: an inline value is an entry named after its key path in the group of its file, a vault-encrypted file an entry in the group of its directory with the content as an attachment, and the vault password the entry `encryption/ansible-vault`. A list item is named by its `name` (`wireguard_peers[Cthugha]`), or by its index where it has none or the name is a template (`nsd.zones[0]`). It asks for each database's master password, prints entry paths only and never a value, and lists entries only KeePass has without touching them; the peers' WireGuard keys under `roles/wireguard/keys/` are expected there and not reported. A dry run that finds a difference fails, so it doubles as a check after changing a secret.
+
+`--apply` writes through `keepassxc-cli`. That is deliberate: a first version saved with the Python library pykeepass, and KeePass 2 on Windows refused the files it wrote. KeePass on another device must be closed while it runs, or that device saves its own copy over the change. It needs the Dev Container and the vault password, so it is local only and not part of CI.
+
+First run on 2026-12-22, which added the nine Forgejo values and the Nextcloud PostgreSQL password to each database; both files opened in KeePass on Windows afterwards.
+
 == Molecule
 
 [source, bash]
