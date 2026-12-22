@@ -92,12 +92,17 @@ The `nginx-http-auth` jail SHALL read `/var/log/nginx/error.log` and the `nginx-
 - **THEN** `nginx-404` bans it from HTTPS for an hour
 
 ### Requirement: Log files are created by other roles
-The role SHALL NOT create the log files its file-backed jails read: `/var/log/nginx/error.log` and `access.log` come from the `http` role and `/var/log/dovecot.log` from the `imap` role. fail2ban refuses to start as a whole while any jail's log file is missing.
+The role SHALL NOT create the log files its file-backed jails read: `/var/log/nginx/error.log` and `access.log` come from the `http` role and `/var/log/dovecot.log` from the `imap` role. A missing log file SHALL skip only the jail that reads it, never stop fail2ban as a whole, and the skipped jail SHALL be started by the first run of the role after its log exists.
 
 #### Scenario: Host without nginx logs
 - **GIVEN** the `http` role has not yet run on the host
-- **WHEN** fail2ban starts
-- **THEN** it fails with "Have not found any log file for nginx-http-auth jail" and exits 255
+- **WHEN** the `fail2ban` role runs
+- **THEN** fail2ban is active with every jail whose log exists, and `nginx-http-auth` and `nginx-404` are reported as skipped
+
+#### Scenario: Logs appear later
+- **GIVEN** fail2ban runs with the nginx jails skipped
+- **WHEN** the `http` role has created the nginx logs and the `fail2ban` role runs again
+- **THEN** `fail2ban-client status` lists all configured jails
 
 ### Requirement: No address exemptions
 `jail.local` SHALL carry no `ignoreip`; the administrator's own addresses are banned like any other, since an exemption would apply to every jail. Manual SMTP testing (relay probes, bad sender domains) from a workstation therefore earns a ban on `smtp,submission`, lifted with `fail2ban-client unban <ip>`.
@@ -127,3 +132,11 @@ The role SHALL install a `fail2ban.service` drop-in setting `RuntimeDirectoryPre
 #### Scenario: UI change
 - **WHEN** a Global Setting is changed in the fail2ban UI and `playbooks/fail2ban.yml` runs later
 - **THEN** `jail.local` is restored to the templated content and the change is reported as drift until then
+
+### Requirement: fail2ban running after every run
+Every run of the role SHALL end with `fail2ban.service` enabled and active and answering `fail2ban-client ping`, and SHALL fail if it is not, so a fail2ban that died at start is never reported as a successful deploy.
+
+#### Scenario: Service dead from an earlier run
+- **GIVEN** fail2ban failed to start on a previous run and nothing in its configuration has changed since
+- **WHEN** the role runs
+- **THEN** fail2ban is started, or the run fails with the service's error
