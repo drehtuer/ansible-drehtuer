@@ -38,8 +38,9 @@
   - Done; the `git.<domain>` vhost is in `roles/forgejo` (see design.md, "Decided while implementing"), the tunnel listens of the catch-all in `roles/http`. `invoke test-static` asserts no `bind`/`reuseport` on any listen, the catch-all's tunnel `default_server`, and that the Forgejo vhost listens on the two tunnel addresses only. On `hastur`: `nginx -t` passes and `ss -ltn` before and after differs by `127.0.0.1:3001` alone.
 - [x] 3.2 On the lab, from a WireGuard peer, open TLS to the tunnel address with an unknown SNI, with `www.<domain>` and with no SNI. Verify: each handshake is rejected, and `git.<domain>` still answers. Then, with the vhost from 3.1 in place and `wg-quick@wg0` stopped, restart nginx. Verify: `systemctl restart nginx` succeeds, the public sites answer, and `ss -ltn` shows no socket on `10.7.0.1:443` or `[fd9c:a40e:a2a8::1]:443`, only the wildcard ones. Only if the restart fails, add `net.ipv4.ip_nonlocal_bind=1` and `net.ipv6.ip_nonlocal_bind=1` through a sysctl drop-in and record why in `design.md`.
   - Verified on `hastur` from a throwaway WireGuard peer (a network namespace on the guest, `wg set` at runtime, removed afterwards), both address families: an unknown SNI, `www.lab.lan` and no SNI are rejected on `10.7.0.1:443` and `[fd9c:a40e:a2a8::1]:443`; `git.lab.lan` and `git.lab.test` complete the handshake. With `wg-quick@wg0` stopped `systemctl restart nginx` succeeds, the public sites answer, and only `0.0.0.0:443` and `[::]:443` listen; once the tunnel is back the forge answers without an nginx reload. No sysctl drop-in was needed. Also after a reboot of `hastur`.
-- [ ] 3.3 Add `git` to `http.letsencrypt.subdomains`, and `git` as a CNAME to the apex to both zones in `nsd.zones`, like the other served subdomains. Bump the serials. Verify: `dig git.drehtuer.net @<a public resolver>` returns the public address before certbot runs.
+- [x] 3.3 Add `git` to `http.letsencrypt.subdomains`, and `git` as a CNAME to the apex to both zones in `nsd.zones`, like the other served subdomains. Bump the serials. Verify: `dig git.drehtuer.net @<a public resolver>` returns the public address before certbot runs.
   - In the repository: `git` in `http.letsencrypt.subdomains` (carcosa, testlab, test) and the `git` CNAME in both production zones, serials 2026122201. **Not verified:** the public `dig` needs the records published from `carcosa` (group 7). Publish them and let the secondaries pick them up *before* the `http` playbook runs on `carcosa`, or certbot fails for the whole certificate. The lab certificate is self-signed (`lab.sh seed-certs`) and carries `git.*`.
+  - Verified 2026-12-22, after the `nsd` deploy in 7.1 and before certbot ran: `dig git.drehtuer.net` and `git.drehtuer.de` at 1.1.1.1 and 9.9.9.9 return the CNAME to the apex and `88.198.12.17`.
 - [x] 3.4 Add `dns.vpn.local_names` to `roles/dns` (defaults, argument spec, every `dns.yml` inventory copy) and render a `local-zone`/`local-data` per name with the tunnel addresses. Verify: `unbound-checkconf` passes and `invoke test-static` asserts no override is rendered when `dns.vpn.enabled` is false.
   - Done in the defaults and both `dns.yml` inventory copies; `roles/dns` has no argument spec to extend. `invoke test-static` renders unbound with `dns.vpn.enabled` false and asserts no `local-zone`/`local-data`, and with it on asserts a `static` override for every name. On `hastur`, `unbound-checkconf` passes (the role validates), and `getent hosts git.lab.lan` on the host returns `fd9c:a40e:a2a8::1`.
 - [x] 3.5 Add `playbooks/forgejo.yml` and import it into the `site-*.yml` stage that runs after `database`, `http` and `dns`. Verify: `invoke lint` passes.
@@ -82,11 +83,27 @@
 
 ## 7. Deploy to production
 
-- [ ] 7.1 Publish the `git` records in both zones and confirm Hetzner's secondaries serve the new serial. Then run the `http` playbook. Verify: the renewed certificate lists `git.drehtuer.net` and `git.drehtuer.de`.
+- [x] 7.1 Publish the `git` records in both zones and confirm Hetzner's secondaries serve the new serial. Then run the `http` playbook. Verify: the renewed certificate lists `git.drehtuer.net` and `git.drehtuer.de`.
+  - 2026-12-22, from `main` 393037f.
+  - **Check mode first.** Besides the `git` CNAME and the serial, the `nsd` run also removed the `_smtp._tls` TLS-RPT records, which `main` had dropped on 2026-12-20 (e2d26c9) without deploying.
+  - **Serials.** The secondaries served 2026122000, not the zone file's 2026120601, because the scheduled re-signing had raised the signed serial. The deploy signed both zones as 2026122200. `ns1.first-ns.de`, `robotns2.second-ns.de` and `robotns3.second-ns.com` serve 2026122200 for both zones, with the `git` CNAME and no `_smtp._tls`.
+  - **Certificate.** The `http` run (`failed=0`) expanded the certificate. It was issued 2026-12-22 11:35 UTC, lists `git.drehtuer.net` and `git.drehtuer.de`, and nginx serves it.
+  - **Public sites.** `drehtuer.net`, `drehtuer.de` and `cloud.drehtuer.net` still answer.
 - [ ] 7.2 Deploy to `carcosa` with `--hosts=production`: the `dns`, `forgejo`, `backup` and `monitoring` playbooks. Verify:
   - from a WireGuard peer, `https://git.drehtuer.net/` serves the sign-in page with the shared certificate;
   - from the internet, the handshake for `git.drehtuer.net` is rejected;
   - on `carcosa` itself, `getent hosts git.drehtuer.net` returns `10.7.0.1`.
+  - Deployed 2026-12-22 from `main` 393037f, in order `dns`, `forgejo` (`changed=16`), `backup`, `monitoring`, all `failed=0`. `check-drift` of `forgejo` afterwards reports `changed=0`.
+  - **On `carcosa`:**
+    - `forgejo` is active on `127.0.0.1:3001`, and Grafana is still on `:3000`.
+    - Through the tunnel addresses (`curl --resolve` to `10.7.0.1` and `[fd9c:a40e:a2a8::1]`), `git.drehtuer.net` and `git.drehtuer.de` redirect to the sign-in page ("Sign in - Forgejo") and the certificate verifies.
+    - `/metrics` without the token answers 401.
+    - `www` through a tunnel address is refused.
+    - Prometheus has `up{job="forgejo"}` 1, and no alert fires.
+  - **From the internet:** a TLS handshake for `git.drehtuer.net` and `git.drehtuer.de` on `88.198.12.17` and `2a01:4f8:222:1fcb::2` gets alert 112 (unrecognized name), while `www` still gets the certificate.
+  - **Still open:**
+    - **The peer check:** loading `https://git.drehtuer.net/` from a real WireGuard peer, for example `Cthugha`. That needs the user.
+    - **`getent`:** unbound answers `10.7.0.1` / `fd9c:a40e:a2a8::1`, but systemd-resolved also asked the netplan link's Hetzner resolvers and took the first answer, so `getent` returned the public or the tunnel address at random. This also broke the dns spec's "No fallback resolver". #291 adds `Domains=~.` (verified on `hastur`); recheck `getent` once it is deployed to `carcosa`.
 - [ ] 7.3 After the next scheduled backup, confirm `/var/lib/forgejo` is in the snapshot, `forgejo` is `up` in Prometheus, and no alert fires.
 - [ ] 7.4 Reboot `carcosa` in a quiet hour and confirm nginx and Forgejo come back whether or not `wg0` is up first.
 
