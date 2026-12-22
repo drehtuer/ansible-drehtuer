@@ -165,7 +165,7 @@ The `node` rules SHALL alert on low filesystem space, a filesystem trending towa
 - **THEN** `HostEgressHigh` fires as a warning
 
 ### Requirement: Service exporters are opt-in per host
-Each exporter under `monitoring.exporters` SHALL be installed, configured, scraped and enabled only when its `enabled` flag is set, because an exporter for a service the host does not run is a unit that fails at every boot. nginx, mysqld, redis and postfix SHALL use the packaged `prometheus-<name>-exporter`; Dovecot and RSpamd SHALL get a scrape job only, as they export metrics themselves.
+Each exporter under `monitoring.exporters` SHALL be installed, configured, scraped and enabled only when its `enabled` flag is set, because an exporter for a service the host does not run is a unit that fails at every boot. nginx, mysqld, postgres, redis and postfix SHALL use the packaged `prometheus-<name>-exporter`; Dovecot and RSpamd SHALL get a scrape job only, as they export metrics themselves.
 
 #### Scenario: Host without Redis
 - **WHEN** `monitoring.exporters.redis.enabled` is false
@@ -194,11 +194,15 @@ The `rspamd` scrape job SHALL authenticate with a `Password` HTTP header via `ht
 - **THEN** the target is up rather than answering 401
 
 ### Requirement: Service alert rules
-The `services` rules SHALL alert on a stopped scrape of any service job (`ServiceExporterDown`, warning, 10m), on `nginx_up`, `mysql_up`, `redis_up` or `postfix_up` at zero (critical, 5m), on a failed Redis background save, on a Postfix deferred queue above `alerts.services.deferred_queue` (50), and on Dovecot authentication failures above `auth_failures_per_minute` (30). `WireGuardDown` SHALL be rendered only when the wireguard collector is enabled.
+The `services` rules SHALL alert on a stopped scrape of any service job (`ServiceExporterDown`, warning, 10m), on `nginx_up`, `mysql_up`, `pg_up`, `redis_up` or `postfix_up` at zero (critical, 5m), on a failed Redis background save, on a Postfix deferred queue above `alerts.services.deferred_queue` (50), and on Dovecot authentication failures above `auth_failures_per_minute` (30). `WireGuardDown` SHALL be rendered only when the wireguard collector is enabled.
 
 #### Scenario: nginx stopped, exporter alive
 - **WHEN** nginx stops but its exporter keeps answering
 - **THEN** `NginxDown` goes pending and `ServiceExporterDown` stays inactive
+
+#### Scenario: PostgreSQL stopped, exporter alive
+- **WHEN** PostgreSQL stops but its exporter keeps answering
+- **THEN** the alert on `pg_up` goes pending and `ServiceExporterDown` stays inactive
 
 ### Requirement: Textfile collectors run on timers and write atomically
 Each collector under `monitoring.textfile` (fail2ban, packetfilter, nsd, wireguard, spamhaus, updates) SHALL run only when enabled, as root from a oneshot service on a systemd timer (`OnBootSec=2min`, its own interval), writing `<name>.prom` in the node_exporter textfile directory via a temporary file renamed into place. After deploying, the role SHALL run a collector whose output is missing or whose script changed.
@@ -356,3 +360,14 @@ Changes to `prometheus.yml`, rule files, `alertmanager.yml` or the blackbox modu
 #### Scenario: Rule change
 - **WHEN** only a rule file changes
 - **THEN** Prometheus is reloaded, not restarted
+
+### Requirement: The PostgreSQL exporter authenticates by peer over the socket
+When the postgres exporter is enabled the role SHALL create the PostgreSQL role `prometheus` with `LOGIN`, membership in `pg_monitor` and nothing else, and the exporter SHALL connect over `/var/run/postgresql` as the system user `prometheus` through `peer`, so no password exists to store or rotate. It SHALL listen on `127.0.0.1` (port 9187).
+
+#### Scenario: No password exists
+- **WHEN** the exporter connects
+- **THEN** it connects as the `prometheus` system user over the socket, and `pg_up` is 1
+
+#### Scenario: Drift check
+- **WHEN** `invoke check-drift` runs on a converged host
+- **THEN** the role task reports no change
