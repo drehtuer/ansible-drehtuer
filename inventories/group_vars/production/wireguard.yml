@@ -77,14 +77,17 @@ wireguard_peers:
       31383937663635336331663562643539653039383962346536366431633231396363626131363830
       3766346266306161633439376663356435333134633262393966
   # FRITZ!Box router, joining its LAN rather than tunnelling
-  # everything: it routes only 10.7.0.0/24 to this host, and this host
-  # routes its LAN back to it.
+  # everything: it routes only the tunnel network, 10.7.0.0/24 and
+  # fd9c:a40e:a2a8::/64, to this host, and this host routes its LAN
+  # back to it - the IPv4 network and the box's ULA network, which
+  # stays put when the provider changes the global prefix.
   - name: M_HvP
     public_key: NGZ7yNooh5Fact1ruky6wY22k2u+WrEg/YDOqafD6BI=
     ip4: 10.7.0.5
     ip6: fd9c:a40e:a2a8::5
     networks:
       - 192.168.89.0/24
+      - fdc7:fe36:a4a6::/64
     preshared_key: !vault |
       $ANSIBLE_VAULT;1.1;AES256
       36613331623862663630613536653230623731303137616563653831366631353938643262323966
