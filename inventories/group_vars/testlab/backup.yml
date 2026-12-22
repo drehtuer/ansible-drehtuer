@@ -42,6 +42,9 @@ backup:
     - /etc/letsencrypt
     - /var/www/nextcloud/config
     - /var/www/nextcloud/data
+    # Forgejo's repositories, LFS objects and attachments
+    # (roles/forgejo). Its database is in the PostgreSQL dump above.
+    - /var/lib/forgejo
   exclude_file: /etc/restic/excludes
   excludes:
     - dovecot.index*
@@ -50,6 +53,11 @@ backup:
     - /var/www/nextcloud/data/*/cache
     - /var/www/nextcloud/data/*/uploads
     - /var/www/nextcloud/data/nextcloud.log*
+    # Forgejo rebuilds its search indexers on start; queues and web
+    # sessions are transient - a restore signs everyone out.
+    - /var/lib/forgejo/data/indexers
+    - /var/lib/forgejo/data/queues
+    - /var/lib/forgejo/data/sessions
   retention:
     daily: 14
     weekly: 8

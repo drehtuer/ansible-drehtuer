@@ -1,0 +1,7 @@
+---
+# Codeberg names its release binaries by Go's architecture, which is
+# not what uname reports. Same map as roles/monitoring's: anything
+# else fails at the lookup rather than fetching an amd64 build.
+forgejo_arch_map:
+  x86_64: amd64
+  aarch64: arm64

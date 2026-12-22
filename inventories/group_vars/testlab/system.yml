@@ -20,7 +20,15 @@ system:
   # Derived from the same two facts http.domains is built from, so a
   # domain or subdomain added there is picked up here without a second
   # edit.
+  #
+  # Minus the names served on the tunnel only (dns.vpn.local_names,
+  # git.<domain>): /etc/hosts is read before DNS, so listing them here
+  # would map them to the public address, where the handshake is
+  # rejected, and hide the tunnel answer unbound gives the host.
+  # `reject`, not `difference`: that returns the names in set order,
+  # which changes between runs and rewrites /etc/hosts every time.
   extra_names: >-
-    {{ (http.letsencrypt.subdomains | product([domain] + domain_aliases)
-        | map('join', '.') | list)
-       + [domain] + domain_aliases }}
+    {{ ((http.letsencrypt.subdomains | product([domain] + domain_aliases)
+         | map('join', '.') | list)
+        + [domain] + domain_aliases)
+       | reject('in', dns.vpn.local_names | default([])) | list }}

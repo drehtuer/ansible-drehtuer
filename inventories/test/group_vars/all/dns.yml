@@ -9,3 +9,9 @@ dns:
     network:
       ip4: "{{ wireguard.network.ip4 }}"
       ip6: "{{ wireguard.network.ip6 }}"
+    # roles/forgejo's names: served on the tunnel addresses only, so
+    # unbound answers them with those. One per served domain, derived
+    # from the same facts http.domains is.
+    local_names: >-
+      {{ ([domain] + domain_aliases) | map('regex_replace', '^', 'git.')
+         | list }}

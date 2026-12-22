@@ -13,7 +13,8 @@
 //     `image:` / `tag:` / `digest:` triple. Tag and digest are bumped
 //     together, so a pin stays reproducible.
 //   * Any other version carries a `# renovate: datasource=... depName=...`
-//     marker on the line above it: Nextcloud and Prometheus in YAML.
+//     marker on the line above it: Nextcloud, Prometheus and Forgejo in
+//     YAML.
 //   * The toolchain, natively and in one place each: the Python tools in
 //     pyproject.toml + uv.lock, Antora in package.json +
 //     package-lock.json, the collections in requirements.yml. The Dev
@@ -116,6 +117,23 @@
       prBodyNotes: [
         '**Update `checksum` by hand before merging**, in every file this PR touches - Renovate cannot compute it. Take it from `https://download.nextcloud.com/server/releases/nextcloud-{{{newVersion}}}.tar.bz2.sha256`. Without it the deploy fails at the download, before anything on the host is changed. The *Pinned checksums* check fails this PR until it is done.',
         'Check every enabled app has a release for the new version first: the 35 upgrade disabled KeeWeb. See `openspec/changes/resolve-keeweb-after-nextcloud-35/`.',
+      ],
+    },
+    {
+      // Forgejo, from Codeberg rather than the gitea-releases
+      // datasource's default host (gitea.com). Tags carry a leading v.
+      //
+      // The long-term-support line only: v15 is supported until
+      // 2027-07-15, and the releases between it and the next LTS (v19,
+      // due in April 2027) are not. The yearly hop to the next LTS is a
+      // deliberate pin change, made by hand together with this range -
+      // never a Renovate patch PR.
+      matchPackageNames: ['forgejo/forgejo'],
+      registryUrls: ['https://codeberg.org'],
+      extractVersion: '^v(?<version>.+)$',
+      allowedVersions: '<16',
+      prBodyNotes: [
+        "**Update `checksums.amd64` and `checksums.arm64` by hand before merging**, in every file this PR touches (roles/forgejo/defaults, the production, testlab and test inventories) - Renovate cannot compute them. Take them from `https://codeberg.org/forgejo/forgejo/releases/download/v{{{newVersion}}}/forgejo-{{{newVersion}}}-linux-<arch>.sha256`. Without them the deploy fails at the download, before the installed binary is touched. The *Pinned checksums* check fails this PR until it is done.",
       ],
     },
     {

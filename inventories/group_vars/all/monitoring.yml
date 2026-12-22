@@ -114,6 +114,13 @@ monitoring:
       enabled: true
       port: "{{ spam.http_port }}"
       password: "{{ spam.controller_password }}"
+    # Forgejo's own /metrics, with the token and port from
+    # roles/forgejo's inventory rather than a second copy here.
+    forgejo:
+      enabled: true
+      port: "{{ forgejo.http_port }}"
+      token: "{{ forgejo.metrics.token }}"
+      token_file: /etc/prometheus/forgejo-metrics.token
   # End-to-end probes. Everything else here measures a service from
   # the inside; this asks whether the name answers, with the right
   # certificate, from a client's side of the socket. Certificate

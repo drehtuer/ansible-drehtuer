@@ -55,7 +55,7 @@ Four failure modes, because they need different answers and a design that confla
 
 | PostgreSQL databases and globals (dumps)
 | local + off-site
-| Whatever the services on PostgreSQL keep there (Forgejo and Artifact Keeper, once they exist). Every database `pg_database` lists is dumped, so one added later needs no change here.
+| Whatever the services on PostgreSQL keep there: Forgejo, and Artifact Keeper once it exists. Every database `pg_database` lists is dumped, so one added later needs no change here.
 
 | `/home/*` — including the Maildirs at `~/.mail`
 | local + off-site
@@ -72,6 +72,10 @@ Four failure modes, because they need different answers and a design that confla
 | `/var/www/nextcloud/data` (104 GB)
 | local only
 | Bad-upgrade protection. The off-site copy is the sync clients.
+
+| Forgejo's data directory (`/var/lib/forgejo`)
+| local + off-site
+| Repositories, LFS objects, attachments and the Actions token-signing key. Its database is in the PostgreSQL dump; its search indexers, queues and web sessions are excluded, since Forgejo rebuilds or drops them. See xref:FORGEJO.adoc[Forgejo].
 
 | The Valheim world (`/srv/valheim/config/worlds_local`)
 | local + off-site
@@ -307,6 +311,7 @@ The ordering is the part that will cost time under pressure if it is not written
 . **Restore `config/config.php` before `cloud.yml`.** The role runs `occ maintenance:install` on a host with no `config.php`. Running it first gives a *fresh instance*, and restoring the file afterwards is too late — the `instanceid` and `secret` will not match the database being restored.
 . **Restore the database**, then the Nextcloud data directory or a client re-sync, then `occ` repair as needed.
 . **Restore PostgreSQL globals before its databases**, and both before the playbook of the service that uses them. `globals.sql` creates the roles the dumps are owned by: `sudo -u postgres psql -f globals.sql` (the `postgres` role already exists, so its line errors harmlessly), then `sudo -u postgres pg_restore --create --dbname=postgres <database>.dump` for each. The custom format restores into the same or a newer major. Run the service's role afterwards: it finds its database and account present and changes only what differs.
+. **Restore Forgejo after its database**: the `forgejo` dump (step above), then `/var/lib/forgejo`, then `playbooks/forgejo.yml`, then `sudo -u git forgejo doctor check --all --config /etc/forgejo/app.ini --work-path /var/lib/forgejo`. The dump is taken before the file snapshot, so a repository created in between is on disk without a database row, and `doctor` is what reports it.
 . **Retrain RSpamd** from the restored mail with `rspamd-train-bulk`, once and not twice.
 . **DNS last.** The zone is a hidden primary with hand-managed serials; bump them, and remember that a DS in the parent (once published) makes a key mismatch *bogus* rather than unsigned.
 

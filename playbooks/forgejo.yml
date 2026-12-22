@@ -1,0 +1,22 @@
+# On a fresh host, run playbooks/apt.yml first - the apt role is the
+# only one that refreshes the apt cache. See
+# openspec/changes/settle-apt-cache-refresh-policy/. NOSONAR
+#
+# Needs `database` (PostgreSQL), `http` (nginx and the certificate)
+# and `dns` (the tunnel override for its name) to have run; it is the
+# last import of site-web.yml for that reason. gather_facts stays on:
+# the release binary is picked by ansible_facts['architecture'].
+- name: Forgejo role
+  hosts: all
+  roles:
+    - role: forgejo
+      tags:
+        - forgejo
+    # Runs after the role above, so a component that failed to
+    # deploy is never recorded as deployed. Carries the same tag,
+    # so `--tags forgejo` stamps what it deployed.
+    - role: deploy_stamp
+      vars:
+        deploy_stamp_component: forgejo
+      tags:
+        - forgejo

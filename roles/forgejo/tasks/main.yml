@@ -1,0 +1,325 @@
+# Forgejo, reachable only through the WireGuard tunnel. The server
+# only: what is inside the forge (organisations, repositories, users,
+# protection rules, Actions secrets, push mirrors) is ansible-forgejo's,
+# and nothing here reads or changes it.
+- name: Note the names Forgejo is served under
+  ansible.builtin.set_fact:
+    forgejo_names: >-
+      {{ http.domains | map('regex_replace', '^', forgejo.subdomain ~ '.')
+         | list }}
+
+- name: Refuse to run without the tunnel and its DNS override
+  # The vhost listens on the tunnel addresses alone. Without the
+  # tunnel it would have no address to listen on, and without the
+  # unbound override peers and the host itself would resolve the
+  # name to the public address, where the handshake is rejected.
+  ansible.builtin.assert:
+    that:
+      - dns.vpn.enabled
+      - dns.vpn.server.ip4 | length > 0
+      - dns.vpn.server.ip6 | length > 0
+      - forgejo_names | difference(dns.vpn.local_names) | length == 0
+    fail_msg: >-
+      Forgejo is served on the WireGuard tunnel only, so it needs
+      dns.vpn.enabled and every one of {{ forgejo_names }} in
+      dns.vpn.local_names. Nothing was changed.
+    quiet: true
+
+- name: Refuse to run with a secret missing
+  # app.ini is read-only to Forgejo, so an empty value is not
+  # generated and saved by Forgejo either: it would start with an
+  # empty key, or not at all. Fail here instead, before any file.
+  ansible.builtin.assert:
+    that:
+      - forgejo.secrets.secret_key | length > 0
+      - forgejo.secrets.internal_token | length > 0
+      - forgejo.secrets.jwt_secret | length > 0
+      - forgejo.secrets.lfs_jwt_secret | length > 0
+      - forgejo.database.password | length > 0
+      - forgejo.admin.name | length > 0
+      - forgejo.admin.email | length > 0
+      - forgejo.admin.password | length > 0
+      - forgejo.metrics.token | length > 0
+    fail_msg: >-
+      A Forgejo secret is empty in the inventory. Nothing was changed.
+    quiet: true
+  no_log: true
+
+- name: Install git
+  # Forgejo shells out to git for every repository operation. Nothing
+  # else: the binary is static, and the database is roles/database's.
+  ansible.builtin.apt:
+    install_recommends: false
+    name:
+      - git
+
+- name: Ensure the forgejo group exists
+  ansible.builtin.group:
+    name: "{{ forgejo.group }}"
+    system: true
+
+- name: Ensure the forgejo user exists
+  # No login shell while git is served over HTTPS only. The SSH
+  # option that keeps this name (sshd with AuthorizedKeysCommand)
+  # would need one.
+  ansible.builtin.user:
+    name: "{{ forgejo.user }}"
+    group: "{{ forgejo.group }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ forgejo.work_path }}"
+    create_home: false
+
+- name: Create the Forgejo data directories
+  # Repositories, LFS objects, attachments and logs. Not readable by
+  # other users: the repositories are private.
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ forgejo.user }}"
+    group: "{{ forgejo.group }}"
+    mode: "0750"
+  loop:
+    - "{{ forgejo.work_path }}"
+    - "{{ forgejo.work_path }}/custom"
+    - "{{ forgejo.work_path }}/data"
+    - "{{ forgejo.work_path }}/log"
+
+- name: Create the Forgejo configuration directory
+  # root-owned: Forgejo may read its configuration, never write it.
+  ansible.builtin.file:
+    path: "{{ forgejo.config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ forgejo.group }}"
+    mode: "0750"
+
+- name: Check for an installed Forgejo binary
+  ansible.builtin.stat:
+    path: "{{ forgejo.binary }}"
+  register: forgejo_binary
+
+- name: Read the installed Forgejo version
+  # Read even in check mode: the downgrade check below depends on it,
+  # and `--version` changes nothing.
+  ansible.builtin.command:
+    cmd: "{{ forgejo.binary }} --version"
+  register: forgejo_installed
+  changed_when: false
+  check_mode: false
+  when: forgejo_binary.stat.exists
+
+- name: Refuse to downgrade Forgejo
+  # Forgejo migrates its database forward on start and refuses to
+  # start on a database a newer release migrated, so an older binary
+  # would leave the service down. Checked before the binary is
+  # touched, so the installed release keeps running.
+  vars:
+    forgejo_installed_version: >-
+      {{ forgejo_installed.stdout
+         | regex_search('version ([0-9][^+\s]*)', '\1') | first }}
+  ansible.builtin.assert:
+    that:
+      - forgejo.version is version(forgejo_installed_version, '>=')
+    fail_msg: >-
+      Forgejo {{ forgejo_installed_version }} is installed, newer than
+      the pinned {{ forgejo.version }}. A downgrade cannot start on
+      the migrated database; nothing was changed.
+    quiet: true
+  when: forgejo_binary.stat.exists
+
+- name: Note the architecture Codeberg ships a build for
+  ansible.builtin.set_fact:
+    forgejo_arch: "{{ forgejo_arch_map[ansible_facts['architecture']] }}"
+
+- name: Install the pinned Forgejo release
+  # get_url downloads into a temporary file and only moves it over
+  # the installed binary once the checksum matches, so a mismatch
+  # fails the run with the old binary untouched and running. It also
+  # skips the download when the installed file already has this
+  # checksum.
+  #
+  # A plain file rather than a symlink to a versioned copy: Forgejo
+  # writes its own resolved path into every repository's git hooks,
+  # and a versioned target would break each hook on the next upgrade.
+  ansible.builtin.get_url:
+    url: >-
+      https://codeberg.org/forgejo/forgejo/releases/download/v{{
+      forgejo.version }}/forgejo-{{ forgejo.version }}-linux-{{
+      forgejo_arch }}
+    dest: "{{ forgejo.binary }}"
+    checksum: >-
+      sha256:{{ forgejo.checksums[forgejo_arch] }}
+    owner: root
+    group: root
+    mode: "0755"  # NOSONAR
+  notify:
+    - Restart forgejo
+
+- name: Create the Forgejo database account
+  # The pattern of doc/DATABASE.adoc: an owner account with a vaulted
+  # password and no other attribute, created as `postgres` over the
+  # socket, so no superuser password exists or is needed.
+  community.postgresql.postgresql_user:
+    name: "{{ forgejo.database.user }}"
+    password: "{{ forgejo.database.password }}"
+    role_attr_flags: LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION
+    login_unix_socket: "{{ forgejo.database.socket_dir }}"
+    state: present
+  become: true
+  become_user: postgres
+  no_log: true
+
+- name: Create the Forgejo database
+  # UTF8 from template0, which Forgejo requires whatever the cluster's
+  # own default encoding happens to be.
+  community.postgresql.postgresql_db:
+    name: "{{ forgejo.database.name }}"
+    owner: "{{ forgejo.database.user }}"
+    encoding: UTF8
+    template: template0
+    login_unix_socket: "{{ forgejo.database.socket_dir }}"
+    state: present
+  become: true
+  become_user: postgres
+
+- name: Keep other accounts out of the Forgejo database
+  # PostgreSQL grants CONNECT on a new database to PUBLIC. Revoked, so
+  # only its owner (and the socket-only superuser) can connect.
+  community.postgresql.postgresql_privs:
+    login_db: "{{ forgejo.database.name }}"
+    objs: "{{ forgejo.database.name }}"
+    type: database
+    privs: CONNECT
+    roles: PUBLIC
+    state: absent
+    login_unix_socket: "{{ forgejo.database.socket_dir }}"
+  become: true
+  become_user: postgres
+
+- name: Configure Forgejo
+  # root:git 0640 - Forgejo reads it and cannot rewrite it. It would
+  # otherwise save any secret it found missing into this file on first
+  # start, a value that exists only on the host and is replaced by the
+  # next run of this role.
+  ansible.builtin.template:
+    src: templates/app.ini.j2
+    dest: "{{ forgejo.config_dir }}/app.ini"
+    owner: root
+    group: "{{ forgejo.group }}"
+    mode: "0640"
+  no_log: true
+  notify:
+    - Restart forgejo
+
+- name: Install the Forgejo service
+  ansible.builtin.template:
+    src: templates/forgejo.service.j2
+    dest: /etc/systemd/system/forgejo.service
+    owner: root
+    group: root
+    mode: "0644"  # NOSONAR
+  notify:
+    - Reload systemd
+    - Restart forgejo
+
+- name: Apply pending Forgejo restarts before talking to it
+  # Before the start below rather than after it: on a first install a
+  # start followed by the restart handler would kill Forgejo in the
+  # middle of its first database migration. A restart of a stopped
+  # unit starts it.
+  ansible.builtin.meta: flush_handlers
+
+- name: Start Forgejo
+  # Also what brings it back after roles/upgrade stopped and disabled
+  # it for a release upgrade (upgrade.services_stopped).
+  ansible.builtin.systemd_service:
+    name: forgejo
+    state: started
+    enabled: true
+
+- name: Wait for Forgejo to listen
+  # It migrates the database before it opens the port, which on a
+  # first start or after a release bump takes a while.
+  ansible.builtin.wait_for:
+    host: "{{ forgejo.http_addr }}"
+    port: "{{ forgejo.http_port }}"
+    timeout: 300
+  when: not ansible_check_mode
+
+- name: List the Forgejo administrators
+  # Read-only, so also in check mode, where the task below then shows
+  # whether it would create one.
+  ansible.builtin.command:
+    argv:
+      - "{{ forgejo.binary }}"
+      - admin
+      - user
+      - list
+      - --admin
+      - --config
+      - "{{ forgejo.config_dir }}/app.ini"
+      - --work-path
+      - "{{ forgejo.work_path }}"
+  become: true
+  become_user: "{{ forgejo.user }}"
+  register: forgejo_admins
+  changed_when: false
+  check_mode: false
+  failed_when: >-
+    forgejo_admins.rc != 0 and not ansible_check_mode
+
+- name: Create the first Forgejo administrator
+  # Only while there is none: the output is a header line plus one
+  # line per administrator. After that the account belongs to
+  # ansible-forgejo and to whoever signs in with it, and this role
+  # leaves it alone. The password is on the command line for the
+  # moment the command runs, visible to root and to `git` only.
+  ansible.builtin.command:
+    argv:
+      - "{{ forgejo.binary }}"
+      - admin
+      - user
+      - create
+      - --admin
+      - --username
+      - "{{ forgejo.admin.name }}"
+      - --email
+      - "{{ forgejo.admin.email }}"
+      - --password
+      - "{{ forgejo.admin.password }}"
+      - --must-change-password=false
+      - --config
+      - "{{ forgejo.config_dir }}/app.ini"
+      - --work-path
+      - "{{ forgejo.work_path }}"
+  become: true
+  become_user: "{{ forgejo.user }}"
+  when: forgejo_admins.stdout_lines | default([]) | length < 2
+  changed_when: true
+  no_log: true
+
+- name: Serve Forgejo on the tunnel addresses
+  ansible.builtin.template:
+    src: templates/nginx/forgejo.conf.j2
+    dest: /etc/nginx/sites-available/forgejo.conf
+    owner: root
+    group: root
+    mode: "0644"  # NOSONAR
+  notify:
+    - Reload nginx
+
+- name: Enable the Forgejo vhost
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/forgejo.conf
+    dest: /etc/nginx/sites-enabled/forgejo.conf
+    state: link
+  notify:
+    - Reload nginx
+
+- name: Validate nginx configuration
+  # nginx keeps serving the old configuration when a reload fails, but
+  # the next restart would not come back. Fail here instead.
+  ansible.builtin.command:
+    cmd: nginx -t
+  changed_when: false

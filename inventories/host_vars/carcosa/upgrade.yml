@@ -13,6 +13,10 @@ upgrade:
   # Dovecot 2.4 cannot read the 2.3 configuration, see the role default.
   services_stopped:
     - dovecot
+    # Not for its configuration: so it does not write to PostgreSQL
+    # while the role moves the cluster to the new major. Its playbook
+    # starts it again.
+    - forgejo
   async_timeout: 5400
   poll_interval: 30
   reboot_timeout: 1800

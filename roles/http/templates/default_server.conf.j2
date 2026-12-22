@@ -41,9 +41,28 @@ server {
     }
 }
 
+{% set vpn = dns.vpn | default({}) %}
 server {
     listen {{ http.port_https }} ssl http2 default_server;
     listen [::]:{{ http.port_https }} ssl http2 default_server;
+{% if vpn.enabled | default(false) and vpn.local_names | default([]) | length > 0 %}
+    # The tunnel addresses as well, once a vhost listens on them
+    # (roles/forgejo). nginx first narrows the servers to those whose
+    # `listen` matches the connection's local address, a specific
+    # address winning over the wildcard, and only then looks at the
+    # name - so without these two lines the first tunnel vhost would
+    # be the default there and answer every other SNI, and a bare IP,
+    # with the shared certificate. The comment at the top of this file
+    # is what that looks like.
+    #
+    # No `bind`: nginx serves these from the wildcard sockets above and
+    # never binds a tunnel address, so it still starts while wg0 is
+    # down. The side effect is that public sites no longer answer when
+    # reached through a tunnel address; nothing needs that, since even
+    # peers resolve them to the public addresses.
+    listen {{ vpn.server.ip4 }}:{{ http.port_https }} ssl http2 default_server;
+    listen [{{ vpn.server.ip6 }}]:{{ http.port_https }} ssl http2 default_server;
+{% endif %}
 
     # Rejects the TLS handshake itself, before any request exists, so
     # there is no 444 to return and - the point - no certificate to
