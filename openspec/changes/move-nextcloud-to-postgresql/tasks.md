@@ -38,7 +38,8 @@
 
   Done: `postgresql.service` in `After=`/`Wants=`; `notify_push` and `php8.5-fpm` added to `upgrade.services_stopped` in `host_vars/carcosa` and `host_vars/hastur` (where the upgrade inventory lives). `invoke test-static` renders the unit but runs no `systemd-analyze verify`; checked on `yuggoth` by hand instead (`systemd-analyze verify` exit 0).
 
-- [ ] 2.7 Deploy `playbooks/cloud.yml` to `yuggoth`, then `carcosa`. Verify: Nextcloud still runs on MariaDB, and the empty PostgreSQL database exists.
+- [x] 2.7 Deploy `playbooks/cloud.yml` to `yuggoth`, then `carcosa`. Verify: Nextcloud still runs on MariaDB, and the empty PostgreSQL database exists.
+  - carcosa, 2026-12-22 12:29, from `main` 9730734: `failed=0`, `changed=8`: the packages (`php-pgsql`), the account, the database and its `PUBLIC` revoke, the `notify_push` unit and its restart, and the deploy stamp. Afterwards `dbtype` is still `mysql`, `pdo_pgsql` is loaded, the `nextcloud` database exists, owned by `nextcloud`, and `status.php` answers 200.
 
   `yuggoth` half done (2026-12-22): on the restored production instance, still on MariaDB, the run created the empty PostgreSQL database and account and left Nextcloud on `mysql`; the fresh-install path was also run (installs on PostgreSQL). `carcosa` half open.
 
@@ -81,8 +82,19 @@
   Done: design.md ("Conversion traps", "Rehearsal results", Migration Plan, rollback) and the `cloud` delta (index keeps its name). `openspec validate move-nextcloud-to-postgresql --strict` passes.
 ## 4. Phase 3: switch on production
 
-- [ ] 4.1 In an announced maintenance window on `carcosa`, take a fresh MariaDB dump and run the same procedure as 3.2. Verify: same row-count and `dbtype` checks as 3.2.
+- [x] 4.1 In an announced maintenance window on `carcosa`, take a fresh MariaDB dump and run the same procedure as 3.2. Verify: same row-count and `dbtype` checks as 3.2.
+  - Ran `convert-to-postgresql.sh` from `main` on 2026-12-22.
+  - Maintenance mode was on from 12:30:32 to 12:34:52, **260 s**, against 105 s on `yuggoth`. The converter accounts for almost all of it.
+  - The MariaDB dump is `/var/backups/nextcloud/nextcloud-mariadb-20261222T123029.sql.gz` (21 MB), and the copy of the MariaDB-era config is `config.php.mariadb-20261222T123029`.
+  - Afterwards: `dbtype` is `pgsql`. gpoddersync has 3669 rows in PostgreSQL, which is MariaDB's 3231 plus the 438 set aside in `nc_pgsql_gpodder_long`; the longest episode URL is 697 characters.
+  - `PgSqlTools.php` is back to its original (sha256 `d3c86fbd…`, and a fresh `integrity:check-core` is clean). The script ran through to `db:add-missing-indices`.
+  - The script's own timing output was lost: the Ansible run that started it hung after the script finished and was stopped. The times above come from the journal.
+  - **The run exposed the password.** It went through a one-off playbook passing `NC_PG_PASSWORD` via `environment:`, which Ansible puts on the `sudo` command line, and sudo logs that line to the journal. The password was rotated straight afterwards (#289); see design.md.
 - [ ] 4.2 Run `playbooks/cloud.yml` against `carcosa` (`--hosts=production`). Verify:
+  - Partly done 2026-12-22. The run reported `changed` only on "Index an md5 of each widened column instead" (both indexes) and the stamp, and `check-drift` afterwards shows only the stamp.
+  - `occ setupchecks` has no database warning. Its "Errors in the log" are older, apart from the avatar `imagepng()` error, which has been logged since 2026-08.
+  - The gpoddersync columns are `varchar(1000)` and the rows over 500 characters are present. `notify_push:self-test` passes, including "push server can load mount info from database".
+  - **Still open:** a desktop and a mobile client sync, and a file change reaching a connected desktop client at once. Those need the user.
   - the admin overview is clean;
   - a desktop and a mobile client sync;
   - gpoddersync episode actions over 500 characters are present;

@@ -110,6 +110,12 @@ Three more findings that are not failures:
 
 A failure anywhere from step 4 on undoes the script's own changes: `PgSqlTools.php` and the account setting restored, the set-aside rows back in MariaDB, maintenance mode on. `config.php` is only rewritten by a converter that succeeded.
 
+## Production switch
+
+On `carcosa`, 2026-12-22, Nextcloud was in maintenance mode for 260 s (rehearsal: about 105 s), almost all of it in the converter. Results are in tasks.md 4.1 and 4.2.
+
+**Do not pass the password through Ansible's `environment:`.** Ansible prefixes the `sudo` command line with the variables, and sudo logs that line to the journal in full. Run the script in a shell on the host and let it prompt (`read -s`), or pass the secret as a module argument under `no_log`. That is how the follow-up rotation set it: `postgresql_user` plus `lineinfile` on `config.php`. `roles/cloud`'s fresh-install path (`occ maintenance:install --database-pass ...`) also puts the password on a command line, visible in `ps` for the length of the install. That is a smaller exposure, but the same kind.
+
 ## Rehearsal results
 
 On `yuggoth` (4 vCPUs, 4 GiB) with carcosa's database: 239 MariaDB tables, 214 converted, 360 672 rows in `oc_job_runs` and 151 152 in `oc_filecache` the largest, a 21 MB compressed dump. gpoddersync: 3668 episode actions, 438 of them over 500 characters (up to 697).
