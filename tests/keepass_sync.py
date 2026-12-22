@@ -94,38 +94,40 @@ def database_for(path: str) -> str:
   return 'carcosa'
 
 
-def repo_secrets() -> dict[str, dict[tuple[str, str], tuple]]:
+def repo_secrets() -> tuple[dict[str, list[tuple[str, str, bool]]], dict]:
   """
   Decrypt every vault secret of the repository.
 
-  Returns {database: {(group, title): spec}}, where spec is
-  ('password', bytes) or ('attachment', name, bytes).
+  Returns the layout and the values apart, so what is printed - the
+  layout, entry paths only - never comes from where a value is kept:
+  layout is {database: [(group, title, is_attachment)]}, values is
+  {(group, title): bytes}.
   """
   vault_password = (ROOT / 'vault/secret.txt').read_bytes().strip()
   vault = VaultLib([('default', VaultSecret(vault_password))])
   tracked = subprocess.run(
     ['git', 'ls-files'], cwd=ROOT, capture_output=True, text=True, check=True
   ).stdout.split()
-  result: dict[str, dict] = {name: {} for name in DATABASES}
+  layout: dict[str, list[tuple[str, str, bool]]] = {db: [] for db in DATABASES}
+  values: dict[tuple[str, str], bytes] = {}
   for file in sorted(tracked):
     content = (ROOT / file).read_bytes()
     whole = content.startswith(b'$ANSIBLE_VAULT')
     if whole or file.endswith('.aes256'):
       directory, name = file.rsplit('/', 1)
       name = name.removesuffix('.aes256')
-      plain = vault.decrypt(content)
-      spec = ('attachment', name, plain)
-      result[database_for(file)][(directory, name)] = spec
+      layout[database_for(file)].append((directory, name, True))
+      values[(directory, name)] = vault.decrypt(content)
     elif file.startswith('inventories/') and file.endswith('.yml'):
       if b'!vault' not in content:
         continue
       for doc in yaml.load_all(content, Loader=Loader):
         for key, value in walk(doc, ''):
-          plain = vault.decrypt(value.text.encode())
-          result[database_for(file)][(file, key)] = ('password', plain)
-  vault_entry = ('encryption', 'ansible-vault')
-  result['carcosa'][vault_entry] = ('password', vault_password)
-  return result
+          layout[database_for(file)].append((file, key, False))
+          values[(file, key)] = vault.decrypt(value.text.encode())
+  layout['carcosa'].append(('encryption', 'ansible-vault', False))
+  values[('encryption', 'ansible-vault')] = vault_password
+  return layout, values
 
 
 class KeePass:
@@ -175,7 +177,12 @@ class KeePass:
       return None
 
 
-def sync(kp: KeePass, wanted: dict, apply: bool) -> int:
+def sync(
+  kp: KeePass,
+  layout: list[tuple[str, str, bool]],
+  values: dict[tuple[str, str], bytes],
+  apply: bool,
+) -> int:
   """Report, and with apply write, what differs; return the count."""
   groups, entries = kp.listing()
 
@@ -188,11 +195,11 @@ def sync(kp: KeePass, wanted: dict, apply: bool) -> int:
         groups.add(prefix)
 
   changes = 0
-  for (group, title), spec in sorted(wanted.items()):
+  for group, title, is_attachment in sorted(layout):
     path = f'{group}/{title}'
     exists = path in entries
-    if spec[0] == 'password':
-      value = spec[1].decode()
+    if not is_attachment:
+      value = values[(group, title)].decode()
       if '\n' in value:
         print(f'  skipped  {path}: a multi-line value cannot be a password')
         continue
@@ -203,11 +210,12 @@ def sync(kp: KeePass, wanted: dict, apply: bool) -> int:
         ensure_group(group)
         kp.run('edit' if exists else 'add', '-p', kp.path, path, extra=value)
     else:
-      _, name, data = spec
-      if exists and kp.attachment(path, name) == data:
+      # The attachment is named like its entry.
+      data = values[(group, title)]
+      if exists and kp.attachment(path, title) == data:
         continue
       print(
-        f'  {"update" if exists else "add   "}   {path} (attachment {name})'
+        f'  {"update" if exists else "add   "}   {path} (attachment {title})'
       )
       if apply:
         ensure_group(group)
@@ -219,12 +227,12 @@ def sync(kp: KeePass, wanted: dict, apply: bool) -> int:
         try:
           os.write(fd, data)
           os.close(fd)
-          kp.run('attachment-import', '-f', kp.path, path, name, tmp)
+          kp.run('attachment-import', '-f', kp.path, path, title, tmp)
         finally:
           os.unlink(tmp)
     changes += 1
 
-  wanted_paths = {f'{group}/{title}' for group, title in wanted}
+  wanted_paths = {f'{group}/{title}' for group, title, _ in layout}
   for path in sorted(entries - wanted_paths):
     if not path.startswith(KEEPASS_ONLY):
       print(f'  only in KeePass, left alone: {path}')
@@ -259,7 +267,7 @@ def main() -> int:
     parser.error(f'unknown database: {", ".join(sorted(unknown))}')
   if not shutil.which('keepassxc-cli'):
     raise SystemExit('keepassxc-cli not found: run this in the Dev Container')
-  secrets = repo_secrets()
+  layout, values = repo_secrets()
   pending = 0
   for name in args.databases or DATABASES:
     path = args.dir / f'{name}.kdbx'
@@ -268,9 +276,9 @@ def main() -> int:
         f'{path} not found - is KEEPASS_ANSIBLE_DIR set on the host?'
         ' See doc/environment-setup.adoc.'
       )
-    print(f'{name}.kdbx: {len(secrets[name])} secret(s) in the repository')
+    print(f'{name}.kdbx: {len(layout[name])} secret(s) in the repository')
     kp = KeePass(path, getpass.getpass(f'Master password for {name}.kdbx: '))
-    changes = sync(kp, secrets[name], args.apply)
+    changes = sync(kp, layout[name], values, args.apply)
     pending += 0 if args.apply else changes
   return 1 if pending else 0
 
