@@ -121,8 +121,9 @@ aside=0
 PGTOOLS=${NC_PATH}/lib/private/DB/PgSqlTools.php
 PGTOOLS_ORIG=${DUMP_DIR}/PgSqlTools.php.orig-${STAMP}
 pg_super() {
+  local sql="$1"
   (cd / && runuser -u postgres -- psql --no-psqlrc --quiet \
-    -v ON_ERROR_STOP=1 -d "${PG_DATABASE}" -c "$1")
+    -v ON_ERROR_STOP=1 -d "${PG_DATABASE}" -c "${sql}")
 }
 # From the first change to MariaDB on, a failure undoes what this
 # script did: Nextcloud's own code and its PostgreSQL account settings
