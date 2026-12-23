@@ -242,12 +242,6 @@ valheim_mods:
   - name: Advize-PlantEverything
     version: "1.21.4"
     sha256: 4fc80476bcaf124fd80a82996a8a97f70c1395517f49923d9f5a693f9c2b89ed
-  - name: VentureValheim-Need_For_Speed
-    version: "1.0.0"
-    sha256: 5559667affa4da8ff108afbb90d0bc09f4e04ddfea9c4758d0e881f820bf9288
-  - name: OdinPlus-OdinHorse
-    version: "1.9.5"
-    sha256: c4de5bb74692c5bd5cadd9ec7100e5f17072ee7d02829b328f333bad2996f46f
   - name: shudnal-LongshipUpgrades
     version: "1.0.24"
     sha256: b4aee2f70cf33ad2df5fe227f0293f9edab60ccf7bef0f588aa63cbe2973eba2
@@ -257,21 +251,12 @@ valheim_mods:
   - name: warpalicious-More_World_Locations_AIO
     version: "5.3.1"
     sha256: 97404f074311c50429276d5f72e854c029e7e707aebd0bbb0372a7f8a82e9159
-  - name: MidnightMods-StarLevelSystem
-    version: "1.37.1"
-    sha256: 2562d3f5a305a1223237fc137f823557cf01434734404bc13cc88780eb7a477b
   - name: shudnal-Seasons
     version: "1.11.0"
     sha256: 03071003a50f9e9243c10ce3adf6cc5fe63ba1c61a2a891ebcc3f7cb45098580
-  - name: shudnal-HipLantern
-    version: "1.1.14"
-    sha256: a4998a965a57e20629f6b224b85605441eece60d479b25dca3749e72a1c73835
   - name: BentoG-MissingPieces
     version: "2.3.2"
     sha256: f6e612664339da24f4292b4655aef33eed6f10ec410abd90618b8bac9bea84e7
-  - name: Korppis-Spearfishing
-    version: "1.0.5"
-    sha256: 0de9b7ec8589cb7ff86bbb7341a755a4914cd4e4ef7e709606148b95ee4623fa
   - name: Xutz-ValheimCuisine
     version: "2.3.7"
     sha256: fa1dbc52e2c8708331ed49789aa102bd841f850a3bd7d624fe324ff00931728b

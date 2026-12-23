@@ -23,7 +23,7 @@ existing profile*, before joining.
 A few settings are worth changing on your own client once the
 mods are installed - see [SETTINGS.md](SETTINGS.md).
 
-## Every player (32 mods, all in the profile)
+## Every player (27 mods, all in the profile)
 
 Libraries, needed by the mods below:
 
@@ -39,16 +39,11 @@ Gameplay:
 - [MultiUserChest](https://thunderstore.io/c/valheim/p/MSchmoecker/MultiUserChest/) 0.6.2 by MSchmoecker - Allows multiple players to interact with the same chest at the same time
 - [ItemStacksItemWeights](https://thunderstore.io/c/valheim/p/shudnal/ItemStacksItemWeights/) 1.1.1 by shudnal - Control item stack sizes and weights. Dynamic server-to-client synchronization. Works globally or per item.
 - [PlantEverything](https://thunderstore.io/c/valheim/p/Advize/PlantEverything/) 1.21.4 by Advize - Allows your cultivator to plant berry bushes, thistle, dandelions, mushrooms, previously unavailable tree types, and other decorative flora. Includes many other miscellaneous features (see description). Highly configurable with localization support.
-- [Need_For_Speed](https://thunderstore.io/c/valheim/p/VentureValheim/Need_For_Speed/) 1.0.0 by VentureValheim - Detects when the player is on cleared ground (a path) and applies a speed boost multiplier. Separate configuration values for jogging and running.
-- [OdinHorse](https://thunderstore.io/c/valheim/p/OdinPlus/OdinHorse/) 1.9.5 by OdinPlus - Horse mount and new items! You can tame it, You can ride it, You can attach the Horse Cart, You can breed it, Add armor to your horse!
 - [LongshipUpgrades](https://thunderstore.io/c/valheim/p/shudnal/LongshipUpgrades/) 1.0.24 by shudnal - Upgrade your vanilla Longship piece by piece with lantern, changeable sails, tent, shields, extended storage and more.
 - [EpicLoot](https://thunderstore.io/c/valheim/p/RandyKnapp/EpicLoot/) 0.16.3 by RandyKnapp - Adds loot drops, magic items, and enchanting to Valheim.
 - [More_World_Locations_AIO](https://thunderstore.io/c/valheim/p/warpalicious/More_World_Locations_AIO/) 5.3.1 by warpalicious - Adds 195 new POI locations including dungeons, traders, ports and much more to enhance Valheim's world exploration.
-- [StarLevelSystem](https://thunderstore.io/c/valheim/p/MidnightMods/StarLevelSystem/) 1.37.1 by MidnightMods - We have two levels yes, but why not... MORE?
 - [Seasons](https://thunderstore.io/c/valheim/p/shudnal/Seasons/) 1.11.0 by shudnal - Four customizable seasons. Different visual flavor for every season, seasonal impact on gameplay. Frozen water and ice floes in Winter. Different weather, raids, lightings and trader items. New special spring grass. Minimal impact on fps.
-- [HipLantern](https://thunderstore.io/c/valheim/p/shudnal/HipLantern/) 1.1.14 by shudnal - Craftable little lantern on your hip to cast away the darkness
 - [MissingPieces](https://thunderstore.io/c/valheim/p/BentoG/MissingPieces/) 2.3.2 by BentoG - A fix for what impedes your building fix.
-- [Spearfishing](https://thunderstore.io/c/valheim/p/Korppis/Spearfishing/) 1.0.5 by Korppis - Catch fish with projectile weapons such as spear, harpoon and bow.
 - [ValheimCuisine](https://thunderstore.io/c/valheim/p/Xutz/ValheimCuisine/) 2.3.7 by Xutz - Adds more than 300 food recipes inspired on cultural nordic delicacies, with norse mythology references to fit the game.
 - [RecyclePlus](https://thunderstore.io/c/valheim/p/TastyChickenLegs/RecyclePlus/) 1.3.9 by TastyChickenLegs - Deletes or Recycles items in inventory. Add trashcan to inventory. Works with Forge of Potential!! Configurable key or new custom trash can
 - [DropMoreLoot](https://thunderstore.io/c/valheim/p/TastyChickenLegs/DropMoreLoot/) 1.3.0 by TastyChickenLegs - Configure drops, item weight, pickup distance, make things float and item stacking. Configure drops, from mobs, animals, bosses, dungeons, ore.. plus more
