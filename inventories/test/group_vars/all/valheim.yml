@@ -47,11 +47,11 @@ valheim:
 # would be one more copy to bump on every update.
 valheim_mods:
   - name: ValheimModding-Jotunn
-    version: "2.30.2"
-    sha256: 8aae92da2be0eb6820cd4cf57e2f6c1d6ad0d738d4915966e7c3d7a94e9a9b0f
+    version: "2.30.3"
+    sha256: 4df17317385ac0908057fa1e3ab4465eb45b858e90f43f8edc399bcfa979922c
   - name: f00d4tehg0dz-ValheimWebMap
-    version: "2.1.6"
-    sha256: 1ce6e3ac26b1b39e9be05d88db32efb454c273d544ced696f631476794052ef2
+    version: "2.1.7"
+    sha256: 1f084d111d05251db8eec261a138a69442579718f01b173dfec72697c2c3e945
     directory: WebMap
 
 # One entry, enough for the argument spec to validate the shape.

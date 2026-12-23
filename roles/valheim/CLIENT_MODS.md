@@ -27,42 +27,42 @@ mods are installed - see [SETTINGS.md](SETTINGS.md).
 
 Libraries, needed by the mods below:
 
-- [BepInExPack_Valheim](https://thunderstore.io/c/valheim/p/denikson/BepInExPack_Valheim/) 5.4.2351 by denikson - BepInEx pack for Valheim. Preconfigured with the correct entry point for mods and preferred defaults for the community.
-- [Jotunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/) 2.30.2 by ValheimModding - Jötunn (/ˈjɔːtʊn/, 'giant'), the Valheim Library was created with the goal of making the lives of mod developers easier. It enables you to create mods for Valheim using an abstracted API so you can focus on the actual content creation.
+- [BepInExPack_Valheim](https://thunderstore.io/c/valheim/p/denikson/BepInExPack_Valheim/) 5.4.2360 by denikson - BepInEx pack for Valheim. Preconfigured with the correct entry point for mods and preferred defaults for the community.
+- [Jotunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/) 2.30.3 by ValheimModding - Jötunn (/ˈjɔːtʊn/, 'giant'), the Valheim Library was created with the goal of making the lives of mod developers easier. It enables you to create mods for Valheim using an abstracted API so you can focus on the actual content creation.
 - [JsonDotNET](https://thunderstore.io/c/valheim/p/ValheimModding/JsonDotNET/) 13.0.4 by ValheimModding - Shared version 13.0.3 of Json.NET from Newtonsoft, net45 package for use in Valheim mods. Maintained by the ValheimModding team.
 - [YamlDotNet](https://thunderstore.io/c/valheim/p/ValheimModding/YamlDotNet/) 16.3.1 by ValheimModding - Shared version 16.3.0 of YamlDotNet from Antoine Aubry and contributors, net47 package for use in Valheim mods. Maintained by the ValheimModding team.
 - [ConditionalConfigSync](https://thunderstore.io/c/valheim/p/shudnal/ConditionalConfigSync/) 1.0.11 by shudnal - Shared config synchronization and server policy library for Valheim mods. Installed as a dependency and compatible with Jotunn and ServerSync.
 
 Gameplay:
 
-- [ExtraSlots](https://thunderstore.io/c/valheim/p/shudnal/ExtraSlots/) 1.2.21 by shudnal - More inventory slots dedicated for equipment, food, ammo and misc items. Extra utility slots. Quick slots. Custom slots API. Player inventory resize. Gamepad friendly. Slot obtaining progression.
+- [ExtraSlots](https://thunderstore.io/c/valheim/p/shudnal/ExtraSlots/) 1.2.25 by shudnal - More inventory slots dedicated for equipment, food, ammo and misc items. Extra utility slots. Quick slots. Custom slots API. Player inventory resize. Gamepad friendly. Slot obtaining progression.
 - [MultiUserChest](https://thunderstore.io/c/valheim/p/MSchmoecker/MultiUserChest/) 0.6.2 by MSchmoecker - Allows multiple players to interact with the same chest at the same time
 - [ItemStacksItemWeights](https://thunderstore.io/c/valheim/p/shudnal/ItemStacksItemWeights/) 1.1.1 by shudnal - Control item stack sizes and weights. Dynamic server-to-client synchronization. Works globally or per item.
 - [PlantEverything](https://thunderstore.io/c/valheim/p/Advize/PlantEverything/) 1.21.4 by Advize - Allows your cultivator to plant berry bushes, thistle, dandelions, mushrooms, previously unavailable tree types, and other decorative flora. Includes many other miscellaneous features (see description). Highly configurable with localization support.
 - [Need_For_Speed](https://thunderstore.io/c/valheim/p/VentureValheim/Need_For_Speed/) 1.0.0 by VentureValheim - Detects when the player is on cleared ground (a path) and applies a speed boost multiplier. Separate configuration values for jogging and running.
-- [OdinHorse](https://thunderstore.io/c/valheim/p/OdinPlus/OdinHorse/) 1.9.2 by OdinPlus - Horse mount and new items! You can tame it, You can ride it, You can attach the Horse Cart, You can breed it, Add armor to your horse!
+- [OdinHorse](https://thunderstore.io/c/valheim/p/OdinPlus/OdinHorse/) 1.9.5 by OdinPlus - Horse mount and new items! You can tame it, You can ride it, You can attach the Horse Cart, You can breed it, Add armor to your horse!
 - [LongshipUpgrades](https://thunderstore.io/c/valheim/p/shudnal/LongshipUpgrades/) 1.0.24 by shudnal - Upgrade your vanilla Longship piece by piece with lantern, changeable sails, tent, shields, extended storage and more.
-- [EpicLoot](https://thunderstore.io/c/valheim/p/RandyKnapp/EpicLoot/) 0.15.1 by RandyKnapp - Adds loot drops, magic items, and enchanting to Valheim.
-- [More_World_Locations_AIO](https://thunderstore.io/c/valheim/p/warpalicious/More_World_Locations_AIO/) 5.2.2 by warpalicious - Adds 190 new POI locations including dungeons, traders, ports and much more to enhance Valheim's world exploration.
-- [StarLevelSystem](https://thunderstore.io/c/valheim/p/MidnightMods/StarLevelSystem/) 1.27.0 by MidnightMods - We have two levels yes, but why not... MORE?
-- [Seasons](https://thunderstore.io/c/valheim/p/shudnal/Seasons/) 1.10.5 by shudnal - Four customizable seasons. Different visual flavor for every season, seasonal impact on gameplay. Frozen water and ice floes in Winter. Different weather, raids, lightings and trader items. New special spring grass. Minimal impact on fps.
+- [EpicLoot](https://thunderstore.io/c/valheim/p/RandyKnapp/EpicLoot/) 0.16.3 by RandyKnapp - Adds loot drops, magic items, and enchanting to Valheim.
+- [More_World_Locations_AIO](https://thunderstore.io/c/valheim/p/warpalicious/More_World_Locations_AIO/) 5.3.1 by warpalicious - Adds 195 new POI locations including dungeons, traders, ports and much more to enhance Valheim's world exploration.
+- [StarLevelSystem](https://thunderstore.io/c/valheim/p/MidnightMods/StarLevelSystem/) 1.37.1 by MidnightMods - We have two levels yes, but why not... MORE?
+- [Seasons](https://thunderstore.io/c/valheim/p/shudnal/Seasons/) 1.11.0 by shudnal - Four customizable seasons. Different visual flavor for every season, seasonal impact on gameplay. Frozen water and ice floes in Winter. Different weather, raids, lightings and trader items. New special spring grass. Minimal impact on fps.
 - [HipLantern](https://thunderstore.io/c/valheim/p/shudnal/HipLantern/) 1.1.14 by shudnal - Craftable little lantern on your hip to cast away the darkness
 - [MissingPieces](https://thunderstore.io/c/valheim/p/BentoG/MissingPieces/) 2.3.2 by BentoG - A fix for what impedes your building fix.
 - [Spearfishing](https://thunderstore.io/c/valheim/p/Korppis/Spearfishing/) 1.0.5 by Korppis - Catch fish with projectile weapons such as spear, harpoon and bow.
-- [ValheimCuisine](https://thunderstore.io/c/valheim/p/Xutz/ValheimCuisine/) 2.3.2 by Xutz - Adds more than 300 food recipes inspired on cultural nordic delicacies, with norse mythology references to fit the game.
+- [ValheimCuisine](https://thunderstore.io/c/valheim/p/Xutz/ValheimCuisine/) 2.3.7 by Xutz - Adds more than 300 food recipes inspired on cultural nordic delicacies, with norse mythology references to fit the game.
 - [RecyclePlus](https://thunderstore.io/c/valheim/p/TastyChickenLegs/RecyclePlus/) 1.3.9 by TastyChickenLegs - Deletes or Recycles items in inventory. Add trashcan to inventory. Works with Forge of Potential!! Configurable key or new custom trash can
-- [DropMoreLoot](https://thunderstore.io/c/valheim/p/TastyChickenLegs/DropMoreLoot/) 1.2.9 by TastyChickenLegs - Configure drops, item weight, pickup distance, make things float and item stacking. Configure drops, from mobs, animals, bosses, dungeons, ore.. plus more
+- [DropMoreLoot](https://thunderstore.io/c/valheim/p/TastyChickenLegs/DropMoreLoot/) 1.3.0 by TastyChickenLegs - Configure drops, item weight, pickup distance, make things float and item stacking. Configure drops, from mobs, animals, bosses, dungeons, ore.. plus more
 - [ServerSideMap](https://thunderstore.io/c/valheim/p/Mydayyy/ServerSideMap/) 1.3.14 by Mydayyy - Shares the Map between all players, synchronizes map when connecting
 - [GammaOfNightLights](https://thunderstore.io/c/valheim/p/shudnal/GammaOfNightLights/) 1.0.10 by shudnal - Control luminance, moonlight and sunlight intensity, fog density and day/night length. Ambient light tweaks.
-- [OdinArchitect](https://thunderstore.io/c/valheim/p/OdinPlus/OdinArchitect/) 1.9.3 by OdinPlus - Odin Architect is a mod that will allow you to build more with more structures and on a larger scale. You will find here not only larger counterparts of basic buildings but also completely new ones
-- [ValheimCommunityPatch](https://thunderstore.io/c/valheim/p/MidnightMods/ValheimCommunityPatch/) 0.38.0 by MidnightMods - Vanilla bug fixes and performance fixes for Valheim. No gameplay changes.
+- [OdinArchitect](https://thunderstore.io/c/valheim/p/OdinPlus/OdinArchitect/) 1.9.6 by OdinPlus - Odin Architect is a mod that will allow you to build more with more structures and on a larger scale. You will find here not only larger counterparts of basic buildings but also completely new ones
+- [ValheimCommunityPatch](https://thunderstore.io/c/valheim/p/MidnightMods/ValheimCommunityPatch/) 0.52.1 by MidnightMods - Vanilla bug fixes and performance fixes for Valheim. No gameplay changes.
 - [DvergerAutomation](https://thunderstore.io/c/valheim/p/MidnightMods/DvergerAutomation/) 0.12.4 by MidnightMods - Lore friendly craft from containers, and auto-sort them back in.
 
 Client-only, so not on the server - in the profile so that
 everyone has them, at the latest version when the profile was
 made:
 
-- [ConfigurationManager](https://thunderstore.io/c/valheim/p/shudnal/ConfigurationManager/) 1.1.27 by shudnal - Localized, recolored, refined. Split view mode. Config files editor. Setting edit window. Changed values are highlighted. Prevent user input or pause the game while window is open. Window scale depends on game scale.
+- [ConfigurationManager](https://thunderstore.io/c/valheim/p/shudnal/ConfigurationManager/) 1.1.28 by shudnal - Localized, recolored, refined. Split view mode. Config files editor. Setting edit window. Changed values are highlighted. Prevent user input or pause the game while window is open. Window scale depends on game scale.
 - [PlantEasily](https://thunderstore.io/c/valheim/p/Advize/PlantEasily/) 2.3.1 by Advize - Allows you to plant evenly spaced crops, either one at a time or in any amount of rows and columns, with grid snapping features and invalid crop placement prevention. Harvest in bulk and optionally auto replant crops. Configurable and supports gamepad.
 - [PortalPeek](https://thunderstore.io/c/valheim/p/tboods/PortalPeek/) 1.0.0 by tboods - See what is on the other side of every portal with a 3D, animated snapshot of the destination. Client-side mod.
 - [AutoRemoveDeathPin](https://thunderstore.io/c/valheim/p/yudi7ll/AutoRemoveDeathPin/) 1.1.3 by yudi7ll - Auto remove death pin from minimap after your tombstone is destroyed or fully looted
@@ -73,23 +73,23 @@ made:
 Console commands for whoever administers the server. Other players
 need neither; the admin adds them to the profile by hand.
 
-- [Server_devcommands](https://thunderstore.io/c/valheim/p/JereKuusela/Server_devcommands/) 1.116.0 by JereKuusela - Enables devcommands and utilities for server admins.
-- [Upgrade_World](https://thunderstore.io/c/valheim/p/JereKuusela/Upgrade_World/) 1.87.0 by JereKuusela - A tool which can add new content to already explored areas.
+- [Server_devcommands](https://thunderstore.io/c/valheim/p/JereKuusela/Server_devcommands/) 1.120.0 by JereKuusela - Enables devcommands and utilities for server admins.
+- [Upgrade_World](https://thunderstore.io/c/valheim/p/JereKuusela/Upgrade_World/) 1.91.0 by JereKuusela - A tool which can add new content to already explored areas.
 
 ## Server only (15 mods, nothing to install)
 
-- [ServersideQoL](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL/) 2.4.3 by ArgusMagnus - Serverside-only QoL mod, compatible with vanilla/console (e.g. XBox, PS, Switch) clients. Stack player inventories into chests, generated portal hub, auto-sort chests, refuel smelters from containers, infinite building/farming stamina and much more
+- [ServersideQoL](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL/) 2.6.2 by ArgusMagnus - Serverside-only QoL mod, compatible with vanilla/console (e.g. XBox, PS, Switch) clients. Stack player inventories into chests, generated portal hub, auto-sort chests, refuel smelters from containers, infinite building/farming stamina and much more
 - [ServersideQoL_AutoProcess](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_AutoProcess/) 2.3.0 by ArgusMagnus - Automatically feeds processing stations such as smelters, kilns, windmills, shield generators, etc. from nearby containers
-- [ServersideQoL_ContainerSigns](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_ContainerSigns/) 2.3.3 by ArgusMagnus - Adds signs to chests and barrels. Optionally show automated content list and configure the container for other SQoL mods.
+- [ServersideQoL_ContainerSigns](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_ContainerSigns/) 2.4.4 by ArgusMagnus - Adds signs to chests and barrels. Optionally show automated content list and configure the container for other SQoL mods.
 - [ServersideQoL_TameAssist](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_TameAssist/) 2.1.0 by ArgusMagnus - Configure various aspects around tameable creatures. Allow all tames to follow you, even through portals and into dungeons. Show taming and growing up/hatching progress to nearby players.
-- [ServersideQoL_AutoMapTables](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_AutoMapTables/) 2.4.1 by ArgusMagnus - Automatically update map tables with icons for portals, ships, ore deposits and more.
+- [ServersideQoL_AutoMapTables](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_AutoMapTables/) 2.5.1 by ArgusMagnus - Automatically update map tables with icons for portals, ships, ore deposits and more.
 - [ServersideQoL_Signs](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_Signs/) 2.3.0 by ArgusMagnus - Show in-game time on signs, set default sign color and put signs showing the remaining fermentation time on fermenters
-- [ServersideQoL_Backpack](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_Backpack/) 2.4.1 by ArgusMagnus - Adds a backpack with progressively larger storage capacity
+- [ServersideQoL_Backpack](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_Backpack/) 2.6.1 by ArgusMagnus - Adds a backpack with progressively larger storage capacity
 - [ServersideQoL_Treesurrection](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_Treesurrection/) 2.1.1 by ArgusMagnus - Lets tree stumps regrow
-- [ServersideQoL_SuperWishbone](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_SuperWishbone/) 2.3.0 by ArgusMagnus - Supercharges the wishbone so it can find dungeons, vegvisirs and configurably more.
+- [ServersideQoL_SuperWishbone](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_SuperWishbone/) 2.6.1 by ArgusMagnus - Supercharges the wishbone so it can find dungeons, vegvisirs and configurably more.
 - [ServersideQoL_SmartDefense](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_SmartDefense/) 2.4.1 by ArgusMagnus - Ballista don't target players or tames and reload from nearby containers.
 - [ServersideQoL_ContainerSizes](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_ContainerSizes/) 2.0.11 by ArgusMagnus - Make all container inventory sizes configurable and optionally let the grow infinitely if the contain only one item type
 - [ServersideQoL_ControlCenter](https://thunderstore.io/c/valheim/p/ArgusMagnus/ServersideQoL_ControlCenter/) 2.2.0 by ArgusMagnus - Lets you configure all available vanilla global keys such as skill loss/gain rate, carry weight multiplier, food constumption rate, etc.
 - [LetMeSleep](https://thunderstore.io/c/valheim/p/Blockheim/LetMeSleep/) 1.0.5 by Blockheim - Skip the night with only some players in bed.
-- [NetworkPerformanceSystem](https://thunderstore.io/c/valheim/p/MidnightMods/NetworkPerformanceSystem/) 1.18.0 by MidnightMods - General Network Performance overhaul. What if it felt like singleplayer for everyone?
-- [ValheimWebMap](https://thunderstore.io/c/valheim/p/f00d4tehg0dz/ValheimWebMap/) 2.1.6 by f00d4tehg0dz - Live web map for your dedicated server. 3D/2D view with the game's own models, fog of war, players, bases, portals, stats.
+- [NetworkPerformanceSystem](https://thunderstore.io/c/valheim/p/MidnightMods/NetworkPerformanceSystem/) 1.19.0 by MidnightMods - General Network Performance overhaul. What if it felt like singleplayer for everyone?
+- [ValheimWebMap](https://thunderstore.io/c/valheim/p/f00d4tehg0dz/ValheimWebMap/) 2.1.7 by f00d4tehg0dz - Live web map for your dedicated server. 3D/2D view with the game's own models, fog of war, players, bases, portals, stats.
