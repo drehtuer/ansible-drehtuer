@@ -137,8 +137,8 @@ valheim_mods:
   # is - which, since that includes "every client" mods, means every
   # client.
   - name: ValheimModding-Jotunn
-    version: "2.30.2"
-    sha256: 8aae92da2be0eb6820cd4cf57e2f6c1d6ad0d738d4915966e7c3d7a94e9a9b0f
+    version: "2.30.3"
+    sha256: 4df17317385ac0908057fa1e3ab4465eb45b858e90f43f8edc399bcfa979922c
   - name: ValheimModding-JsonDotNET
     version: "13.0.4"
     sha256: a221c7be7163ab9739274b962fbd1f63abde65b1418839a62f02aca210868147
@@ -151,34 +151,34 @@ valheim_mods:
 
   # Server only.
   - name: ArgusMagnus-ServersideQoL
-    version: "2.4.3"
-    sha256: 9bd5160da5ca4aa9dfe1c828f5019bd1e955a19feba397dfd7124a5314c71514
+    version: "2.6.2"
+    sha256: 4d471f894f18a914fa2ea6c7cb2c2ef5ecedaf5790c1f6a019aef9daf0b64a9f
   - name: ArgusMagnus-ServersideQoL_AutoProcess
     version: "2.3.0"
     sha256: 63a5393056370694eabdaa2600891d433888601f9253674d4199462b463aa756
   - name: ArgusMagnus-ServersideQoL_ContainerSigns
-    version: "2.3.3"
-    sha256: ed060cb9f1f7c021e9baef3f88228dfa8848dee854b94144d26b4e25fe418490
+    version: "2.4.4"
+    sha256: ef895ef6ef44cb518fe8f85b8869b0e8fbda95f8523b4af07c78a829a1a5ed2b
   - name: ArgusMagnus-ServersideQoL_TameAssist
     version: "2.1.0"
     sha256: 48b29963908bc7194eed44651ee66bd4b8e1b6f31cabcaad1653343ab455209d
   - name: ArgusMagnus-ServersideQoL_AutoMapTables
-    version: "2.4.1"
-    sha256: 69c334200bf308d13134d4a3cc22a5d51df9b142e9cdc5e9b623c7e4a9573ded
+    version: "2.5.1"
+    sha256: b8c323f53533ae2873902a60bad244bfca39517de2c94bedea260abe5ade1550
   - name: ArgusMagnus-ServersideQoL_Signs
     version: "2.3.0"
     sha256: bef5208f260628b523708580aba56d500ca7669f074a51f89da60712aa5be8f4
   - name: ArgusMagnus-ServersideQoL_Backpack
-    version: "2.4.1"
-    sha256: bf91e631a748c9dae81e900e10153551d898525f12cca0def24a3691edcf9db6
+    version: "2.6.1"
+    sha256: 3107e6f601c170c58d5e4e7613864a1b9e1a0fcad887805d0e63dd1740cc89ec
   # Tree stumps regrow into trees.
   - name: ArgusMagnus-ServersideQoL_Treesurrection
     version: "2.1.1"
     sha256: 1b7d3590dfe4f7ea379fdeab3a4b13f045674ac26cea1cbb7f32ad6dbc82827e
   # The wishbone also finds dungeons, vegvisirs and more.
   - name: ArgusMagnus-ServersideQoL_SuperWishbone
-    version: "2.3.0"
-    sha256: af82eaa692a0d23264dca1a64027dadb32cde4d38176bbd4d76e89b7004098b2
+    version: "2.6.1"
+    sha256: a4a42dc2998a1800a46cb3482c46c8e5397404ab5b16dca7704b6de14feeac28
   # Ballistae spare players and tames, and reload from nearby
   # containers. Needs core 2.4.1 or later.
   - name: ArgusMagnus-ServersideQoL_SmartDefense
@@ -208,8 +208,8 @@ valheim_mods:
     version: "1.0.5"
     sha256: 031acdd23860123a18e81e8f78ee8891309db682b6a8f0f4230e8e11b215f7ed
   - name: MidnightMods-NetworkPerformanceSystem
-    version: "1.18.0"
-    sha256: 50f6ac3dfa9d560d9ba9c8001ac5e69d0b6da5b83116349e75aa14dcbd640c61
+    version: "1.19.0"
+    sha256: e58c31ce877fc22df4f9f492683a2d4305f09fc3c9bbedb1d3045c374ec842f2
   # Staged as plugins/WebMap rather than under its package name, and
   # that is load bearing: the plugin keeps map_data/ - explored fog,
   # pins, renamed bases, the model cache - beside its own DLL in the
@@ -217,22 +217,22 @@ valheim_mods:
   # It is also the directory the from-source build used, which is
   # what makes the switch to this package keep the existing map.
   - name: f00d4tehg0dz-ValheimWebMap
-    version: "2.1.6"
+    version: "2.1.7"
     directory: WebMap
-    sha256: 1ce6e3ac26b1b39e9be05d88db32efb454c273d544ced696f631476794052ef2
+    sha256: 1f084d111d05251db8eec261a138a69442579718f01b173dfec72697c2c3e945
 
   # Server, plus the admin's client.
   - name: JereKuusela-Server_devcommands
-    version: "1.116.0"
-    sha256: 3782b6d83922af5e40473e884beca0ac3fcc41c89848a2ae68773a0868f5fb97
+    version: "1.120.0"
+    sha256: 08c23ec1fa4206eeb340f5ec70a70cf750ee02478087ca5168e7772b085e64dc
   - name: JereKuusela-Upgrade_World
-    version: "1.87.0"
-    sha256: 48469359a4a5b31a27cd8f09f1bd1273c76d19e3ec0c104f318164e9a7263fd8
+    version: "1.91.0"
+    sha256: a3dcffa33731b118801728b713f0998a82e582e2c0f8caca1da7733c775d9fb0
 
   # Server, plus every client.
   - name: shudnal-ExtraSlots
-    version: "1.2.21"
-    sha256: 378a6f64cbfa31c4f9de8837e509b06b55667f7be6591d001a3ae3e12a8f3237
+    version: "1.2.25"
+    sha256: efbcac3707acb8ab9f5667b4ff5e80c2b43a065346dc232dc4602b7b7827aedb
   - name: MSchmoecker-MultiUserChest
     version: "0.6.2"
     sha256: 822233992ec47d43b134265e57b42b89682482fb884005c3b23aba98c0352949
@@ -246,23 +246,23 @@ valheim_mods:
     version: "1.0.0"
     sha256: 5559667affa4da8ff108afbb90d0bc09f4e04ddfea9c4758d0e881f820bf9288
   - name: OdinPlus-OdinHorse
-    version: "1.9.2"
-    sha256: 5a0b3d59f00aaf42ce085761dad1d2f5841745bcb408049c3c1aebf47c50da06
+    version: "1.9.5"
+    sha256: c4de5bb74692c5bd5cadd9ec7100e5f17072ee7d02829b328f333bad2996f46f
   - name: shudnal-LongshipUpgrades
     version: "1.0.24"
     sha256: b4aee2f70cf33ad2df5fe227f0293f9edab60ccf7bef0f588aa63cbe2973eba2
   - name: RandyKnapp-EpicLoot
-    version: "0.15.1"
-    sha256: bb42e85124ed7dc2f075ae6d0d534c7c97a300f0c99a651fc2e40a49a38dd4bc
+    version: "0.16.3"
+    sha256: d2d41c349452f32fcb2e79389de07544b468120d4d020b078d9a04133e32fda7
   - name: warpalicious-More_World_Locations_AIO
-    version: "5.2.2"
-    sha256: 70d2506fdf6c400224a4dcf4905905ad707b7e3e73724acda282094b86d94d57
+    version: "5.3.1"
+    sha256: 97404f074311c50429276d5f72e854c029e7e707aebd0bbb0372a7f8a82e9159
   - name: MidnightMods-StarLevelSystem
-    version: "1.27.0"
-    sha256: 44ea55fae6563fcd49db21c9b1a17c87dc604e33752710d026e2811258c35202
+    version: "1.37.1"
+    sha256: 2562d3f5a305a1223237fc137f823557cf01434734404bc13cc88780eb7a477b
   - name: shudnal-Seasons
-    version: "1.10.5"
-    sha256: 9d494fe48577b8efa3e8010791728825c7b05cc089b7a90b2cdee62ebfcdb0be
+    version: "1.11.0"
+    sha256: 03071003a50f9e9243c10ce3adf6cc5fe63ba1c61a2a891ebcc3f7cb45098580
   - name: shudnal-HipLantern
     version: "1.1.14"
     sha256: a4998a965a57e20629f6b224b85605441eece60d479b25dca3749e72a1c73835
@@ -273,14 +273,14 @@ valheim_mods:
     version: "1.0.5"
     sha256: 0de9b7ec8589cb7ff86bbb7341a755a4914cd4e4ef7e709606148b95ee4623fa
   - name: Xutz-ValheimCuisine
-    version: "2.3.2"
-    sha256: 0edca12820c94fc83d429109cd4cffd5a0d29c1100e718ff87a665c83b726ccb
+    version: "2.3.7"
+    sha256: fa1dbc52e2c8708331ed49789aa102bd841f850a3bd7d624fe324ff00931728b
   - name: TastyChickenLegs-RecyclePlus
     version: "1.3.9"
     sha256: abfe2feae28b706cc26f4222056fed4c73b0ac1e224ac161fce7c0bf84b8e5ca
   - name: TastyChickenLegs-DropMoreLoot
-    version: "1.2.9"
-    sha256: 44226254d6e348c911f588599614f42efa8cc7f224c52fe373257e74b5be2d75
+    version: "1.3.0"
+    sha256: 427f99c42d0e367e1fe8a2f20c8341c0f5c0d70454490a2ca96f0ab85d0d9f3b
   - name: Mydayyy-ServerSideMap
     version: "1.3.14"
     sha256: 3167faf600619c7d3fe4a6ca7678dd2a411c41e150e4c041bc32768714bbb9d4
@@ -288,16 +288,16 @@ valheim_mods:
     version: "1.0.10"
     sha256: ee8b90e41675b765bb544bd12e44f39c0d6db82be50ef79c8801c56cf18efa6f
   - name: OdinPlus-OdinArchitect
-    version: "1.9.3"
-    sha256: 6694e06829b4ea0e25ae1e076925a5c0723e8d93ecbd34cac59d1b3c1cee85f4
+    version: "1.9.6"
+    sha256: a96ff41c4a5987c2edaad0e50fd361468039d37c98482d3d71e9da72079f8604
   # Vanilla bug and performance fixes, no gameplay changes. Unlike
   # the rest of this group it does not turn away a client without
   # it - that player just misses the client-side half of the fixes.
   # If both sides have it their versions must match, which is why it
   # is pinned and in the profile like everything else here.
   - name: MidnightMods-ValheimCommunityPatch
-    version: "0.38.0"
-    sha256: 36cdf9a3eca4495f9ed63a34c79adcc74e2b4ccfdcc0444b9231787d9f1b068d
+    version: "0.52.1"
+    sha256: c610520db8f3c5586a463be6d3174c75ba83df53ebb7aa60768c3efc92463dac
   - name: MidnightMods-DvergerAutomation
     version: "0.12.4"
     sha256: e51972afc8a44ddcf60acf98af47be9d75f9c43ffb8986d7712fb96706e30276
