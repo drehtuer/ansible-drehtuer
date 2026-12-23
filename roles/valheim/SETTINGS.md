@@ -126,25 +126,13 @@ leave stack sizes in DropMoreLoot at its defaults.
 
 ### Base raids
 
-Three things make raids hard here, and they add up:
+Two things make raids hard here, and they add up:
 
 1. **More raids, by world modifier.** `-modifier raids more` in
    `valheim.server.args`. Change it to `default` or `less` in the
    repository and run the `valheim` playbook. Other values are `none`,
    `muchless` and `muchmore`.
-2. **High-level raiders (StarLevelSystem).** In `RaidSettings.yaml`,
-   for each raid under `Spawns`:
-   - `LevelMax`: the highest level a raider can have. `0` or missing
-     means the mod's general maximum level.
-   - `LevelMin`: the lowest level a raider can have.
-   - `UseRaidLevelSystem: false` together with
-     `CustomCreatureLevelUpChance` replaces the normal level-up chances
-     with your own, for that raid only.
-
-   Creature levels outside raids are in `LevelSettings.yaml`, mainly
-   `defaultCreatureLevelUpChance` and, per biome,
-   `biomeMaxLevelOverride`.
-3. **Seasons.** The Seasons mod also changes raids depending on the
+2. **Seasons.** The Seasons mod also changes raids depending on the
    season. Check its config if raids still get hard at certain times
    of year.
 
