@@ -38,7 +38,11 @@
 # the global prefix, because the provider can change the global one,
 # and a LAN machine only picks its ULA as the source towards the
 # tunnel's ULA if it has one - on a FRITZ!Box that means "Unique Local
-# Addresses: always assign".
+# Addresses: always assign". The box must also have IPv6 of its own:
+# with Internet > Account Information > IPv6 set to use the native
+# IPv4 connection (IPv6 through a tunnel over IPv4) it forwards the
+# tunnel's IPv6 into its LAN but drops the replies; "use native IPv6
+# connection" carries both ways.
 #
 # The one difference from new-peer.sh is where the device's private
 # key is born: there on the device, here on the controller. What comes
