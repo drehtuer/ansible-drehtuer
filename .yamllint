@@ -7,6 +7,9 @@ extends: default
 rules:
   line-length:
     max: 80
+  indentation:
+    spaces: 2
+    indent-sequences: true
   # GitHub Actions' `on:` key is not a boolean.
   truthy:
     allowed-values: ["true", "false"]
@@ -39,3 +42,6 @@ ignore: |
   vault/
   public/
   roles/sshd/keys/
+  roles/nsd/keys/
+  roles/wireguard/keys/
+  kvm/
