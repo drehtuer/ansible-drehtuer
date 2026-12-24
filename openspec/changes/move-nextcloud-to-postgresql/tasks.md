@@ -99,7 +99,15 @@
   - gpoddersync episode actions over 500 characters are present;
   - a file changed on the server reaches a connected desktop client at once (`notify_push` restarted by the procedure).
 
-- [ ] 4.3 Let one nightly backup run, then restore its PostgreSQL dump of Nextcloud on `yuggoth` with `pg_restore`. Verify: the restored instance starts and lists the same files and calendars.
+- [x] 4.3 Let one nightly backup run, then restore its PostgreSQL dump of Nextcloud on `yuggoth` with `pg_restore`. Verify: the restored instance starts and lists the same files and calendars.
+  - Verified 2026-12-24 with `nextcloud.dump` out of the scheduled restic snapshot `3c431ea2` (02:38), streamed from `carcosa` to `yuggoth` over ssh; its sha256 matches the dump on `carcosa`.
+  - **Target.** The rehearsal instance of 3.1, whose `config.php` and data subset come from production. Its database was dropped first, then restored with the command of `doc/BACKUP.adoc` (`pg_restore --create --dbname=postgres`, plus `--exit-on-error`): 11 s, no error.
+  - **Complete.** All 214 tables hold as many rows as the dump (692 314 in total).
+  - **Same as `carcosa`.** Hashes of the records older than the dump are identical in both directions: 35 125 user files (id, path, size, mtime), 15 calendars, 4031 calendar objects with their content, 156 contacts, 3669 gpoddersync actions. `occ dav:list-calendars` prints the same for all four accounts.
+  - **Running.** Nextcloud 35.0.4 starts on it. For all four accounts, the top-level file listing over WebDAV and the calendar objects over CalDAV match the database, and a file downloads in full from each of the two accounts whose files are on the lab. `db:add-missing-indices` finds nothing missing.
+  - **On a host with another name**, `occ notify_push:setup https://cloud.<domain>/push` has to run after the restore, because the push server's URL is in the database. All its self-tests pass afterwards.
+  - **Not covered:** `globals.sql` was not restored, since the lab's `nextcloud` role exists with its own password; and the contents of the two large accounts' files, which are not on the lab.
+  - `yuggoth` was put back to its disk snapshot from before the test.
 
 ## 5. Phase 4: remove MariaDB
 
