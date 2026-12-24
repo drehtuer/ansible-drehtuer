@@ -1,11 +1,11 @@
 ---
-# Repository hygiene checks, run by prek (https://prek.j178.dev).
+# Managed by ansible-github (lint). Changes made here are overwritten by the
+# next playbook run; change the template in roles/github_repo/templates/lint/
+# or the settings of this repository in group_vars/all/ instead.
 #
-# `repo: builtin` hooks are prek's own implementations: nothing to download
-# and nothing to pin. They run where the other linters do: on staged files
-# in .githooks/pre-commit, over every file in `invoke lint-hygiene` (part of
-# `invoke lint`) and in the hygiene job of .github/workflows/lint.yml. Like
-# the other linters they only report: the fixers run with `--check`.
+# Hooks run by prek (https://prek.j178.dev). `repo: builtin` hooks are prek's
+# own: nothing to download or pin. `prek install` sets up the git hook,
+# `prek run --all-files` checks everything.
 repos:
   - repo: builtin
     hooks:
@@ -29,7 +29,7 @@ repos:
       - id: detect-private-key
       - id: check-executables-have-shebangs
       - id: check-shebang-scripts-are-executable
-        exclude: \.j2$  # templates: the template task sets the deployed mode
+        exclude: "\\.j2$"
 
       # Syntax of data files.
       - id: check-yaml
@@ -43,6 +43,6 @@ repos:
       - id: check-toml
       - id: check-xml
 
-      # Changes go through a pull request. Only the git hook runs this one:
-      # `invoke lint` and CI also run on main, where it would always fail.
+      # Changes go through a pull request. CI skips this one: it also runs on
+      # pushes to main, where it would always fail.
       - id: no-commit-to-branch
