@@ -38,7 +38,12 @@ ktlint_function_naming_ignore_when_annotated_with = Composable
 
 # --- This repository only ---
 # Encrypted or generated: kept byte for byte.
-[{*.aes256,roles/sshd/files/moduli,roles/sshd/keys/**}]
+[*.aes256]
+indent_size = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+
+[roles/sshd/{files/moduli,keys/**}]
 indent_size = unset
 insert_final_newline = unset
 trim_trailing_whitespace = unset
