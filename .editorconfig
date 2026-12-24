@@ -37,6 +37,13 @@ ij_kotlin_allow_trailing_comma_on_call_site = true
 ktlint_function_naming_ignore_when_annotated_with = Composable
 
 # --- This repository only ---
+# Scripts, templates and service configuration use two spaces here.
+[*.{sh,j2,conf,cf,inc,sieve}]
+indent_size = 2
+
+[*.sh]
+max_line_length = 80
+
 # Encrypted or generated: kept byte for byte.
 [*.aes256]
 indent_size = unset
