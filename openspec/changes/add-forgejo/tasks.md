@@ -89,7 +89,7 @@
   - **Serials.** The secondaries served 2026122000, not the zone file's 2026120601, because the scheduled re-signing had raised the signed serial. The deploy signed both zones as 2026122200. `ns1.first-ns.de`, `robotns2.second-ns.de` and `robotns3.second-ns.com` serve 2026122200 for both zones, with the `git` CNAME and no `_smtp._tls`.
   - **Certificate.** The `http` run (`failed=0`) expanded the certificate. It was issued 2026-12-22 11:35 UTC, lists `git.drehtuer.net` and `git.drehtuer.de`, and nginx serves it.
   - **Public sites.** `drehtuer.net`, `drehtuer.de` and `cloud.drehtuer.net` still answer.
-- [ ] 7.2 Deploy to `carcosa` with `--hosts=production`: the `dns`, `forgejo`, `backup` and `monitoring` playbooks. Verify:
+- [x] 7.2 Deploy to `carcosa` with `--hosts=production`: the `dns`, `forgejo`, `backup` and `monitoring` playbooks. Verify:
   - from a WireGuard peer, `https://git.drehtuer.net/` serves the sign-in page with the shared certificate;
   - from the internet, the handshake for `git.drehtuer.net` is rejected;
   - on `carcosa` itself, `getent hosts git.drehtuer.net` returns `10.7.0.1`.
@@ -101,11 +101,13 @@
     - `www` through a tunnel address is refused.
     - Prometheus has `up{job="forgejo"}` 1, and no alert fires.
   - **From the internet:** a TLS handshake for `git.drehtuer.net` and `git.drehtuer.de` on `88.198.12.17` and `2a01:4f8:222:1fcb::2` gets alert 112 (unrecognized name), while `www` still gets the certificate.
-  - **Still open:**
-    - **The peer check:** loading `https://git.drehtuer.net/` from a real WireGuard peer, for example `Cthugha`. That needs the user.
-    - **`getent`:** unbound answers `10.7.0.1` / `fd9c:a40e:a2a8::1`, but systemd-resolved also asked the netplan link's Hetzner resolvers and took the first answer, so `getent` returned the public or the tunnel address at random. This also broke the dns spec's "No fallback resolver". #291 adds `Domains=~.` (verified on `hastur`); recheck `getent` once it is deployed to `carcosa`.
-- [ ] 7.3 After the next scheduled backup, confirm `/var/lib/forgejo` is in the snapshot, `forgejo` is `up` in Prometheus, and no alert fires.
-- [ ] 7.4 Reboot `carcosa` in a quiet hour and confirm nginx and Forgejo come back whether or not `wg0` is up first.
+  - **From a WireGuard peer (2026-12-24):** the user's workstation, on the LAN routed through the tunnel, resolves both names to `10.7.0.1` / `fd9c:a40e:a2a8::1` and gets the sign-in page (200) with a certificate that verifies, over IPv4 and IPv6. From the same machine the public addresses still reject the handshake for both names.
+  - **`getent` (2026-12-24):** before #291 was deployed it still returned the public or the tunnel address at random. `dns` was deployed from `main` fbc31db, after `yuggoth`: `resolvectl domain` shows `Global: ~.`, and 12 lookups in a row, each after a cache flush, returned only the tunnel addresses.
+  - **Forgejo 15.0.15 (2026-12-24):** `forgejo` deployed from the same commit. On `yuggoth` first, as an upgrade over 15.0.14: a repository created before it still clones and accepts a push. On `carcosa` the version is 15.0.15, both playbooks report `changed=0` in `check-drift` afterwards, and the checks above were made on this release.
+- [x] 7.3 After the next scheduled backup, confirm `/var/lib/forgejo` is in the snapshot, `forgejo` is `up` in Prometheus, and no alert fires.
+  - Verified 2026-12-24: the scheduled snapshots of 2026-12-23 and 2026-12-24 list `/var/lib/forgejo` and `/var/backups/postgresql`, which holds `forgejo.dump`. `up{job="forgejo"}` is 1, and was at every scrape of the two days before the upgrade. Only `Watchdog` fires; `UpgradesNotApplied` (six Ubuntu security updates) is pending and not Forgejo's.
+- [x] 7.4 Reboot `carcosa` in a quiet hour and confirm nginx and Forgejo come back whether or not `wg0` is up first.
+  - Verified with the reboot of 2026-12-24 04:02: nginx tested its configuration at 04:02:16, before `wg0` got its addresses at 04:02:18, and started at 04:02:32; `forgejo` started at 04:02:28 with no restart. No unit failed. nginx starting with `wg0` down altogether was verified on `hastur` (3.2), not on `carcosa`.
 
 ## Workflow follow-up
 
