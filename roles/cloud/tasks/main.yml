@@ -763,6 +763,15 @@
   # vhost reloads tests the old one.
   ansible.builtin.meta: flush_handlers
 
+- name: Wait for the push daemon to listen
+  # systemd reports it started before it has its port, and when the
+  # flush above has just restarted it the self-test below was faster:
+  # nginx answered 502 and the run failed.
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ cloud.push.port }}"
+    timeout: 30
+
 - name: Configure and self-test Client Push
   # Idempotent in effect: re-running re-verifies and rewrites the same
   # value. `changed_when: false` because it reports success either way
