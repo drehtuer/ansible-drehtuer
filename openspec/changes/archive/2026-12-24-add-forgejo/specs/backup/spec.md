@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Snapshot scope
-Each run SHALL snapshot every existing path in `backup.paths`: the database dump directory, `/home`, `/var/lib/rspamd/dkim`, `/etc/letsencrypt`, Nextcloud's `config` and `data` directories, Forgejo's data directory `/var/lib/forgejo` where Forgejo runs, and on production the Valheim world `/srv/valheim/config/worlds_local`, but not the Valheim server's own zip backups. A listed path that does not exist SHALL be skipped and logged; if none exists the run SHALL fail.
+Each run SHALL snapshot every existing path in `backup.paths`: the MariaDB and PostgreSQL dump directories, `/home`, `/var/lib/rspamd/dkim`, `/etc/letsencrypt`, Nextcloud's `config` and `data` directories, Forgejo's data directory `/var/lib/forgejo` where Forgejo runs, and on production the Valheim world `/srv/valheim/config/worlds_local`, but not the Valheim server's own zip backups. A listed path that does not exist SHALL be skipped and logged; if none exists the run SHALL fail.
 
 #### Scenario: Host without RSpamd
 - **GIVEN** `/var/lib/rspamd/dkim` does not exist on the host
