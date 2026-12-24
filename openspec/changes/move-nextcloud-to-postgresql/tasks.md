@@ -111,8 +111,8 @@
 
 ## 5. Phase 4: remove MariaDB
 
-- [ ] 5.1 `roles/database`: remove the MariaDB tasks, handlers, `templates/mysql/` and `database.mysql` from defaults, argument spec and every inventory copy; purge `mariadb-server`, `mariadb-client` and `python3-mysqldb`. Verify: `invoke lint` passes and `invoke test-static` renders.
-- [ ] 5.2 `roles/backup`:
+- [x] 5.1 `roles/database`: remove the MariaDB tasks, handlers, `templates/mysql/` and `database.mysql` from defaults, argument spec and every inventory copy; purge `mariadb-server`, `mariadb-client` and `python3-mysqldb`. Verify: `invoke lint` passes and `invoke test-static` renders.
+- [x] 5.2 `roles/backup`:
   - remove the MariaDB dump path from `templates/backup-run.sh.j2`, `templates/mariadb.cnf.j2`, `backup.mysql` and the credential check;
   - remove the leftover defaults file from `/etc/restic`;
   - order the unit after `postgresql.service` only;
@@ -120,21 +120,32 @@
 
   Verify: the rendered script passes `bash -n` in `invoke test-static`.
 
-- [ ] 5.3 `roles/monitoring`: remove the mysqld exporter, its account task, its scrape job, `mysql_up` from the `services` rules and `monitoring.exporters.mysqld` from defaults and inventories; uninstall `prometheus-mysqld-exporter`. Verify: `promtool check config` and `promtool check rules` pass in the role's validation.
-- [ ] 5.4 `roles/cloud`: remove the MariaDB branches, `cloud.mysql`, the `dbtype` guard, `mysql_db`-related tasks, `mariadb.service` from the `notify_push` unit, and `php-mysql` from `cloud_packages`. Removing a name from that list uninstalls nothing, so add an `apt` task with `state: absent` for `php-mysql` and the versioned `php<version>-mysql` it depends on, notifying the PHP-FPM reload. Verify: `invoke lint` passes, and after a run on `yuggoth` `php -m` no longer lists `pdo_mysql`, the push daemon is running, and Nextcloud still answers.
-- [ ] 5.5 Remove `ansible.mariadb` (or `community.mysql` and its `allowedVersions` rule in `.github/renovate.json5`, if `migrate-mysql-modules-to-ansible-mariadb` has not landed) from `requirements.yml`; delete `openspec/changes/migrate-mysql-modules-to-ansible-mariadb/` if it is still open. Verify: `invoke lint` passes, which includes `openspec validate --all --strict`.
-- [ ] 5.6 Update `doc/BACKUP.adoc` (restore order with `pg_restore`, no MariaDB) and any page naming MariaDB. Verify: `invoke docs` renders without warnings and `grep -ri mariadb doc/` finds only history notes.
-- [ ] 5.7 Run `invoke lint` and `invoke test-static`. Verify: both pass.
+- [x] 5.3 `roles/monitoring`: remove the mysqld exporter, its account task, its scrape job, `mysql_up` from the `services` rules and `monitoring.exporters.mysqld` from defaults and inventories; uninstall `prometheus-mysqld-exporter`. Verify: `promtool check config` and `promtool check rules` pass in the role's validation.
+- [x] 5.4 `roles/cloud`: remove the MariaDB branches, `cloud.mysql`, the `dbtype` guard, `mysql_db`-related tasks, `mariadb.service` from the `notify_push` unit, and `php-mysql` from `cloud_packages`. Removing a name from that list uninstalls nothing, so add an `apt` task with `state: absent` for `php-mysql` and the versioned `php<version>-mysql` it depends on, notifying the PHP-FPM reload. Verify: `invoke lint` passes, and after a run on `yuggoth` `php -m` no longer lists `pdo_mysql`, the push daemon is running, and Nextcloud still answers.
+- [x] 5.5 Remove `ansible.mariadb` (or `community.mysql` and its `allowedVersions` rule in `.github/renovate.json5`, if `migrate-mysql-modules-to-ansible-mariadb` has not landed) from `requirements.yml`; delete `openspec/changes/migrate-mysql-modules-to-ansible-mariadb/` if it is still open. Verify: `invoke lint` passes, which includes `openspec validate --all --strict`.
+- [x] 5.6 Update `doc/BACKUP.adoc` (restore order with `pg_restore`, no MariaDB) and any page naming MariaDB. Verify: `invoke docs` renders without warnings and `grep -ri mariadb doc/` finds only history notes.
+- [x] 5.7 Run `invoke lint` and `invoke test-static`. Verify: both pass.
 
 ## 6. Verification on the hosts
 
-- [ ] 6.1 Deploy `playbooks/database.yml`, `playbooks/backup.yml`, `playbooks/monitoring.yml` and `playbooks/cloud.yml` to `yuggoth` (`--hosts=yuggoth`). Verify:
+- [x] 6.1 Deploy `playbooks/database.yml`, `playbooks/backup.yml`, `playbooks/monitoring.yml` and `playbooks/cloud.yml` to `yuggoth` (`--hosts=yuggoth`). Verify:
   - nothing listens on 3306;
   - a backup run dumps only PostgreSQL;
   - `pg_up` is 1 and there is no `mysqld` job;
   - Nextcloud is healthy.
 
+  Verified 2026-12-25 on the rehearsal instance:
+  - **MariaDB:** nothing listens on 3306, the server and client packages are gone, and `/var/lib/mariadb` (512 MB) is still there. The purge deletes the data directory if the package's debconf question is answered with yes, so the role answers it with no first.
+  - **Backup:** a run through `backup.service` dumped `forgejo`, `nextcloud`, `postgres` and the globals, held Nextcloud in maintenance mode only while dumping, and took the snapshot without `/var/backups/mysql`. Maintenance mode used to sit in the MariaDB block; it now surrounds the PostgreSQL dump.
+  - **Monitoring:** `pg_up` is 1, there is no `mysql` job and no `MysqlDown` rule. The `mysql` job was called that, not `mysqld`.
+  - **Nextcloud:** 35.0.4 answers, `php -m` lists `pdo_pgsql` and no MySQL driver, and the push self-test passes. Its mount check is skipped on this instance because `oc_mounts` is empty, as it was in the backup of 2026-12-23.
+  - **Found on the way:** a changed `notify_push` unit restarted the daemon right before its self-test, which then failed with a 502. The role now waits for the port; a forced restart passed.
+  - `invoke check-drift` of the four playbooks reports only the deploy stamp.
+
 - [ ] 6.2 Take a final MariaDB dump on `carcosa` and keep it outside the host, then deploy the same playbooks to `carcosa` (`--hosts=production`). Verify: the same checks as 6.1, and `invoke check-drift` reports no change afterwards.
+  - The data directory there is `/var/lib/mysql`, because the host was upgraded from an older release. Check that it is still there after the `database` run.
+  - The `database` run restarts PostgreSQL once, for a changed comment in its drop-in. `playbooks/sshd.yml` has a changed comment too.
+  - `/var/backups/mysql` leaves the snapshot. Delete it and `/var/lib/mysql` by hand once the final dump is safe outside the host.
 
 ## Workflow follow-up
 
