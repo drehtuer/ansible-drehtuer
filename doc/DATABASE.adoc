@@ -1,7 +1,7 @@
 = Databases
 include::.attributes-page.adoc[]
 
-`roles/database` runs three servers side by side on every host: MariaDB (Nextcloud today), PostgreSQL (the services planned next — Forgejo, Artifact Keeper, and Nextcloud once it moves) and Redis. All three listen on loopback only, and the firewall opens none of their ports. The requirements are in `openspec/specs/database/spec.md`; this page covers how PostgreSQL is set up and the one operation that has to be done by hand when automation fails: moving the cluster to a new major after a release upgrade.
+`roles/database` runs two servers on every host: PostgreSQL (Nextcloud, Forgejo, and Artifact Keeper once it exists) and Redis. Both listen on loopback only, and the firewall opens none of their ports. The requirements are in `openspec/specs/database/spec.md`; this page covers how PostgreSQL is set up and the one operation that has to be done by hand when automation fails: moving the cluster to a new major after a release upgrade.
 
 == PostgreSQL
 
@@ -12,7 +12,7 @@ PostgreSQL comes from the Ubuntu archive, whatever major the release packages (1
 It owns two files of the packaged `main` cluster, and nothing else:
 
 `/etc/postgresql/<major>/main/conf.d/99-ansible.conf`::
-`listen_addresses` (`127.0.0.1,::1`), `port`, the socket directory and `password_encryption = scram-sha-256`. The packaged `postgresql.conf` ends with `include_dir = 'conf.d'`, so this drop-in wins without that file being edited, the same way `99-bind-address.cnf` works for MariaDB. A change restarts PostgreSQL.
+`listen_addresses` (`127.0.0.1,::1`), `port`, the socket directory and `password_encryption = scram-sha-256`. The packaged `postgresql.conf` ends with `include_dir = 'conf.d'`, so this drop-in wins without that file being edited. A change restarts PostgreSQL.
 
 `/etc/postgresql/<major>/main/pg_hba.conf`::
 Written in full: `peer` on the unix socket, `scram-sha-256` over TCP from `127.0.0.1/32` and `::1/128`, nothing else, and no `trust` line anywhere. `invoke test-static` asserts that on the rendered file. A change reloads PostgreSQL.
@@ -29,7 +29,7 @@ Written in full: `peer` on the unix socket, `scram-sha-256` over TCP from `127.0
 
 | The backup
 | socket, `peer`, as `postgres`
-| No credential to store, unlike the MariaDB dump. See xref:BACKUP.adoc[Backup].
+| No credential to store. See xref:BACKUP.adoc[Backup].
 
 | The metrics exporter
 | socket, `peer`, as `prometheus`
@@ -42,13 +42,17 @@ Written in full: `peer` on the unix socket, `scram-sha-256` over TCP from `127.0
 
 === Adding a database for a service
 
-Each role that needs a database creates its own, the way `roles/cloud` does for MariaDB today:
+Each role that needs a database creates its own, the way `roles/cloud` and `roles/forgejo` do:
 
 . `community.postgresql.postgresql_user` — the owner account, with a password vaulted per environment (`group_vars/production`, `group_vars/testlab`, and a fake one in `inventories/test`) and `NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION`.
 . `community.postgresql.postgresql_db` — the database, owned by that account.
 . `community.postgresql.postgresql_privs` — revoke `CONNECT` on it from `PUBLIC`, so the account reaches its own database and no other.
 
 All three run with `become: true`, `become_user: postgres` and `login_unix_socket: "{{ database.postgresql.socket_dir }}"`. The backup picks the new database up without any change, and the role adds its service to `upgrade.services_stopped`, so nothing writes to the cluster while a release upgrade moves it.
+
+== MariaDB
+
+Nextcloud ran on MariaDB until 2026-12-22, and `roles/database` removes that server now. The purge keeps the data directory (`/var/lib/mysql` on `carcosa`, `/var/lib/mariadb` on a host installed with 26.04), and the last dumps stay in `/var/backups/mysql`, which the backup no longer snapshots. Delete both by hand once a final dump is kept outside the host.
 
 [#cluster-move]
 == Moving the cluster to a new major by hand

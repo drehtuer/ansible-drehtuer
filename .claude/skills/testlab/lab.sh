@@ -67,7 +67,7 @@ PLAYBOOKS=(
 )
 
 # Units each role is expected to leave running, checked by `verify`.
-VERIFY_UNITS=(ssh cron ntpsec fail2ban nginx mariadb redis-server unbound docker postfix dovecot rspamd
+VERIFY_UNITS=(ssh cron ntpsec fail2ban nginx postgresql redis-server unbound docker postfix dovecot rspamd
               prometheus prometheus-alertmanager prometheus-node-exporter)
 # "port:address-fragment" - loopback-only services must NOT be on 0.0.0.0.
 # 4190 is ManageSieve, which is public in the same sense as 993: the

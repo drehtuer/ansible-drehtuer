@@ -7,7 +7,7 @@
 # alerts are generated, queued, retried and never sent - and the only
 # symptom is a Watchdog mail that does not arrive.
 #
-# `backup` needs MariaDB to dump and, where Nextcloud is present, an
+# `backup` needs PostgreSQL to dump and, where Nextcloud is present, an
 # `occ` to hold maintenance mode with. It also writes into
 # node_exporter's textfile directory, which `monitoring` owns - the
 # scripts skip writing when it is absent rather than failing, but

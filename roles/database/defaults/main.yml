@@ -1,21 +1,12 @@
 database:  # noqa: var-naming[no-role-prefix] - one dict per role
-  mysql:
-    ip4: 127.0.0.1
-    # Address MariaDB listens on. Loopback only: nothing outside
-    # this host has any business reaching the database directly.
-    bind_address: 127.0.0.1
-    socket: /var/run/mysqld/mysqld.sock
-    root:
-      user: root
-      password: ""
   # PostgreSQL, from the Ubuntu archive: whatever major the release
   # packages, patched by unattended-upgrades like everything else. The
-  # role installs it next to MariaDB and Redis and owns two files of
+  # role installs it next to Redis and owns two files of
   # the packaged `main` cluster: a conf.d drop-in for its settings and
   # pg_hba.conf in full.
   #
   # The account rule, for every role that needs a database here
-  # (forgejo, artifact-keeper, later cloud): the consuming role creates
+  # (cloud, forgejo, later artifact-keeper): the consuming role creates
   # its own database and an owner account with
   # community.postgresql.postgresql_db, postgresql_user and
   # postgresql_privs, run with `become_user: postgres` over the socket
@@ -31,7 +22,7 @@ database:  # noqa: var-naming[no-role-prefix] - one dict per role
     # Artifact Keeper supports nothing older. The role fails before
     # writing any PostgreSQL file when the archive's major is below it.
     min_major: 16
-    # Loopback only, both address families, like MariaDB and Redis.
+    # Loopback only, both address families, like Redis.
     listen_addresses:
       - 127.0.0.1
       - "::1"

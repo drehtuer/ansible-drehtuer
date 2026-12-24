@@ -49,13 +49,9 @@ Four failure modes, because they need different answers and a design that confla
 |===
 | Data | Tier | Rationale
 
-| MariaDB databases (dumps)
-| local + off-site
-| The metadata layer that makes the client-side file replica meaningful, and the *only* copy of calendars, contacts, shares and tags. See <<nextcloud-clients,the Nextcloud decision above>>.
-
 | PostgreSQL databases and globals (dumps)
 | local + off-site
-| Whatever the services on PostgreSQL keep there: Forgejo, and Artifact Keeper once it exists. Every database `pg_database` lists is dumped, so one added later needs no change here.
+| Nextcloud's is the metadata layer that makes the client-side file replica meaningful, and the *only* copy of calendars, contacts, shares and tags. See <<nextcloud-clients,the Nextcloud decision above>>. Forgejo's is here too, and Artifact Keeper's once it exists. Every database `pg_database` lists is dumped, so one added later needs no change here.
 
 | `/home/*` — including the Maildirs at `~/.mail`
 | local + off-site
@@ -270,19 +266,9 @@ If it is used, it should be **pull-based**: `nyarlathotep` runs restic against `
 
 A backup of a file that was being written is a file that will not restore. Each of these needs quiescing differently:
 
-* **MariaDB** — `mariadb-dump --single-transaction` per database to a dump directory, and let restic take the directory. Never back up a live `/var/lib/mysql`.
-+
-**This page originally specified a `unix_socket` account here, and the story is worth keeping straight.** The plan was to copy what `roles/monitoring` does for `mysqld-exporter`. That works there because the exporter runs as the *system* user `prometheus` and `unix_socket` authenticates by matching the two names; the backup script runs as root precisely so it can read `/home` and the DKIM keys, so the account it presents is `root@localhost`.
-
-At the time, `carcosa`'s `root@localhost` had been changed to password-only with the socket alternative removed, so a passwordless connection as root was refused and the dump could not have worked. The dump therefore takes an explicit credential from a `0600` file, read with `--defaults-extra-file` so it never reaches a command line where `ps` would show it.
-
-**The lab appeared to disagree, and the first explanation written here was wrong.** `yuggoth` succeeded not because it had no password but because it still carried Ubuntu's default: `mysql_native_password` with the placeholder `invalid`, which can never match, *OR* `unix_socket`, which matches the system root user. That is secure rather than open — the lab was right and production had drifted away from it.
-
-`roles/database` reconciles that on every run now, so both hosts carry socket *and* password and the socket path this section originally wanted exists on both. The credential file stays: it costs nothing and covers a caller that is not the system root user.
-
 * **PostgreSQL** — `pg_dump --format=custom` per database into `/var/backups/postgresql` (`<database>.dump`), plus `pg_dumpall --globals-only` (`globals.sql`) for the roles, their password hashes and memberships, which no per-database dump contains. Never back up a live `/var/lib/postgresql`.
 +
-No credential is involved. The dumps run as the system user `postgres` over the socket, which `pg_hba.conf` admits by `peer`, so `backup.postgresql` has nothing to vault. `pg_dump` is Debian's `pg_wrapper`, which runs the client of the cluster's own major: a dump from a different major's `pg_dump` can be refused on restore. Each dump is written to a `.tmp` name and renamed, and an empty database list fails the run, exactly as for MariaDB. `pg_dump` takes its own consistent snapshot, so no service has to be paused for it.
+No credential is involved. The dumps run as the system user `postgres` over the socket, which `pg_hba.conf` admits by `peer`, so `backup.postgresql` has nothing to vault. `pg_dump` is Debian's `pg_wrapper`, which runs the client of the cluster's own major: a dump from a different major's `pg_dump` can be refused on restore. Each dump is written to a `.tmp` name and renamed, and an empty database list fails the run. `pg_dump` takes its own consistent snapshot of a database; Nextcloud is still held in maintenance mode while the dumps run, and only then.
 
 == Retention and integrity
 
@@ -310,7 +296,7 @@ The ordering is the part that will cost time under pressure if it is not written
 . **Restore the DKIM keys before `spam.yml`.** `dkim_keygen.sh` skips a key that exists and generates one that does not — so running the role first silently rotates the keys under a published selector, and mail signs against records that no longer match.
 . **Restore `config/config.php` before `cloud.yml`.** The role runs `occ maintenance:install` on a host with no `config.php`. Running it first gives a *fresh instance*, and restoring the file afterwards is too late — the `instanceid` and `secret` will not match the database being restored.
 . **Restore the database**, then the Nextcloud data directory or a client re-sync, then `occ` repair as needed.
-. **Restore PostgreSQL globals before its databases**, and both before the playbook of the service that uses them. `globals.sql` creates the roles the dumps are owned by: `sudo -u postgres psql -f globals.sql` (the `postgres` role already exists, so its line errors harmlessly), then `sudo -u postgres pg_restore --create --dbname=postgres <database>.dump` for each. The custom format restores into the same or a newer major. Run the service's role afterwards: it finds its database and account present and changes only what differs.
+. **Restore PostgreSQL globals before its databases**, and both before the playbook of the service that uses them. `globals.sql` creates the roles the dumps are owned by: `sudo -u postgres psql -f globals.sql` (the `postgres` role already exists, so its line errors harmlessly), then `sudo -u postgres pg_restore --create --dbname=postgres <database>.dump` for each. The custom format restores into the same or a newer major. Run the service's role afterwards: it finds its database and account present and changes only what differs. Restoring Nextcloud on a host with another name also needs `occ notify_push:setup https://cloud.<domain>/push`, because the push server's address is in the database.
 . **Restore Forgejo after its database**: the `forgejo` dump (step above), then `/var/lib/forgejo`, then `playbooks/forgejo.yml`, then `sudo -u git forgejo doctor check --all --config /etc/forgejo/app.ini --work-path /var/lib/forgejo`. The dump is taken before the file snapshot, so a repository created in between is on disk without a database row, and `doctor` is what reports it.
 . **Retrain RSpamd** from the restored mail with `rspamd-train-bulk`, once and not twice.
 . **DNS last.** The zone is a hidden primary with hand-managed serials; bump them, and remember that a DS in the parent (once published) makes a key mismatch *bogus* rather than unsigned.

@@ -18,17 +18,9 @@ collections:
   # containers. Not used by any role.
   - name: community.docker
     version: 5.4.2
-  # The database role, and the roles that create their own database
-  # and user in it (cloud, monitoring). ansible.mariadb rather than
-  # ansible.mysql: the modules left community.mysql for ansible.mysql,
-  # which deprecated MariaDB support in 5.2.0 (removal in 6.0.0) in
-  # favour of this MariaDB-only clone, where they are named
-  # mariadb_* instead of mysql_*.
-  - name: ansible.mariadb
-    version: 6.0.3
   # The database role's PostgreSQL cluster, and the roles that create
-  # their own database and owner account in it (monitoring now; forgejo,
-  # artifact-keeper later), always as `become_user: postgres` over the
+  # their own database and owner account in it (cloud, forgejo,
+  # monitoring), always as `become_user: postgres` over the
   # socket, so no PostgreSQL superuser password exists anywhere.
   - name: community.postgresql
     version: 5.1.5
