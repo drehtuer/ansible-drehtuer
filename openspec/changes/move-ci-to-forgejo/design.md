@@ -72,7 +72,7 @@ This repository then holds no token for the review at all, which keeps two requi
 
 ansible-forgejo creates the bot account `agent` with write access to this repository and a branch protection rule on `agent/*`:
 - pushes allowed for `agent`;
-- protected file patterns `.forgejo/workflows/**;.github/**;.yamllint;.ansible-lint;pyproject.toml;.gitleaks.toml;.pre-commit-config.yaml`.
+- protected file patterns `.forgejo/workflows/**;.github/**;.yamllint;.ansible-lint;ruff.toml;pyproject.toml;.gitleaks.toml;.pre-commit-config.yaml`.
 
 A second rule on `main` allows no pushes except the owner's and requires the checks. Tags are protected so that only the owner creates them.
 

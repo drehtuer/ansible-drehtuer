@@ -69,18 +69,18 @@ options:
     default: present
 """
 
-URL = 'https://thunderstore.io/package/download/{ns}/{pkg}/{version}/'
+URL = "https://thunderstore.io/package/download/{ns}/{pkg}/{version}/"
 # Top-level archive folders with a meaning of their own. Matched
 # without regard to case, since packages ship both `plugins` and
 # `Plugins`. Anything else at the top level is plugin payload.
-OWNED = ('plugins', 'patchers')
-CONFIG = 'config'
+OWNED = ("plugins", "patchers")
+CONFIG = "config"
 # BepInEx folders a package could target that this module has no
 # mapping for. Fail rather than guess where they would have gone.
-UNSUPPORTED = ('core', 'monomod')
+UNSUPPORTED = ("core", "monomod")
 # Thunderstore's own metadata, which every package carries at its root
 # and BepInEx has no use for. Not staged.
-METADATA = ('manifest.json', 'icon.png', 'readme.md', 'changelog.md')
+METADATA = ("manifest.json", "icon.png", "readme.md", "changelog.md")
 # Staged files. The image re-applies its own BEPINEX_CONFIG_*_PERMISSIONS
 # to everything under /config/bepinex on start anyway.
 FILE_MODE = 0o644
@@ -91,287 +91,280 @@ LAYOUT = 2
 
 
 def sha256_file(path):
-  """Return the hex SHA-256 of a file."""
-  digest = hashlib.sha256()
-  with open(path, 'rb') as f:
-    for chunk in iter(lambda: f.read(1 << 20), b''):
-      digest.update(chunk)
-  return digest.hexdigest()
+    """Return the hex SHA-256 of a file."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def load_state(path):
-  """Return the recorded state for a package, or None."""
-  try:
-    with open(path) as f:
-      return json.load(f)
-  except FileNotFoundError:
-    return None
+    """Return the recorded state for a package, or None."""
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return None
 
 
 def split(info):
-  """
-  Return an archive member's path as a list of parts.
+    """
+    Return an archive member's path as a list of parts.
 
-  Empty for directories and Thunderstore metadata, which are not
-  staged.
-  """
-  name = info.filename.replace('\\', '/')
-  parts = [p for p in name.split('/') if p]
-  if name.endswith('/') or (len(parts) == 1 and parts[0].lower() in METADATA):
-    return []
-  if any(p in ('.', '..') for p in parts) or ':' in parts[0]:
-    raise ValueError(f'unsafe path in archive: {info.filename}')
-  return parts
+    Empty for directories and Thunderstore metadata, which are not
+    staged.
+    """
+    name = info.filename.replace("\\", "/")
+    parts = [p for p in name.split("/") if p]
+    if name.endswith("/") or (len(parts) == 1 and parts[0].lower() in METADATA):
+        return []
+    if any(p in (".", "..") for p in parts) or ":" in parts[0]:
+        raise ValueError(f"unsafe path in archive: {info.filename}")
+    return parts
 
 
 def unwrap(mapped, area, directory):
-  """
-  Drop the folder an archive's own `area` folder wraps everything in,
-  if that folder is named `directory`.
+    """
+    Drop the folder an archive's own `area` folder wraps everything in,
+    if that folder is named `directory`.
 
-  So that WebMap's plugins/WebMap/WebMap.dll stages as
-  plugins/WebMap/WebMap.dll rather than one level deeper. Deliberately
-  no broader than that: r2modman never unwraps, and a folder of any
-  other name may be one the mod looks for by name - More World
-  Locations ships plugins/Bundles/ and loads its assets from there.
-  Only what the archive put under `area/` itself counts; loose files
-  at its root, such as a LICENSE, land beside the unwrapped ones.
-  """
-  inner = [rel for _, a, rel, explicit in mapped if a == area and explicit]
-  if not inner or any(len(rel) < 2 or rel[0] != directory for rel in inner):
-    return mapped
-  return [
-    (i, a, rel[1:] if a == area and explicit else rel, explicit)
-    for i, a, rel, explicit in mapped
-  ]
+    So that WebMap's plugins/WebMap/WebMap.dll stages as
+    plugins/WebMap/WebMap.dll rather than one level deeper. Deliberately
+    no broader than that: r2modman never unwraps, and a folder of any
+    other name may be one the mod looks for by name - More World
+    Locations ships plugins/Bundles/ and loads its assets from there.
+    Only what the archive put under `area/` itself counts; loose files
+    at its root, such as a LICENSE, land beside the unwrapped ones.
+    """
+    inner = [rel for _, a, rel, explicit in mapped if a == area and explicit]
+    if not inner or any(len(rel) < 2 or rel[0] != directory for rel in inner):
+        return mapped
+    return [
+        (i, a, rel[1:] if a == area and explicit else rel, explicit)
+        for i, a, rel, explicit in mapped
+    ]
 
 
 def plan(archive, directory):
-  """
-  Map each file in the archive to (member, area, relative path).
+    """
+    Map each file in the archive to (member, area, relative path).
 
-  `area` is 'plugins', 'patchers' or 'config'.
-  """
-  mapped = []
-  for info in archive.infolist():
-    parts = split(info)
-    if not parts:
-      continue
-    top = parts[0].lower()
-    if len(parts) > 1 and top in UNSUPPORTED:
-      raise ValueError(f'no mapping for {parts[0]}/ in archive')
-    if len(parts) > 1 and top in OWNED + (CONFIG,):
-      mapped.append((info, top, parts[1:], True))
-    else:
-      mapped.append((info, 'plugins', parts, False))
-  for area in OWNED:
-    mapped = unwrap(mapped, area, directory)
-  return [(i, a, '/'.join(rel)) for i, a, rel, _ in mapped]
+    `area` is 'plugins', 'patchers' or 'config'.
+    """
+    mapped = []
+    for info in archive.infolist():
+        parts = split(info)
+        if not parts:
+            continue
+        top = parts[0].lower()
+        if len(parts) > 1 and top in UNSUPPORTED:
+            raise ValueError(f"no mapping for {parts[0]}/ in archive")
+        if len(parts) > 1 and top in OWNED + (CONFIG,):
+            mapped.append((info, top, parts[1:], True))
+        else:
+            mapped.append((info, "plugins", parts, False))
+    for area in OWNED:
+        mapped = unwrap(mapped, area, directory)
+    return [(i, a, "/".join(rel)) for i, a, rel, _ in mapped]
 
 
 def download(module, url, dest, expected):
-  """Fetch url into dest and verify its SHA-256."""
-  request = urllib.request.Request(
-    url, headers={'User-Agent': 'ansible-valheim'}
-  )
-  with urllib.request.urlopen(request, timeout=60) as r, open(dest, 'wb') as f:
-    shutil.copyfileobj(r, f, 1 << 20)
-  actual = sha256_file(dest)
-  if actual != expected:
-    module.fail_json(
-      msg=f'checksum mismatch for {url}: expected {expected}, got {actual}'
-    )
+    """Fetch url into dest and verify its SHA-256."""
+    request = urllib.request.Request(url, headers={"User-Agent": "ansible-valheim"})
+    with urllib.request.urlopen(request, timeout=60) as r, open(dest, "wb") as f:
+        shutil.copyfileobj(r, f, 1 << 20)
+    actual = sha256_file(dest)
+    if actual != expected:
+        module.fail_json(msg=f"checksum mismatch for {url}: expected {expected}, got {actual}")
 
 
 def remove_config(bepinex_dir, recorded, kept):
-  """Remove staged config files that are unchanged since staging."""
-  for rel, digest in recorded.items():
-    path = os.path.join(bepinex_dir, rel)
-    if not os.path.exists(path):
-      continue
-    if sha256_file(path) == digest:
-      os.unlink(path)
-    else:
-      kept.append(rel)
+    """Remove staged config files that are unchanged since staging."""
+    for rel, digest in recorded.items():
+        path = os.path.join(bepinex_dir, rel)
+        if not os.path.exists(path):
+            continue
+        if sha256_file(path) == digest:
+            os.unlink(path)
+        else:
+            kept.append(rel)
 
 
 def extract(module, p, zip_path, staged):
-  """Extract the archive into staged/<area>/, mapped by plan()."""
-  with zipfile.ZipFile(zip_path) as archive:
-    try:
-      files = plan(archive, p['directory'])
-    except ValueError as e:
-      module.fail_json(msg=f'{p["name"]}: {e}')
-    for info, area, rel in files:
-      dest = os.path.join(staged, area, rel)
-      os.makedirs(os.path.dirname(dest), exist_ok=True)
-      with archive.open(info) as src, open(dest, 'wb') as out:
-        shutil.copyfileobj(src, out)
-      os.chmod(dest, FILE_MODE)  # NOSONAR - see FILE_MODE
+    """Extract the archive into staged/<area>/, mapped by plan()."""
+    with zipfile.ZipFile(zip_path) as archive:
+        try:
+            files = plan(archive, p["directory"])
+        except ValueError as e:
+            module.fail_json(msg=f"{p['name']}: {e}")
+        for info, area, rel in files:
+            dest = os.path.join(staged, area, rel)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with archive.open(info) as src, open(dest, "wb") as out:
+                shutil.copyfileobj(src, out)
+            os.chmod(dest, FILE_MODE)  # NOSONAR - see FILE_MODE
 
 
 def swap_owned(p, staged, aside):
-  """
-  Replace the package's owned directories whole.
+    """
+    Replace the package's owned directories whole.
 
-  Two renames on one filesystem - the old tree aside, the new one in -
-  so a run that dies part way leaves a complete version in place, and
-  the next run, finding the state file not yet updated, redoes it.
-  """
-  owned = []
-  for area in OWNED:
-    target = os.path.join(p['bepinex_dir'], area, p['directory'])
-    source = os.path.join(staged, area)
-    if os.path.isdir(target):
-      os.rename(target, os.path.join(aside, area))
-    if os.path.isdir(source):
-      os.makedirs(os.path.dirname(target), exist_ok=True)
-      os.rename(source, target)
-      owned.append(os.path.join(area, p['directory']))
-  return owned
+    Two renames on one filesystem - the old tree aside, the new one in -
+    so a run that dies part way leaves a complete version in place, and
+    the next run, finding the state file not yet updated, redoes it.
+    """
+    owned = []
+    for area in OWNED:
+        target = os.path.join(p["bepinex_dir"], area, p["directory"])
+        source = os.path.join(staged, area)
+        if os.path.isdir(target):
+            os.rename(target, os.path.join(aside, area))
+        if os.path.isdir(source):
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            os.rename(source, target)
+            owned.append(os.path.join(area, p["directory"]))
+    return owned
 
 
 def merge_config(bepinex_dir, source_root, previous, kept):
-  """
-  Copy the package's config files into bepinex_dir.
+    """
+    Copy the package's config files into bepinex_dir.
 
-  A file is only overwritten if it is missing, already identical, or
-  unchanged since this module last wrote it. Returns the new record.
-  """
-  config = {}
-  for root, _, names in os.walk(source_root):
-    for name in names:
-      source = os.path.join(root, name)
-      rel = os.path.relpath(source, source_root)
-      target = os.path.join(bepinex_dir, rel)
-      digest = sha256_file(source)
-      if os.path.exists(target):
-        current = sha256_file(target)
-        if current not in (digest, previous.get(rel)):
-          kept.append(rel)
-          config[rel] = previous.get(rel, '')
-          continue
-      os.makedirs(os.path.dirname(target), exist_ok=True)
-      shutil.copyfile(source, target)
-      os.chmod(target, FILE_MODE)  # NOSONAR - see FILE_MODE
-      config[rel] = digest
-  # Files an older version shipped and this one does not.
-  remove_config(
-    bepinex_dir,
-    {k: v for k, v in previous.items() if k not in config},
-    kept,
-  )
-  return config
+    A file is only overwritten if it is missing, already identical, or
+    unchanged since this module last wrote it. Returns the new record.
+    """
+    config = {}
+    for root, _, names in os.walk(source_root):
+        for name in names:
+            source = os.path.join(root, name)
+            rel = os.path.relpath(source, source_root)
+            target = os.path.join(bepinex_dir, rel)
+            digest = sha256_file(source)
+            if os.path.exists(target):
+                current = sha256_file(target)
+                if current not in (digest, previous.get(rel)):
+                    kept.append(rel)
+                    config[rel] = previous.get(rel, "")
+                    continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copyfile(source, target)
+            os.chmod(target, FILE_MODE)  # NOSONAR - see FILE_MODE
+            config[rel] = digest
+    # Files an older version shipped and this one does not.
+    remove_config(
+        bepinex_dir,
+        {k: v for k, v in previous.items() if k not in config},
+        kept,
+    )
+    return config
 
 
 def install(module, p, state, state_file):
-  """Download, verify and stage the package; return the new state."""
-  ns, _, pkg = p['name'].partition('-')
-  url = URL.format(ns=ns, pkg=pkg, version=p['version'])
-  kept = []
-  # In state_dir, which is on the same filesystem as bepinex_dir -
-  # both are under config_dir - so swap_owned() can rename.
-  with tempfile.TemporaryDirectory(dir=p['state_dir']) as tmp:
-    zip_path = os.path.join(tmp, 'package.zip')
-    download(module, url, zip_path, p['sha256'])
-    staged = os.path.join(tmp, 'staged')
-    aside = os.path.join(tmp, 'aside')
-    os.makedirs(aside)
-    extract(module, p, zip_path, staged)
-    owned = swap_owned(p, staged, aside)
-    config = merge_config(
-      p['bepinex_dir'],
-      os.path.join(staged, CONFIG),
-      (state or {}).get('config', {}),
-      kept,
-    )
+    """Download, verify and stage the package; return the new state."""
+    ns, _, pkg = p["name"].partition("-")
+    url = URL.format(ns=ns, pkg=pkg, version=p["version"])
+    kept = []
+    # In state_dir, which is on the same filesystem as bepinex_dir -
+    # both are under config_dir - so swap_owned() can rename.
+    with tempfile.TemporaryDirectory(dir=p["state_dir"]) as tmp:
+        zip_path = os.path.join(tmp, "package.zip")
+        download(module, url, zip_path, p["sha256"])
+        staged = os.path.join(tmp, "staged")
+        aside = os.path.join(tmp, "aside")
+        os.makedirs(aside)
+        extract(module, p, zip_path, staged)
+        owned = swap_owned(p, staged, aside)
+        config = merge_config(
+            p["bepinex_dir"],
+            os.path.join(staged, CONFIG),
+            (state or {}).get("config", {}),
+            kept,
+        )
 
-  new_state = {
-    'name': p['name'],
-    'version': p['version'],
-    'sha256': p['sha256'],
-    'directory': p['directory'],
-    'layout': LAYOUT,
-    'owned': owned,
-    'config': config,
-  }
-  with open(state_file + '.tmp', 'w') as f:
-    json.dump(new_state, f, indent=2, sort_keys=True)
-  os.replace(state_file + '.tmp', state_file)
-  return new_state, kept
+    new_state = {
+        "name": p["name"],
+        "version": p["version"],
+        "sha256": p["sha256"],
+        "directory": p["directory"],
+        "layout": LAYOUT,
+        "owned": owned,
+        "config": config,
+    }
+    with open(state_file + ".tmp", "w") as f:
+        json.dump(new_state, f, indent=2, sort_keys=True)
+    os.replace(state_file + ".tmp", state_file)
+    return new_state, kept
 
 
 def remove_package(p, state, state_file, kept):
-  """Remove what a package staged, then its state file."""
-  for rel in state.get('owned', []):
-    shutil.rmtree(os.path.join(p['bepinex_dir'], rel), True)
-  remove_config(p['bepinex_dir'], state.get('config', {}), kept)
-  os.unlink(state_file)
+    """Remove what a package staged, then its state file."""
+    for rel in state.get("owned", []):
+        shutil.rmtree(os.path.join(p["bepinex_dir"], rel), True)
+    remove_config(p["bepinex_dir"], state.get("config", {}), kept)
+    os.unlink(state_file)
 
 
 def is_current(p, state):
-  """Report whether the recorded state already matches the request."""
-  if (
-    state is None
-    or state.get('layout') != LAYOUT
-    or any(state.get(k) != p[k] for k in ('version', 'sha256', 'directory'))
-  ):
-    return False
-  # A staged directory deleted by hand is drift, not convergence.
-  return all(
-    os.path.isdir(os.path.join(p['bepinex_dir'], rel))
-    for rel in state.get('owned', [])
-  )
+    """Report whether the recorded state already matches the request."""
+    if (
+        state is None
+        or state.get("layout") != LAYOUT
+        or any(state.get(k) != p[k] for k in ("version", "sha256", "directory"))
+    ):
+        return False
+    # A staged directory deleted by hand is drift, not convergence.
+    return all(os.path.isdir(os.path.join(p["bepinex_dir"], rel)) for rel in state.get("owned", []))
 
 
 def main():
-  """Run the module."""
-  module = AnsibleModule(
-    argument_spec={
-      'name': {'type': 'str', 'required': True},
-      'version': {'type': 'str'},
-      'sha256': {'type': 'str'},
-      'directory': {'type': 'str'},
-      'bepinex_dir': {'type': 'path', 'required': True},
-      'state_dir': {'type': 'path', 'required': True},
-      'state': {
-        'type': 'str',
-        'choices': ['present', 'absent'],
-        'default': 'present',
-      },
-    },
-    required_if=[('state', 'present', ('version', 'sha256'))],
-    supports_check_mode=True,
-  )
-  p = module.params
-  p['directory'] = p['directory'] or p['name']
-  if p['sha256']:
-    p['sha256'] = p['sha256'].lower()
-  if '-' not in p['name'] or '/' in p['directory']:
-    module.fail_json(msg='invalid package name or directory')
+    """Run the module."""
+    module = AnsibleModule(
+        argument_spec={
+            "name": {"type": "str", "required": True},
+            "version": {"type": "str"},
+            "sha256": {"type": "str"},
+            "directory": {"type": "str"},
+            "bepinex_dir": {"type": "path", "required": True},
+            "state_dir": {"type": "path", "required": True},
+            "state": {
+                "type": "str",
+                "choices": ["present", "absent"],
+                "default": "present",
+            },
+        },
+        required_if=[("state", "present", ("version", "sha256"))],
+        supports_check_mode=True,
+    )
+    p = module.params
+    p["directory"] = p["directory"] or p["name"]
+    if p["sha256"]:
+        p["sha256"] = p["sha256"].lower()
+    if "-" not in p["name"] or "/" in p["directory"]:
+        module.fail_json(msg="invalid package name or directory")
 
-  state_file = os.path.join(p['state_dir'], p['name'] + '.json')
-  state = load_state(state_file)
-  result = {'changed': False, 'name': p['name'], 'kept': []}
+    state_file = os.path.join(p["state_dir"], p["name"] + ".json")
+    state = load_state(state_file)
+    result = {"changed": False, "name": p["name"], "kept": []}
 
-  if p['state'] == 'absent':
-    if state is None:
-      module.exit_json(**result)
-    result['changed'] = True
+    if p["state"] == "absent":
+        if state is None:
+            module.exit_json(**result)
+        result["changed"] = True
+        if not module.check_mode:
+            remove_package(p, state, state_file, result["kept"])
+        module.exit_json(**result)
+
+    result["version"] = p["version"]
+    if is_current(p, state):
+        module.exit_json(**result)
+
+    result["changed"] = True
+    result["previous_version"] = (state or {}).get("version")
     if not module.check_mode:
-      remove_package(p, state, state_file, result['kept'])
+        _, result["kept"] = install(module, p, state, state_file)
     module.exit_json(**result)
 
-  result['version'] = p['version']
-  if is_current(p, state):
-    module.exit_json(**result)
 
-  result['changed'] = True
-  result['previous_version'] = (state or {}).get('version')
-  if not module.check_mode:
-    _, result['kept'] = install(module, p, state, state_file)
-  module.exit_json(**result)
-
-
-if __name__ == '__main__':
-  main()
+if __name__ == "__main__":
+    main()

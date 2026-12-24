@@ -1,7 +1,7 @@
 # Runs the same linters as `invoke lint`, on the committed state,
 # including the AsciiDoc structural check (`invoke lint-docs`), which
 # the pre-commit hook does not run. See .yamllint, .ansible-lint and
-# pyproject.toml for the rules; the shell and docs jobs carry their
+# ruff.toml for the rules; the shell and docs jobs carry their
 # own reasoning inline.
 #
 # Every job runs in the shared `ansible` build container, the image the

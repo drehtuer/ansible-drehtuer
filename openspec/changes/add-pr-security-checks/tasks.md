@@ -7,7 +7,7 @@
 
 ## 2. Python rule sets and Checkov (this repository)
 
-- [ ] 2.1 Add `"S"` and `"C90"` to `[tool.ruff.lint] select` in `pyproject.toml`, fixing findings or suppressing them inline with a reason. Verify: `invoke lint-python` passes, and every `# noqa: S…` line carries a reason.
+- [ ] 2.1 Add `"S"` and `"C90"` to `[lint] select` in `ruff.toml`, through this repository's settings in ansible-github, fixing findings or suppressing them inline with a reason. Verify: `invoke lint-python` passes, and every `# noqa: S…` line carries a reason.
 - [ ] 2.2 Add `checkov` to `pyproject.toml` and refresh `uv.lock`. Verify: `uv sync --frozen --no-build` installs it from wheels; if a dependency has no wheel, stop and ask before adding a `no-binary-package` exception.
 
 ## 3. Opengrep rules (this repository)

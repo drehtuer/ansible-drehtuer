@@ -26,7 +26,7 @@ The Forgejo bot account `agent` SHALL be able to push only branches matching `ag
 - **THEN** Forgejo rejects the push, because a catch-all protection rule lets only the owner push branches that no other rule names, and no workflow run starts
 
 ### Requirement: Gate files are protected from agent pushes
-A push to an `agent/*` branch that adds, changes or deletes `.forgejo/workflows/**`, `.github/**`, `.yamllint`, `.ansible-lint`, `pyproject.toml`, `.gitleaks.toml` or `.pre-commit-config.yaml` SHALL be rejected by Forgejo's protected file patterns, so a changed workflow never runs.
+A push to an `agent/*` branch that adds, changes or deletes `.forgejo/workflows/**`, `.github/**`, `.yamllint`, `.ansible-lint`, `ruff.toml`, `pyproject.toml`, `.gitleaks.toml` or `.pre-commit-config.yaml` SHALL be rejected by Forgejo's protected file patterns, so a changed workflow never runs.
 
 #### Scenario: Agent adds a workflow
 - **WHEN** `agent` pushes a branch that adds `.forgejo/workflows/exfil.yml`
