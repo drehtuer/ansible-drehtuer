@@ -9,10 +9,10 @@
 # credential unreadable, so it is never rotated casually.
 forgejo:
   # renovate: datasource=gitea-releases depName=forgejo/forgejo
-  version: "15.0.14"
+  version: "15.0.15"
   checksums:
-    amd64: 94196168d6cbe0046450f480160a2025d8f310a0da9f67c275e6db2ee8855031
-    arm64: decd7162787847251e44c2932475f4ea8307adc0e91208946a43bdb8b0c3f6c8
+    amd64: aa6bd5f5705836f849205bf9784a57e6beb44320b6ba3f0cb7c6174ca7d64921
+    arm64: f3b2e1c7a34166289f7f4f487eddb44821e08b49460ce53aac37843be40f044d
   binary: /usr/local/bin/forgejo
   user: git
   group: git
