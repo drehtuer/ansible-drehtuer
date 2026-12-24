@@ -21,7 +21,7 @@ The role SHALL write the repository password to `backup.password_file`, `root:ro
 - **THEN** the file is removed
 
 ### Requirement: Snapshot scope
-Each run SHALL snapshot every existing path in `backup.paths`: the PostgreSQL dump directory, `/home`, `/var/lib/rspamd/dkim`, `/etc/letsencrypt`, Nextcloud's `config` and `data` directories, and on production the Valheim world `/srv/valheim/config/worlds_local`, but not the Valheim server's own zip backups. A listed path that does not exist SHALL be skipped and logged; if none exists the run SHALL fail.
+Each run SHALL snapshot every existing path in `backup.paths`: the PostgreSQL dump directory, `/home`, `/var/lib/rspamd/dkim`, `/etc/letsencrypt`, Nextcloud's `config` and `data` directories, Forgejo's data directory `/var/lib/forgejo` where Forgejo runs, and on production the Valheim world `/srv/valheim/config/worlds_local`, but not the Valheim server's own zip backups. A listed path that does not exist SHALL be skipped and logged; if none exists the run SHALL fail.
 
 #### Scenario: Host without RSpamd
 - **GIVEN** `/var/lib/rspamd/dkim` does not exist on the host
@@ -31,6 +31,11 @@ Each run SHALL snapshot every existing path in `backup.paths`: the PostgreSQL du
 #### Scenario: Nothing to back up
 - **WHEN** none of the listed paths exists
 - **THEN** the run fails without taking a snapshot
+
+#### Scenario: Forgejo repositories
+- **GIVEN** Forgejo runs on the host
+- **WHEN** the backup runs
+- **THEN** the snapshot contains the repositories, LFS objects and attachments under `/var/lib/forgejo`, and its database is in the dump directory from the same run
 
 ### Requirement: Dumps before the snapshot
 Database dumps SHALL complete before the restic snapshot is taken, and the snapshot SHALL read the dump files, never a live `/var/lib/postgresql`.

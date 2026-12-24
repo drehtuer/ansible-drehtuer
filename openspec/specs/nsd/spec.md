@@ -212,7 +212,7 @@ The role SHALL NOT publish or require a DS record; that is a manual registrar st
 - **THEN** validating resolvers treat it as unsigned and signature expiry has no effect on resolution
 
 ### Requirement: Both zones offer the same names
-Each zone in `nsd.zones` SHALL carry apex A and AAAA records for this host and the subdomains the host serves for every domain (`www`, `cloud`, `mail`, `spam`, `status`, `f2b`, `valheim`, `weblog`, `mta-sts`). `mail` SHALL be an A/AAAA pair, never a CNAME, because it is the MX target; the others SHALL be CNAMEs to the apex.
+Each zone in `nsd.zones` SHALL carry apex A and AAAA records for this host and the subdomains the host serves for every domain (`www`, `cloud`, `mail`, `spam`, `status`, `f2b`, `valheim`, `weblog`, `mta-sts`, `git`). `mail` SHALL be an A/AAAA pair, never a CNAME, because it is the MX target; the others SHALL be CNAMEs to the apex. A name served over WireGuard only, such as `git`, is still published, because certbot validates it over the public address.
 
 #### Scenario: Adding a served subdomain
 - **WHEN** a new subdomain is served for every domain

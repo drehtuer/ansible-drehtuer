@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Take nightly restic snapshots of the state a playbook run cannot reproduce — database dumps, home directories and Maildirs, the secrets generated on the host, Nextcloud's configuration and data — verify the repository on a schedule, and report the outcome as metrics. The decisions behind the scope and the restore order are recorded in `doc/BACKUP.adoc`.
+Take nightly restic snapshots of the state a playbook run cannot reproduce — database dumps, home directories and Maildirs, the secrets generated on the host, Nextcloud's configuration and data, Forgejo's data — verify the repository on a schedule, and report the outcome as metrics. The decisions behind the scope and the restore order are recorded in `doc/BACKUP.adoc`.
 
 ## Requirements
 
@@ -44,7 +44,7 @@ The repository SHALL be local to the host (`/var/backups/restic`), covering a ba
 - **THEN** the local repository is lost with it, and recovery relies on whatever exists outside the host
 
 ### Requirement: Snapshot scope
-Each run SHALL snapshot every existing path in `backup.paths`: the MariaDB and PostgreSQL dump directories, `/home`, `/var/lib/rspamd/dkim`, `/etc/letsencrypt`, Nextcloud's `config` and `data` directories, and on production the Valheim world `/srv/valheim/config/worlds_local`, but not the Valheim server's own zip backups. A listed path that does not exist SHALL be skipped and logged; if none exists the run SHALL fail.
+Each run SHALL snapshot every existing path in `backup.paths`: the MariaDB and PostgreSQL dump directories, `/home`, `/var/lib/rspamd/dkim`, `/etc/letsencrypt`, Nextcloud's `config` and `data` directories, Forgejo's data directory `/var/lib/forgejo` where Forgejo runs, and on production the Valheim world `/srv/valheim/config/worlds_local`, but not the Valheim server's own zip backups. A listed path that does not exist SHALL be skipped and logged; if none exists the run SHALL fail.
 
 #### Scenario: Host without RSpamd
 - **GIVEN** `/var/lib/rspamd/dkim` does not exist on the host
@@ -55,12 +55,21 @@ Each run SHALL snapshot every existing path in `backup.paths`: the MariaDB and P
 - **WHEN** none of the listed paths exists
 - **THEN** the run fails without taking a snapshot
 
+#### Scenario: Forgejo repositories
+- **GIVEN** Forgejo runs on the host
+- **WHEN** the backup runs
+- **THEN** the snapshot contains the repositories, LFS objects and attachments under `/var/lib/forgejo`, and its database is in the dump directory from the same run
+
 ### Requirement: Excludes
-The snapshot SHALL exclude the patterns in `backup.excludes` via `backup.exclude_file`: Dovecot's rebuildable `dovecot.index*` and `dovecot.list.index*`, Nextcloud previews, per-user cache and uploads, and Nextcloud's own log. `dovecot-uidlist` and `dovecot-keywords` SHALL NOT be excluded, since losing them makes clients re-download every message and loses message keywords.
+The snapshot SHALL exclude the patterns in `backup.excludes` via `backup.exclude_file`: Dovecot's rebuildable `dovecot.index*` and `dovecot.list.index*`, Nextcloud previews, per-user cache and uploads, Nextcloud's own log, and Forgejo's rebuildable search indexers, its queues and its sessions. `dovecot-uidlist` and `dovecot-keywords` SHALL NOT be excluded, since losing them makes clients re-download every message and loses message keywords.
 
 #### Scenario: Restored Maildir
 - **WHEN** a Maildir is restored from a snapshot
 - **THEN** its `dovecot-uidlist` and `dovecot-keywords` are present and its index files are not
+
+#### Scenario: Restored Forgejo data
+- **WHEN** `/var/lib/forgejo` is restored from a snapshot
+- **THEN** repositories, LFS objects and attachments are present and the indexers are rebuilt by Forgejo on start
 
 ### Requirement: Every database is dumped
 With `backup.mysql.enabled` the run SHALL dump every database the server lists except `backup.mysql.skip_databases` (`information_schema`, `performance_schema`, `sys`) — the `mysql` database included, since it holds the grants — each with `mariadb-dump --single-transaction --routines --events --databases`, gzipped to a temporary name and renamed into `backup.mysql.dump_dir` (`0700`), so an interrupted dump never leaves a truncated file.
