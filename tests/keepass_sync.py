@@ -92,7 +92,7 @@ def database_for(path: str) -> str:
     return "carcosa"
 
 
-def repo_secrets() -> tuple[dict[str, list[tuple[str, str, bool]]], dict]:
+def read_vaulted() -> tuple[dict[str, list[tuple[str, str, bool]]], dict]:
     """
     Decrypt every vault secret of the repository.
 
@@ -261,7 +261,7 @@ def main() -> int:
         parser.error(f"unknown database: {', '.join(sorted(unknown))}")
     if not shutil.which("keepassxc-cli"):
         raise SystemExit("keepassxc-cli not found: run this in the Dev Container")
-    layout, values = repo_secrets()
+    layout, values = read_vaulted()
     pending = 0
     for name in args.databases or DATABASES:
         path = args.dir / f"{name}.kdbx"
