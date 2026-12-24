@@ -89,7 +89,7 @@ Use `git commit --no-verify` to bypass it for a single commit.
 * *On every push to `main` and every pull request*, via `.github/workflows/lint.yml` — the tests in `.github/workflows/test.yml`, a SonarCloud scan in `.github/workflows/sonar.yml` and the secret and SSH key checks in `.github/workflows/security.yml` run alongside it.
 
 
-Editor-side formatting is described in `.editorconfig`, which mirrors the same rules (two spaces for YAML, four for Python, final newline, no trailing whitespace). VS Code needs the EditorConfig extension for it to take effect; it is installed by the Dev Container.
+Editor-side formatting is described in `.editorconfig`, which mirrors the same rules: four spaces and 100 columns for Python; two spaces for YAML, shell scripts, templates and service configuration, with shell scripts at 80 columns; a final newline and no trailing whitespace. `.editorconfig`, `.yamllint`, `.ansible-lint`, `ruff.toml` and `.pre-commit-config.yaml` are written by https://github.com/drehtuer/ansible-github[ansible-github^], so change them there: an edit made here is overwritten. VS Code needs the EditorConfig extension for it to take effect; it is installed by the Dev Container.
 
 == Dependency updates
 

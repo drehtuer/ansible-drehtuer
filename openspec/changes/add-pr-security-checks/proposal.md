@@ -13,7 +13,7 @@ The existing lint stack (ruff, shellcheck, ansible-lint, yamllint, actionlint, z
 
 ## What Changes
 
-- **ruff**: add the `S` (flake8-bandit) and `C90` (mccabe) rule sets to `[tool.ruff.lint] select` in `pyproject.toml`. Fix the findings in the code, or suppress them inline with the reason next to the suppression.
+- **ruff**: add the `S` (flake8-bandit) and `C90` (mccabe) rule sets to `[lint] select` in `ruff.toml`, through this repository's settings in ansible-github, which writes that file. Fix the findings in the code, or suppress them inline with the reason next to the suppression.
 - **Checkov** with `--framework ansible`: security rules for the playbooks and roles. It comes from PyPI through `uv.lock`, so it must install under `uv sync --frozen --no-build` (wheels only). Check that before relying on it.
 - **Opengrep** (the LGPL fork of Semgrep CE):
   - a curated subset of the Semgrep registry rules, whose licence allows internal use;
@@ -44,7 +44,7 @@ None.
 
 ## Impact
 
-- `pyproject.toml`, `uv.lock`, `tasks.py`, `.githooks/pre-commit`, `.github/workflows/lint.yml` (or a new workflow), and the repository's own Opengrep rules (for example under `tests/opengrep/`).
+- `ruff.toml` (through ansible-github), `pyproject.toml`, `uv.lock`, `tasks.py`, `.githooks/pre-commit`, `.github/workflows/lint.yml` (or a new workflow), and the repository's own Opengrep rules (for example under `tests/opengrep/`).
 - `dependency-review.yml` and branch protection are managed by ansible-github: removing the workflow and adding the required check happen there.
 - **Open: where three of the tools come from.**
   - ruff and Checkov are Python packages on PyPI, so `uv.lock` pins them like every other tool here.

@@ -32,7 +32,7 @@ Agents push branches in this same repository, so any workflow on such a branch r
   - `main` requires the lint, test, security, pull-request security and gate-integrity checks; only the owner merges.
   - Tags are protected.
   - A catch-all rule lets only the owner push branches no other rule names, so `agent` cannot step outside `agent/*`.
-  - Protected file patterns on `agent/*` cover `.forgejo/workflows/**`, `.github/**`, `.yamllint`, `.ansible-lint`, `pyproject.toml`, `.gitleaks.toml` and `.pre-commit-config.yaml`.
+  - Protected file patterns on `agent/*` cover `.forgejo/workflows/**`, `.github/**`, `.yamllint`, `.ansible-lint`, `ruff.toml`, `pyproject.toml`, `.gitleaks.toml` and `.pre-commit-config.yaml`.
   - A gate-integrity check fails any pull request from an `agent/*` branch that changes those files, `tasks.py`, `.githooks/**` or `tests/**`, as a second line behind the push rule. Pull requests from other branches (the owner's, Renovate's) pass it.
   - No protection rule trusts Forgejo's automatic job token: a pull request job from a branch of this repository may hold it with write access.
 - **Rule: a job that holds a secret never runs code from a ref other than `main`.** Protecting the workflow files alone is not enough, because workflows run repository code (`tasks.py`, the hooks, scripts).

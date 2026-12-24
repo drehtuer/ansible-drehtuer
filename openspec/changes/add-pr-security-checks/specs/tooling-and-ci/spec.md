@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Security checks over the whole repository
-`invoke lint` SHALL run, as `lint-security`, ruff with the `S` (flake8-bandit) and `C90` (mccabe) rule sets selected in `pyproject.toml`, Checkov with the Ansible framework, and Opengrep with the repository's own rule files. The whole repository SHALL pass them, like every other linter: a finding is fixed in the code or suppressed inline with its reason.
+`invoke lint` SHALL run, as `lint-security`, ruff with the `S` (flake8-bandit) and `C90` (mccabe) rule sets selected in `ruff.toml`, Checkov with the Ansible framework, and Opengrep with the repository's own rule files. The whole repository SHALL pass them, like every other linter: a finding is fixed in the code or suppressed inline with its reason.
 
 #### Scenario: Shell injection in a helper script
 - **WHEN** a tracked Python file calls `subprocess.run(..., shell=True)` without a suppression

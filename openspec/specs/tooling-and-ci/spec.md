@@ -50,7 +50,7 @@ The container user SHALL be `builder`, with a single `sudo` rule, `sudo host-acc
 - **THEN** `clean` runs first and empties `log/*.log`
 
 ### Requirement: Enforced linting
-The whole repository SHALL pass `yamllint --strict`, `ansible-lint` at the `production` profile, `ruff` check and format, `shellcheck` at its default severity, `actionlint`, `zizmor --offline`, the prek hygiene hooks of `.pre-commit-config.yaml`, `asciidoctor` with `--failure-level=WARN`, and `openspec validate --all --strict`. A finding SHALL be fixed in the code; a rule SHALL only be relaxed where it is wrong for this repository, with a comment saying why.
+The whole repository SHALL pass `yamllint --strict`, `ansible-lint` at the `production` profile, `ruff` check and format, `shellcheck` at its default severity, `actionlint`, `zizmor --offline`, the prek hygiene hooks of `.pre-commit-config.yaml`, `asciidoctor` with `--failure-level=WARN`, and `openspec validate --all --strict`. A finding SHALL be fixed in the code; a rule SHALL only be relaxed where it is wrong for this repository, with the reason stated next to the suppression or setting.
 
 #### Scenario: Running all linters
 - **WHEN** `invoke lint` runs
@@ -59,6 +59,13 @@ The whole repository SHALL pass `yamllint --strict`, `ansible-lint` at the `prod
 #### Scenario: Automatic fixes
 - **WHEN** `invoke lint --fix` runs
 - **THEN** the linters that can fix findings themselves apply them, and the others run unchanged
+
+### Requirement: Shared linter configuration
+`.editorconfig`, `.yamllint`, `.ansible-lint`, `ruff.toml` and `.pre-commit-config.yaml` SHALL be written by ansible-github and changed there, not in this repository. What differs for this repository SHALL be one of its settings in ansible-github.
+
+#### Scenario: A rule that differs here
+- **WHEN** this repository needs another value than the shared one, such as two spaces in shell scripts
+- **THEN** it is set in this repository's settings in ansible-github, and the next run writes it into the file here
 
 ### Requirement: Linting runs in three places
 The same checks SHALL run through `invoke lint`, through the `.githooks/pre-commit` hook on staged files (enabled per clone with `invoke install-hooks`), and in `.github/workflows/lint.yml` on pushes to `main` and on pull requests. A commit made on the host SHALL re-run the hook inside the Dev Container.
