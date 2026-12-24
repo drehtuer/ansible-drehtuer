@@ -8,7 +8,7 @@
 
     * the scrape - Prometheus reached the exporter (`up`),
     * the service's own report - the exporter reached what it exports
-      (`nginx_up`, `mysql_up`, `pg_up`, `redis_up`, `postfix_up`),
+      (`nginx_up`, `pg_up`, `redis_up`, `postfix_up`),
     * the probe - the name answers correctly from a client's side of
       the socket (`probe_success`).
 
@@ -52,9 +52,6 @@
 {% set self_report = [] %}
 {% if monitoring.exporters.nginx.enabled %}
 {%   set _ = self_report.append(('nginx_up', 'nginx')) %}
-{% endif %}
-{% if monitoring.exporters.mysqld.enabled %}
-{%   set _ = self_report.append(('mysql_up', 'MariaDB')) %}
 {% endif %}
 {% if monitoring.exporters.postgres.enabled %}
 {%   set _ = self_report.append(('pg_up', 'PostgreSQL')) %}
@@ -216,7 +213,7 @@
       "id": 4,
       "type": "state-timeline",
       "title": "What each service says about itself",
-      "description": "The exporter reached the service and got an answer - a stronger statement than the scrape above, and the series NginxDown, MysqlDown, RedisDown, PostfixDown and WireGuardDown alert on. Dovecot and RSpamd are absent on purpose: they export their own metrics, so for those two the scrape is already this question. WireGuard is here rather than among the probes because nothing can probe it from outside: a tunnel that answers an unauthenticated packet is a tunnel with a fault.",
+      "description": "The exporter reached the service and got an answer - a stronger statement than the scrape above, and the series NginxDown, PostgresDown, RedisDown, PostfixDown and WireGuardDown alert on. Dovecot and RSpamd are absent on purpose: they export their own metrics, so for those two the scrape is already this question. WireGuard is here rather than among the probes because nothing can probe it from outside: a tunnel that answers an unauthenticated packet is a tunnel with a fault.",
       "datasource": {{ ds }},
       "gridPos": {"h": 8, "w": 24, "x": 0, "y": 13},
       "options": {

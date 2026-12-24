@@ -1,127 +1,43 @@
-- name: Install mariaDB
+- name: Check whether MariaDB is still installed
+  ansible.builtin.stat:
+    path: /var/lib/dpkg/info/mariadb-server.postrm
+  register: database_mariadb_postrm
+- name: Keep MariaDB's databases when it is purged
+  # The purge below deletes the data directory if this question is
+  # answered with yes. No is the package's default; it is set here
+  # because nothing brings the data back if a host has it otherwise.
+  # The directory is /var/lib/mariadb, or /var/lib/mysql on a host
+  # upgraded from an older release. It is deleted by hand, once a last
+  # dump of it is kept somewhere else.
+  ansible.builtin.debconf:
+    name: mariadb-server
+    question: mariadb-server/postrm_remove_databases
+    value: "false"
+    vtype: boolean
+  when: database_mariadb_postrm.stat.exists
+- name: Remove MariaDB
+  # Nextcloud was its last user and runs on PostgreSQL now. Purged, so
+  # that its configuration goes too.
+  #
+  # The -core packages are named because nothing would remove them
+  # otherwise. The client libraries are not: other packages link them.
   ansible.builtin.apt:
-    install_recommends: false
     name:
       - mariadb-server
+      - mariadb-server-core
       - mariadb-client
+      - mariadb-client-core
       - python3-mysqldb
-    update_cache: true
-  notify:
-    - Restart mariadb
-- name: Check for initial installation done file
-  ansible.builtin.stat:
-    path: /root/.mysql_root_password_set
-  register: database_mysql_root_password_set
-# Root authentication is reconciled on every run rather than once
-# behind the marker file above, because the marker only ever recorded
-# that the *first* run happened - it could not notice a host whose root
-# account had since been changed by hand, and one had been. `carcosa`
-# and a freshly provisioned host disagreed completely: production had
-# the password on root@localhost with no socket alternative and no
-# root@127.0.0.1 at all, while this role produced the opposite. A
-# rebuild from this repository would therefore not have reproduced
-# production, which is the whole claim the repository exists to make.
-- name: Read how root@localhost authenticates
-  # Both halves matter and they fail differently: the password may be
-  # absent or stale, and the socket alternative may have been dropped.
-  # PASSWORD() hashes the candidate server-side so the comparison never
-  # sends or stores a plaintext copy.
-  ansible.mariadb.mariadb_query:
-    login_unix_socket: "{{ database.mysql.socket }}"
-    # The credential is supplied as well as the socket, and both are
-    # needed for this to work on every host it has to. A host that
-    # already has Ubuntu's default authenticates by socket and ignores
-    # the password; `carcosa`, whose root@localhost had been changed to
-    # password-only with no socket alternative, can only be reached
-    # with the password - and that is precisely the host this task
-    # exists to reconcile. Requiring the socket alone would have made
-    # the fix unable to apply itself to the one host that needed it.
-    login_user: "{{ database.mysql.root.user }}"
-    login_password: "{{ database.mysql.root.password }}"
-    query: >-
-      SELECT
-        JSON_VALUE(Priv, '$.authentication_string') = PASSWORD(%s)
-          AS password_matches,
-        JSON_SEARCH(Priv, 'one', 'unix_socket') IS NOT NULL
-          AS socket_allowed
-      FROM mysql.global_priv
-      WHERE User = 'root' AND Host = 'localhost'
-    positional_args:
-      - "{{ database.mysql.root.password }}"
-  register: database_root_auth
-  changed_when: false
-  check_mode: false
-  no_log: true
-
-- name: Give root@localhost both socket and password authentication
-  # `IDENTIFIED VIA unix_socket OR mysql_native_password` is what
-  # Ubuntu ships and what this role used to discard. Keeping both is
-  # not a compromise between them - each answers a different caller.
-  # The socket half means the system root user always gets in, so a
-  # wrong or lost password can never lock this host out of its own
-  # database, and it is what `mariadb` with no arguments, the packaged
-  # /etc/mysql/debian.cnf and `roles/backup`'s dump all assume. The
-  # password half is what every ansible.mariadb task here authenticates
-  # with, and what a non-root system user needs.
-  ansible.mariadb.mariadb_query:
-    login_unix_socket: "{{ database.mysql.socket }}"
-    # The credential is supplied as well as the socket, and both are
-    # needed for this to work on every host it has to. A host that
-    # already has Ubuntu's default authenticates by socket and ignores
-    # the password; `carcosa`, whose root@localhost had been changed to
-    # password-only with no socket alternative, can only be reached
-    # with the password - and that is precisely the host this task
-    # exists to reconcile. Requiring the socket alone would have made
-    # the fix unable to apply itself to the one host that needed it.
-    login_user: "{{ database.mysql.root.user }}"
-    login_password: "{{ database.mysql.root.password }}"
-    query: >-
-      ALTER USER 'root'@'localhost'
-      IDENTIFIED VIA unix_socket
-      OR mysql_native_password USING PASSWORD(%s)
-    positional_args:
-      - "{{ database.mysql.root.password }}"
-  when: >-
-    database_root_auth.query_result[0] | length == 0
-    or not database_root_auth.query_result[0][0].password_matches
-    or not database_root_auth.query_result[0][0].socket_allowed
-  no_log: true
-  notify:
-    - Remove anonymous users
-    - Disable remote root login
-    - Remove test database
-    - Create initial installation done file
-
-- name: Remove the password-only root account on the loopback address
-  # This role used to create `root@127.0.0.1` and set the password
-  # there instead of on root@localhost, because the task was given
-  # `host: database.mysql.ip4`. That is a second superuser with GRANT,
-  # authenticated by password alone, where Ubuntu deliberately ships
-  # none - and it was never the account anything actually connected as,
-  # since ansible.mariadb defaults to login_host `localhost` and so
-  # reaches root@localhost over the socket. Removed rather than left:
-  # an unused administrative account is a liability with no offsetting
-  # use.
-  ansible.mariadb.mariadb_user:
-    name: "{{ database.mysql.root.user }}"
-    host: "{{ database.mysql.ip4 }}"
     state: absent
-    login_unix_socket: "{{ database.mysql.socket }}"
-    # Credentials as well as the socket, for the same reason as the two
-    # tasks above: on a host that has not been reconciled yet the
-    # socket alone cannot authenticate, and this task runs before the
-    # ALTER has necessarily taken effect on a re-run.
-    login_user: "{{ database.mysql.root.user }}"
-    login_password: "{{ database.mysql.root.password }}"
-- name: Configure mariaDB bind address
-  ansible.builtin.template:
-    src: templates/mysql/bind-address.cnf.j2
-    dest: /etc/mysql/mariadb.conf.d/99-bind-address.cnf
-    owner: root
-    group: root
-    mode: "0644"  # NOSONAR
-  notify:
-    - Restart mariadb
+    purge: true
+- name: Remove what this role wrote for MariaDB
+  # Not the package's files, so the purge leaves them.
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/mysql/mariadb.conf.d/99-bind-address.cnf
+    - /root/.mysql_root_password_set
 - name: Install PostgreSQL
   # The archive's metapackage, which depends on the release's major.
   # python3-psycopg2 is what the community.postgresql modules talk to

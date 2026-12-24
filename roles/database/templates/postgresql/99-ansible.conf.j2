@@ -3,7 +3,7 @@
 # Read after the packaged postgresql.conf, which ends with
 # `include_dir = 'conf.d'`, so these settings win without the packaged
 # file being edited - a package upgrade may replace that file and
-# these still apply. Same approach as MariaDB's 99-bind-address.cnf.
+# these still apply.
 #
 # A change here restarts PostgreSQL: listen_addresses and port are read
 # only at server start.

@@ -24,13 +24,6 @@ monitoring_exporters:
         --web.listen-address={{ monitoring.exporters.listen_address
         }}:{{ monitoring.exporters.nginx.port }}
       - --nginx.scrape-uri={{ monitoring.exporters.nginx.status_url }}
-  - name: mysqld
-    enabled: "{{ monitoring.exporters.mysqld.enabled }}"
-    args:
-      - >-
-        --web.listen-address={{ monitoring.exporters.listen_address
-        }}:{{ monitoring.exporters.mysqld.port }}
-      - --config.my-cnf={{ monitoring.exporters.mysqld.my_cnf }}
   - name: postgres
     enabled: "{{ monitoring.exporters.postgres.enabled }}"
     args:

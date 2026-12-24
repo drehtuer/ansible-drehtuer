@@ -25,7 +25,7 @@ groups:
       # below are for.
       - alert: ServiceExporterDown
         expr: >-
-          up{job=~"nginx|mysql|postgres|redis|postfix|dovecot|rspamd|forgejo"} == 0
+          up{job=~"nginx|postgres|redis|postfix|dovecot|rspamd|forgejo"} == 0
         for: 10m
         labels:
           severity: warning
@@ -50,18 +50,6 @@ groups:
           description: >-
             The exporter cannot read nginx's status page. Every vhost
             on this host is affected, mail and DNS are not.
-{% endraw %}
-
-      - alert: MysqlDown
-        expr: mysql_up == 0
-        for: 5m
-        labels:
-          severity: critical
-{% raw %}        annotations:
-          summary: MariaDB is not answering
-          description: >-
-            The exporter cannot query MariaDB. Nextcloud returns
-            errors rather than degrading when this happens.
 {% endraw %}
 
       - alert: PostgresDown

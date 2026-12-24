@@ -11,6 +11,20 @@ PostgreSQL (5432) and Redis (6379) SHALL NOT be reachable from any other host. E
 - **WHEN** the role has converged after this change
 - **THEN** no `mariadb-server` package is installed and nothing listens on port 3306
 
+## ADDED Requirements
+
+### Requirement: Removing MariaDB keeps its data
+Before purging `mariadb-server`, the role SHALL answer the package's question whether to remove the databases (`mariadb-server/postrm_remove_databases`) with no, because the purge otherwise deletes the data directory. The data directory SHALL only be deleted by hand.
+
+#### Scenario: Host that still runs MariaDB
+- **GIVEN** `mariadb-server` is installed and holds databases
+- **WHEN** the role runs
+- **THEN** the package is purged and `/var/lib/mariadb` (or `/var/lib/mysql` on a host upgraded from an older release) is still there
+
+#### Scenario: Host that never had MariaDB
+- **WHEN** the role runs
+- **THEN** the MariaDB tasks report no change
+
 ## REMOVED Requirements
 
 ### Requirement: MariaDB binding is owned by the repository

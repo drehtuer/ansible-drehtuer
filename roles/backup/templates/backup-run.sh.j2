@@ -7,8 +7,8 @@
 # Ordering is the whole of the design here:
 #
 #   1. Dumps are taken before the snapshot, so what restic reads is a
-#      consistent file rather than a live /var/lib/mysql or
-#      /var/lib/postgresql mid-write.
+#      consistent file rather than a live /var/lib/postgresql
+#      mid-write.
 #   2. Maintenance mode is held around the dump only. Across a walk of
 #      104 GB it would take the instance off the air for the length of
 #      the backup, and the file data does not need it.
@@ -23,11 +23,9 @@
 set -euo pipefail
 
 REPOSITORY={{ backup.repository | quote }}
-DUMP_DIR={{ backup.mysql.dump_dir | quote }}
 EXCLUDE_FILE={{ backup.exclude_file | quote }}
 TEXTFILE_DIR={{ backup.metrics.textfile_dir | quote }}
 NEXTCLOUD_PATH={{ backup.nextcloud.path | quote }}
-MYSQL_DEFAULTS={{ backup.mysql.defaults_file | quote }}
 PG_DUMP_DIR={{ backup.postgresql.dump_dir | quote }}
 
 export RESTIC_REPOSITORY="${REPOSITORY}"
@@ -59,9 +57,12 @@ maintenance_off() {
 }
 trap maintenance_off EXIT
 
-{% if backup.mysql.enabled %}
-# --- databases ---------------------------------------------------
-install -d -m 0700 -o root -g root "${DUMP_DIR}"
+{% if backup.postgresql.enabled %}
+# --- postgresql --------------------------------------------------
+install -d -m 0700 -o root -g root "${PG_DUMP_DIR}"
+# The client tools run as `postgres` and would complain that they
+# cannot read whatever directory the script is in.
+cd /
 
 {% if backup.nextcloud.enabled %}
 if [ -f "${NEXTCLOUD_PATH}/occ" ]; then
@@ -72,64 +73,6 @@ if [ -f "${NEXTCLOUD_PATH}/occ" ]; then
   cd /
 fi
 {% endif %}
-
-# The credential comes from a 0600 file rather than the command line,
-# where `ps` would show it to every user on the host. It is needed at
-# all because `roles/database` gives root@localhost a password, which
-# turns it from Ubuntu's default unix_socket into
-# mysql_native_password - so a passwordless connection as root is
-# refused. Confirmed on carcosa.
-#
-# Every database is dumped except the three views over server state, so
-# that one added later is not silently missed. `mysql` is in scope
-# deliberately: it holds the grants.
-mapfile -t databases < <(
-  mariadb --defaults-extra-file="${MYSQL_DEFAULTS}" \
-    --skip-column-names --batch --execute 'SHOW DATABASES' \
-    | grep -vxF -e {{ backup.mysql.skip_databases | map('quote') | join(' -e ') }}
-)
-
-{% raw %}
-db_count=${#databases[@]}
-{% endraw %}
-
-# An unreachable server, a missing client or a changed socket all end
-# here with an empty list - and an empty list means the loop below does
-# nothing at all, the snapshot captures yesterday's dumps, and the run
-# reports success. Refusing is the only honest answer: this host always
-# has databases.
-if ((db_count == 0)); then
-  log "mysql: no databases listed - refusing to snapshot stale dumps"
-  exit 1
-fi
-
-for database in "${databases[@]}"; do
-  log "mysql: dumping ${database}"
-  # --single-transaction takes a consistent view without locking the
-  # tables, so the dump does not block whatever is still running.
-  # Written to a temporary name and moved into place, so an
-  # interrupted dump cannot leave a truncated file that restores
-  # silently and incompletely.
-  mariadb-dump \
-    --defaults-extra-file="${MYSQL_DEFAULTS}" \
-    --single-transaction \
-    --quick \
-    --routines \
-    --events \
-    --databases "${database}" \
-    | gzip --stdout > "${DUMP_DIR}/${database}.sql.gz.tmp"
-  mv "${DUMP_DIR}/${database}.sql.gz.tmp" "${DUMP_DIR}/${database}.sql.gz"
-done
-
-maintenance_off
-{% endif %}
-
-{% if backup.postgresql.enabled %}
-# --- postgresql --------------------------------------------------
-install -d -m 0700 -o root -g root "${PG_DUMP_DIR}"
-# The client tools run as `postgres` and would complain that they
-# cannot read whatever directory the script is in.
-cd /
 
 # No credential: `postgres` reaches its own server over the socket by
 # peer authentication. pg_dump and psql are Debian's pg_wrapper, which
@@ -149,9 +92,11 @@ mapfile -t pg_databases < <(
 pg_count=${#pg_databases[@]}
 {% endraw %}
 
-# Same reasoning as for MariaDB: an empty list is a server that could
-# not be reached, never a host without databases - `postgres` itself
-# is always there.
+# An unreachable server, a missing client or a changed socket all end
+# here with an empty list - and an empty list means the loop below does
+# nothing at all, the snapshot captures yesterday's dumps, and the run
+# reports success. Refusing is the only honest answer: `postgres`
+# itself is always there.
 if ((pg_count == 0)); then
   log "postgresql: no databases listed - refusing to snapshot stale dumps"
   exit 1
@@ -174,6 +119,8 @@ log "postgresql: dumping globals"
 sudo -u postgres pg_dumpall --globals-only \
   > "${PG_DUMP_DIR}/globals.sql.tmp"
 mv "${PG_DUMP_DIR}/globals.sql.tmp" "${PG_DUMP_DIR}/globals.sql"
+
+maintenance_off
 {% endif %}
 
 # --- snapshot ----------------------------------------------------

@@ -2,7 +2,7 @@ argument_specs:
   main:
     short_description: Local restic snapshots of unreproducible state
     description:
-      - Dumps the MariaDB databases, then takes a restic snapshot of
+      - Dumps the PostgreSQL databases, then takes a restic snapshot of
         those dumps together with the home directories, the secrets
         generated on this host that the repository does not hold, and
         Nextcloud's data directory.
@@ -39,53 +39,6 @@ argument_specs:
             type: str
             required: true
             description: Where that password is written, 0600.
-          mysql:
-            type: dict
-            required: true
-            description: The database dump taken before each snapshot.
-            options:
-              enabled:
-                type: bool
-                required: true
-                description: Whether to dump databases at all.
-              dump_dir:
-                type: str
-                required: true
-                description:
-                  - Where dumps are written, and consequently a path
-                    that has to appear in `paths` below.
-              login_user:
-                type: str
-                required: true
-                description:
-                  - Account the dump connects as. Not the unix_socket
-                    pattern roles/monitoring uses for its exporter -
-                    that works because the exporter runs as the
-                    matching system user, and this runs as root so it
-                    can read /home and the DKIM keys.
-              login_password:
-                type: str
-                required: true
-                description:
-                  - Its password, wired from the database role rather
-                    than kept as a second copy. Required because
-                    roles/database gives root@localhost a password,
-                    which turns it from Ubuntu's default unix_socket
-                    into mysql_native_password.
-              defaults_file:
-                type: str
-                required: true
-                description:
-                  - Where that credential is written, 0600. A file
-                    rather than a command-line option, which `ps`
-                    would show to every user on the host.
-              skip_databases:
-                type: list
-                elements: str
-                required: true
-                description:
-                  - Databases not dumped. Everything else is, so that
-                    a database added later is not silently missed.
           postgresql:
             type: dict
             required: true

@@ -11,15 +11,12 @@
 # It reads Nextcloud's own config.php for the database and Redis
 # details rather than being configured separately, so there is nothing
 # here to keep in step with roles/cloud - which is the point. It reads
-# that file only at start, so after `occ db:convert-type` switches the
-# database it has to be restarted to follow.
-#
-# Both database servers while Nextcloud moves from MariaDB to
-# PostgreSQL; mariadb.service goes with MariaDB.
+# that file only at start, so after a change to the database settings it
+# has to be restarted to follow.
 [Unit]
 Description=Nextcloud Client Push (notify_push)
-After=network.target redis-server.service mariadb.service postgresql.service
-Wants=redis-server.service mariadb.service postgresql.service
+After=network.target redis-server.service postgresql.service
+Wants=redis-server.service postgresql.service
 
 [Service]
 Type=simple

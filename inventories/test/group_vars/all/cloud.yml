@@ -1,14 +1,5 @@
 cloud:
-  mysql:
-    nextcloud:
-      database: nextcloud
-      user: nextcloud
-      password: test-nextcloud-password
-    root:
-      user: root
-      password: test-root-password
-  # Nextcloud's PostgreSQL database, the target of the move off
-  # MariaDB. See roles/cloud/defaults/main.yml.
+  # Nextcloud's PostgreSQL database. See roles/cloud/defaults/main.yml.
   postgresql:
     nextcloud:
       database: nextcloud

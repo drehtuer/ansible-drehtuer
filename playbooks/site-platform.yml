@@ -9,7 +9,7 @@
 # `database` before `site-web.yml`, because Nextcloud's file locking
 # points at this Redis and an unreachable one makes it return errors
 # rather than degrade - and before `site-ops.yml`, because the backup
-# dumps what MariaDB holds.
+# dumps what PostgreSQL holds.
 #
 # `docker` before `site-web.yml` and `site-ops.yml`, which is where its
 # only consumers are.

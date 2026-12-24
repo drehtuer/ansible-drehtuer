@@ -274,43 +274,6 @@ argument_specs:
                     description:
                       - Where nginx serves stub_status, which
                         http.stub_status has to agree with.
-              mysqld:
-                type: dict
-                required: true
-                description:
-                  - MariaDB. The exporter authenticates through the unix
-                    socket as the prometheus system user, so there is no
-                    password; creating the account needs root, which the
-                    inventory wires from the database role.
-                options:
-                  enabled:
-                    type: bool
-                    required: true
-                    description: Whether this host runs it.
-                  port:
-                    type: int
-                    required: true
-                    description: Port the exporter binds.
-                  user:
-                    type: str
-                    required: true
-                    description: Account the exporter connects as.
-                  socket:
-                    type: str
-                    required: true
-                    description: MariaDB's unix socket.
-                  my_cnf:
-                    type: str
-                    required: true
-                    description: Credentials file the exporter reads.
-                  root_user:
-                    type: str
-                    required: true
-                    description: Account used to create the above.
-                  root_password:
-                    type: str
-                    required: true
-                    description: Its password.
               postgres:
                 type: dict
                 required: true

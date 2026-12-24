@@ -1,11 +1,4 @@
 database:
-  mysql:
-    ip4: 127.0.0.1
-    bind_address: 127.0.0.1
-    socket: /var/run/mysqld/mysqld.sock
-    root:
-      user: root
-      password: test-root-password
   postgresql:
     min_major: 16
     listen_addresses:

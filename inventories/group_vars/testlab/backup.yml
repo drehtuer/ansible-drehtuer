@@ -18,16 +18,6 @@ backup:
             30663562333335323836393265363930396135633633386336643331633361343065653466323461
             3165613037326537626366633731373733613266613339313932
   password_file: /etc/restic/password
-  mysql:
-    enabled: true
-    dump_dir: /var/backups/mysql
-    login_user: root
-    login_password: "{{ database.mysql.root.password }}"
-    defaults_file: /etc/restic/mariadb.cnf
-    skip_databases:
-      - information_schema
-      - performance_schema
-      - sys
   postgresql:
     enabled: true
     dump_dir: /var/backups/postgresql
@@ -35,7 +25,6 @@ backup:
     enabled: true
     path: /var/www/nextcloud
   paths:
-    - /var/backups/mysql
     - /var/backups/postgresql
     - /home
     - /var/lib/rspamd/dkim

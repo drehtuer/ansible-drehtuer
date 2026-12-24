@@ -11,16 +11,6 @@ backup:
   # cannot be left blank here either.
   password: not-the-real-restic-password
   password_file: /etc/restic/password
-  mysql:
-    enabled: true
-    dump_dir: /var/backups/mysql
-    login_user: root
-    login_password: not-the-real-database-password
-    defaults_file: /etc/restic/mariadb.cnf
-    skip_databases:
-      - information_schema
-      - performance_schema
-      - sys
   postgresql:
     enabled: true
     dump_dir: /var/backups/postgresql
@@ -28,7 +18,6 @@ backup:
     enabled: true
     path: /var/www/nextcloud
   paths:
-    - /var/backups/mysql
     - /var/backups/postgresql
     - /home
     - /var/lib/rspamd/dkim

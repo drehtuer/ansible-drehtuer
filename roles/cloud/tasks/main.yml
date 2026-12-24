@@ -4,11 +4,6 @@
     name: "{{ cloud_packages + cloud_ocr_packages }}"
   vars:
     cloud_packages:
-      - php-mysql
-      # pdo_pgsql, for the move to PostgreSQL: `occ db:convert-type`,
-      # `occ maintenance:install --database pgsql` and every request
-      # after the switch need it. Both drivers stay until MariaDB is
-      # removed.
       - php-pgsql
       - php-zip
       - php-dom
@@ -58,6 +53,17 @@
     cloud_php_version: "{{ cloud_php_version_cmd.stdout | trim }}"
     cloud_fpm_socket: /run/php/nextcloud-fpm.sock
     cloud_archive: "nextcloud-{{ cloud.nextcloud.version }}.tar.bz2"
+- name: Remove PHP's MySQL driver
+  # Nextcloud's database was MariaDB once. The versioned package is
+  # what holds the driver; php-mysql only depends on it.
+  ansible.builtin.apt:
+    name:
+      - php-mysql
+      - "php{{ cloud_php_version }}-mysql"
+    state: absent
+    purge: true
+  notify:
+    - Reload PHP-FPM
 - name: Nextcloud folder
   ansible.builtin.file:
     path: "{{ cloud.nextcloud.path }}"
@@ -150,54 +156,7 @@
     path: "{{ cloud.nextcloud.path }}/config/config.php"
   register: cloud_configured
 
-- name: Read which database Nextcloud runs on
-  # config.php's `dbtype` decides which of the two databases the dump
-  # and the gpoddersync tasks below talk to, while Nextcloud moves from
-  # MariaDB to PostgreSQL by a one-time `occ db:convert-type` outside
-  # this role (openspec/changes/move-nextcloud-to-postgresql). Read
-  # under check mode too, so `invoke check-drift` follows the same
-  # branch a real run would.
-  ansible.builtin.command:
-    cmd: sudo -u www-data php occ config:system:get dbtype
-    chdir: "{{ cloud.nextcloud.path }}"
-  register: cloud_dbtype_cmd
-  changed_when: false
-  check_mode: false
-  when: cloud_configured.stat.exists
-
-- name: Note the database Nextcloud runs on
-  # A host without config.php is about to be installed, and the
-  # installer below installs on PostgreSQL.
-  ansible.builtin.set_fact:
-    cloud_dbtype: >-
-      {{ (cloud_dbtype_cmd.stdout | trim)
-         if cloud_configured.stat.exists else 'pgsql' }}
-
-- name: Create Nextcloud's MariaDB database
-  # Kept while MariaDB is what Nextcloud runs on. After the switch the
-  # database stays as it is, untouched, as the rollback until MariaDB
-  # is removed.
-  ansible.mariadb.mariadb_db:
-    name: "{{ cloud.mysql.nextcloud.database }}"
-    state: present
-    login_user: "{{ cloud.mysql.root.user }}"
-    login_password: "{{ cloud.mysql.root.password }}"
-  when: cloud_dbtype == 'mysql'
-- name: Create Nextcloud's MariaDB account
-  ansible.mariadb.mariadb_user:
-    name: "{{ cloud.mysql.nextcloud.user }}"
-    password: "{{ cloud.mysql.nextcloud.password }}"
-    host: localhost
-    column_case_sensitive: false
-    priv: "{{ cloud.mysql.nextcloud.database }}.*:ALL"
-    state: present
-    login_user: "{{ cloud.mysql.root.user }}"
-    login_password: "{{ cloud.mysql.root.password }}"
-  when: cloud_dbtype == 'mysql'
-
-# PostgreSQL: created whichever database Nextcloud runs on, since it is
-# the target of the conversion before the switch and the live database
-# after it. As `postgres` over the socket, the account rule in
+# As `postgres` over the socket, the account rule in
 # roles/database/defaults/main.yml.
 - name: Create Nextcloud's PostgreSQL account
   community.postgresql.postgresql_user:
@@ -341,27 +300,8 @@
       # schema migration cannot be undone. This is the only thing that
       # makes the upgrade reversible, and it is deliberately taken
       # after maintenance mode so nothing is writing during it.
-      ansible.mariadb.mariadb_db:
-        name: "{{ cloud.mysql.nextcloud.database }}"
-        state: dump
-        target: >-
-          {{ cloud.nextcloud.upgrade.dump_dir }}/nextcloud-{{
-          cloud_installed_version }}-to-{{ cloud.nextcloud.version }}.sql.gz
-        single_transaction: true
-        # Nextcloud's own account, not root. Two reasons, and the
-        # second is not optional: it already holds every privilege on
-        # this one database and nothing beyond it, and `root@localhost`
-        # authenticates by unix_socket here - so handing mariadb-dump a
-        # root password makes it fail with "Access denied (1698)" even
-        # though the other tasks in this role connect as root happily,
-        # because they go through the socket rather than forcing a
-        # password login. Found on the lab, before it could happen here.
-        login_user: "{{ cloud.mysql.nextcloud.user }}"
-        login_password: "{{ cloud.mysql.nextcloud.password }}"
-      when: cloud_dbtype == 'mysql'
-
-    - name: Dump the PostgreSQL database before migrating its schema
-      # The same dump on PostgreSQL. `pg_dump` runs as `postgres` and
+      #
+      # `pg_dump` runs as `postgres` and
       # reaches the server over the socket by `peer`, so no password is
       # involved; root opens the file and receives the output, because
       # `postgres` cannot write into the root-only directory. That is
@@ -386,7 +326,6 @@
           {{ cloud.nextcloud.upgrade.dump_dir }}/nextcloud-{{
           cloud_installed_version }}-to-{{ cloud.nextcloud.version }}.dump
       changed_when: true
-      when: cloud_dbtype == 'pgsql'
 
     - name: Download the new Nextcloud release
       ansible.builtin.get_url:
@@ -824,6 +763,15 @@
   # vhost reloads tests the old one.
   ansible.builtin.meta: flush_handlers
 
+- name: Wait for the push daemon to listen
+  # systemd reports it started before it has its port, and when the
+  # flush above has just restarted it the self-test below was faster:
+  # nginx answered 502 and the run failed.
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ cloud.push.port }}"
+    timeout: 30
+
 - name: Configure and self-test Client Push
   # Idempotent in effect: re-running re-verifies and rewrites the same
   # value. `changed_when: false` because it reports success either way
@@ -928,34 +876,10 @@
   # table rather than a number invented here. Its index prefix is not
   # copied with it, and that is deliberate - see below.
   #
-  # Widening a column an index covers looks like it should fail:
-  # InnoDB caps an index key at 3072 bytes and a full utf8mb4
-  # VARCHAR(1000) is 4000 on its own. On MariaDB it does not. Since
-  # 10.4 a unique index whose key outgrows that cap is implemented as
-  # a hash over the whole value, and widening the column converts the
-  # existing index in place - `SHOW CREATE TABLE` afterwards reads
-  # `UNIQUE KEY ... USING HASH`. So no index work is needed here.
-  #
-  # Rebuilding the indexes over a 500-character prefix first, as
-  # Version0006 does, would be worse than merely unnecessary: at that
-  # point the columns still *are* 500, so the prefixes normalise away
-  # and the statements do nothing. A prefix only survives if it is
-  # added after the widen, which is how the app's own migration ends
-  # up with `(url(500), user_id)` on the subscriptions table - Doctrine
-  # emits the index against the final schema rather than in written
-  # order.
-  #
-  # Taking the hash index rather than a prefix also makes the
-  # constraint stricter than upstream's: uniqueness is on the whole
-  # value, so two episode URLs sharing their first 500 characters are
-  # two rows here and one row next door. Verified on mariadb:10.11,
-  # the version this host runs.
-  #
-  # Note what that ties this to: MySQL has no such conversion and
-  # refuses the widen outright with "Specified key was too long".
-  # That half applies while Nextcloud runs on MariaDB; the PostgreSQL
-  # half, after the tasks for MariaDB below, needs no hash index but
-  # replaces gpoddersync's unique indexes with md5() ones.
+  # Raising a VARCHAR's length is a catalogue change in PostgreSQL: it
+  # rewrites neither table nor index, and no index refuses it. What
+  # does need work is the size of an index entry, see the last task of
+  # this block.
   #
   # Re-asserted on every run, so an app update that recreates the
   # column at 500 is corrected the next time this role runs rather
@@ -982,90 +906,8 @@
         cloud_gpodder_table: >-
           {{ cloud_db_prefix.stdout | trim }}gpodder_episode_action
 
-    - name: Read the episode-action column definition
-      # `episode` stands for all three: they are only ever changed
-      # together, and only by the task below, so its width is a
-      # faithful record of whether that task has run. The charset and
-      # collation are read rather than assumed because MODIFY takes a
-      # whole column definition - anything left out is re-derived from
-      # the table default, which would silently re-collate a column
-      # that had one of its own.
-      ansible.mariadb.mariadb_query:
-        login_db: "{{ cloud.mysql.nextcloud.database }}"
-        # Nextcloud's own account rather than root, for the reason the
-        # pre-upgrade dump gives above: it already holds every
-        # privilege on this one database and nothing beyond it.
-        login_user: "{{ cloud.mysql.nextcloud.user }}"
-        login_password: "{{ cloud.mysql.nextcloud.password }}"
-        query: >-
-          SELECT character_maximum_length AS width,
-          character_set_name AS charset, collation_name AS collation
-          FROM information_schema.columns
-          WHERE table_schema = %s AND table_name = %s
-          AND column_name = 'episode'
-        positional_args:
-          - "{{ cloud.mysql.nextcloud.database }}"
-          - "{{ cloud_gpodder_table }}"
-      register: cloud_gpodder_column
-      changed_when: false
-      check_mode: false
-      when: cloud_dbtype == 'mysql'
-
-    - name: Widen the episode-action URL columns
-      # Three statements and no index work: MariaDB converts the two
-      # unique indexes to hash indexes as the columns widen past the
-      # key limit, for the reason set out above.
-      ansible.mariadb.mariadb_query:
-        login_db: "{{ cloud.mysql.nextcloud.database }}"
-        login_user: "{{ cloud.mysql.nextcloud.user }}"
-        login_password: "{{ cloud.mysql.nextcloud.password }}"
-        query:
-          - >-
-            ALTER TABLE `{{ cloud_gpodder_table }}`
-            MODIFY `podcast` VARCHAR(1000) CHARACTER SET
-            {{ cloud_gpodder_episode.charset }} COLLATE
-            {{ cloud_gpodder_episode.collation }} NOT NULL
-          - >-
-            ALTER TABLE `{{ cloud_gpodder_table }}`
-            MODIFY `episode` VARCHAR(1000) CHARACTER SET
-            {{ cloud_gpodder_episode.charset }} COLLATE
-            {{ cloud_gpodder_episode.collation }} NOT NULL
-          - >-
-            ALTER TABLE `{{ cloud_gpodder_table }}`
-            MODIFY `guid` VARCHAR(1000) CHARACTER SET
-            {{ cloud_gpodder_episode.charset }} COLLATE
-            {{ cloud_gpodder_episode.collation }} DEFAULT NULL
-      vars:
-        cloud_gpodder_episode: >-
-          {{ cloud_gpodder_column.query_result[0][0] | default({}) }}
-      # The guard is the comparison, so reaching this task means the
-      # columns are still the narrow ones. The emptiness check comes
-      # first and has to: the app can be installed with its migrations
-      # not yet run, and `when` conditions are evaluated in order.
-      #
-      # Worth knowing when reading `invoke check-drift`: mysql_query
-      # does not support check mode, so this reports *skipped* there
-      # whether it was guarded out or merely deferred. The read above
-      # prints the live width either way, which is the answer.
-      when:
-        - cloud_dbtype == 'mysql'
-        - cloud_gpodder_column.query_result[0] | length > 0
-        - cloud_gpodder_episode.width | int < 1000
-      changed_when: true
-
-    # PostgreSQL. The widen is simpler there: raising a VARCHAR's
-    # length is a catalogue change, rewrites neither table nor index,
-    # and no index refuses it. What PostgreSQL has instead is a btree
-    # entry limit of about 2.7 kB. Today's long values are about 600
-    # bytes, well inside it, but a 1000-character URL of multi-byte
-    # characters is not - so each of gpoddersync's unique indexes over
-    # a widened column is replaced by the same index over md5() of
-    # that column, the whole-value uniqueness MariaDB's hash index
-    # gives above. A duplicate is still SQLSTATE 23505, which
-    # gpoddersync catches and turns into an update.
-    #
-    # Everything as Nextcloud's own account over loopback, which owns
-    # the table, rather than as `postgres`.
+    # Everything below as Nextcloud's own account over loopback, which
+    # owns the table, rather than as `postgres`.
     - name: Read the episode-action column definitions
       # All three, because each carries its own collation and
       # ALTER COLUMN TYPE resets a column to the type's default
@@ -1089,9 +931,8 @@
       register: cloud_gpodder_pg_columns
       changed_when: false
       check_mode: false
-      when: cloud_dbtype == 'pgsql'
 
-    - name: Widen the episode-action URL columns on PostgreSQL
+    - name: Widen the episode-action URL columns
       # One statement for the three columns. Nullability is not part of
       # a column's type and is left as it is.
       community.postgresql.postgresql_query:
@@ -1106,18 +947,17 @@
           column.collation %} COLLATE "{{ column.collation }}"{% endif
           %}{{- '' if loop.last else ',' }}
           {% endfor %}
-      # The emptiness check first, as on MariaDB: the app can be
+      # The emptiness check first, and it has to be: the app can be
       # installed with its migrations not yet run. In check mode this
       # reports *skipped* either way; the read above prints the widths.
       when:
-        - cloud_dbtype == 'pgsql'
         - cloud_gpodder_pg_columns.query_result | length > 0
         - >-
           cloud_gpodder_pg_columns.query_result
           | map(attribute='width') | map('int') | min < 1000
       changed_when: true
 
-    - name: Read gpoddersync's unique indexes on PostgreSQL
+    - name: Read gpoddersync's unique indexes
       # Read rather than naming gpoddersync's indexes here, so a
       # release that renames or adds one is still caught.
       community.postgresql.postgresql_query:
@@ -1136,9 +976,15 @@
       register: cloud_gpodder_pg_indexes
       changed_when: false
       check_mode: false
-      when: cloud_dbtype == 'pgsql'
 
     - name: Index an md5 of each widened column instead
+      # A btree index entry is limited to about 2.7 kB. Today's long
+      # values are about 600 bytes, well inside it, but a
+      # 1000-character URL of multi-byte characters is not. Indexing
+      # md5() of the column removes the limit and keeps uniqueness
+      # over the whole value. A duplicate is still SQLSTATE 23505,
+      # which gpoddersync catches and turns into an update.
+      #
       # An index still over a bare widened column - the app's own, or
       # one an app update recreated - is rebuilt under the same name
       # with md5() in that column's place: built next to it, the
@@ -1179,7 +1025,6 @@
       loop_control:
         label: "{{ item.name }}"
       when:
-        - cloud_dbtype == 'pgsql'
         - >-
           cloud_gpodder_index_columns
           | select('in', ['podcast', 'episode', 'guid']) | list

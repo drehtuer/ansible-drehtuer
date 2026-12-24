@@ -1,53 +1,18 @@
 argument_specs:
   main:
-    short_description: MariaDB, PostgreSQL and Redis, all loopback-only
+    short_description: PostgreSQL and Redis, both loopback-only
     description:
-      - Installs MariaDB, secures the root account on first run (marker
-        file at /root/.mysql_root_password_set), installs PostgreSQL
-        from the Ubuntu archive with a repository-owned conf.d drop-in
-        and pg_hba.conf, and installs Redis. All three are bound to
-        127.0.0.1/::1 only.
+      - Installs PostgreSQL from the Ubuntu archive with a
+        repository-owned conf.d drop-in and pg_hba.conf, and installs
+        Redis. Both are bound to 127.0.0.1/::1 only.
+      - Removes MariaDB, which earlier versions of this role
+        installed. Its data directory is left in place.
     options:
       database:
         type: dict
         required: true
         description: Database settings.
         options:
-          mysql:
-            type: dict
-            required: true
-            description: MariaDB settings.
-            options:
-              ip4:
-                type: str
-                required: true
-                description:
-                  - Loopback address the initial root grant is scoped
-                    to.
-              bind_address:
-                type: str
-                required: true
-                description:
-                  - Address MariaDB listens on, written to a conf.d
-                    drop-in. Keep it loopback unless another host
-                    genuinely needs direct database access.
-              socket:
-                type: str
-                required: true
-                description: Unix socket used for the root login.
-              root:
-                type: dict
-                required: true
-                description: Root account settings.
-                options:
-                  user:
-                    type: str
-                    required: true
-                    description: Root account name.
-                  password:
-                    type: str
-                    required: true
-                    description: Root account password.
           postgresql:
             type: dict
             required: true

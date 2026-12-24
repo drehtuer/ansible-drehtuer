@@ -68,16 +68,6 @@ monitoring:
       port: 9113
       # Must match http.stub_status.
       status_url: http://127.0.0.1:8080/stub_status
-    mysqld:
-      enabled: true
-      port: 9104
-      user: prometheus
-      socket: /var/run/mysqld/mysqld.sock
-      my_cnf: /etc/prometheus/mysqld-exporter.my.cnf
-      # Creating the account needs root; the credentials come from the
-      # database role's own variables rather than a second copy here.
-      root_user: "{{ database.mysql.root.user }}"
-      root_password: "{{ database.mysql.root.password }}"
     postgres:
       enabled: true
       port: 9187
@@ -146,7 +136,7 @@ monitoring:
         # NSD binds the public addresses; unbound has loopback.
         server: "{{ ip_v4 }}:53"
         # Taken from the nsd role's own zone list rather than a second
-        # copy, the same wiring the mysqld and rspamd exporters use.
+        # copy, the same wiring the rspamd exporter uses.
         zones: "{{ nsd.zones | map(attribute='name') | list }}"
         # The VPN endpoint, both families. Every peer configuration
         # names it rather than an address, so the record missing is

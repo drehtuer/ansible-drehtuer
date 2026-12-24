@@ -1,19 +1,5 @@
 cloud:  # noqa: var-naming[no-role-prefix] - one dict per role
-  mysql:
-    nextcloud:
-      database: nextcloud
-      user: nextcloud
-      password: ""
-    root:
-      user: root
-      password: ""
-  # Nextcloud's PostgreSQL database and owner account, created next to
-  # the MariaDB ones while Nextcloud still runs on MariaDB, so the
-  # one-time `occ db:convert-type` (see
-  # openspec/changes/move-nextcloud-to-postgresql/design.md) has a
-  # target. Which of the two Nextcloud actually uses is whatever
-  # config.php's `dbtype` says; the role reads it and runs only the
-  # matching dump and schema tasks.
+  # Nextcloud's PostgreSQL database and owner account.
   #
   # The account logs in with its password over TCP on loopback
   # (scram-sha-256 in roles/database's pg_hba.conf), which is how

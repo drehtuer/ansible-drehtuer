@@ -44,12 +44,6 @@
   loop_control:
     label: "{{ item.name }}"
 
-- name: Restart mysqld exporter
-  ansible.builtin.systemd_service:
-    name: prometheus-mysqld-exporter
-    state: restarted
-    enabled: true
-
 - name: Restart node exporter
   ansible.builtin.systemd_service:
     name: prometheus-node-exporter

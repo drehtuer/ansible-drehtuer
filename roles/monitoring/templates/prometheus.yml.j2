@@ -68,20 +68,10 @@ scrape_configs:
       - targets:
           - {{ e.listen_address }}:{{ e.nginx.port }}
 {% endif %}
-{% if e.mysqld.enabled %}
-
-  # `mysql_up` plus connection, query and InnoDB counters. The
-  # exporter authenticates over the unix socket, so this scrape is the
-  # only network hop involved and it is loopback.
-  - job_name: mysql
-    static_configs:
-      - targets:
-          - {{ e.listen_address }}:{{ e.mysqld.port }}
-{% endif %}
 {% if e.postgres.enabled %}
 
   # `pg_up` plus connection, transaction and database-size counters.
-  # Like the mysql job, the exporter reaches its server over the unix
+  # The exporter reaches its server over the unix
   # socket, so this loopback scrape is the only network hop.
   - job_name: postgres
     static_configs:
