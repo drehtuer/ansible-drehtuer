@@ -23,5 +23,5 @@ None.
 ## Impact
 
 - `tasks.py`, `.claude/skills/testlab/`, `doc/TESTING.adoc`; possibly a workflow.
-- Depends on `openspec/changes/prove-site-playbook-end-to-end/` (a `site.yml` run that reaches the end on a lab guest, blocked by `openspec/changes/sign-lab-certificates-with-local-ca/`); until then the unattended run has a known failure at `cloud`.
+- `site.yml` reaches the end on a pristine lab guest, and a second run reports no change, so an unattended run starts from a passing state.
 - `group_vars/testlab/` holds vaulted values (`users.yml`, `cloud.yml`, `database.yml`, `backup.yml`, `wireguard.yml`, `valheim.yml`), so wherever it runs needs the vault password — which rules out CI as it stands.

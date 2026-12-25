@@ -24,4 +24,4 @@ None.
 ## Impact
 
 - `.claude/skills/testlab/lab.sh`, `.claude/skills/testlab/SKILL.md`, `doc/TESTING.adoc`.
-- A full `site.yml` run on a lab guest still stops at `occ notify_push:setup` (`openspec/changes/sign-lab-certificates-with-local-ca/`), which is the end of `site-web` — so until that is fixed, `lab.sh deploy` stops there instead of continuing past `cloud` as the array did. Decide whether `deploy` should continue to the remaining stages after a failed stage (run the six `site-*.yml` stages one by one) so the rest of the stack is still exercised.
+- A full `site.yml` run completes on a pristine lab guest. Still to decide: whether `deploy` should continue to the remaining stages after a failed one (run the six `site-*.yml` stages one by one), so that one broken role does not hide the state of the rest.

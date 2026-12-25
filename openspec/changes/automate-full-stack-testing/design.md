@@ -22,5 +22,5 @@ Open: where the unattended run executes.
 
 ## Risks / Trade-offs
 
-- An unattended run that always fails at a known step (`notify_push:setup`) trains people to ignore it. Do not schedule it until `prove-site-playbook-end-to-end` is done, or make that one step a documented expected failure.
+- An unattended run that always fails at a known step trains people to ignore it. `site.yml` completes on a pristine guest today; fix a new failure before leaving the schedule on.
 - A nested-virtualization runner is slow; budget the whole stack at tens of minutes.

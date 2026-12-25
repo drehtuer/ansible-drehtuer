@@ -11,4 +11,4 @@
 ## 2. Verify
 
 - [ ] 2.1 On a pristine guest after `lab.sh seed-certs`, `lab.sh deploy` runs every role of `site.yml` and `fail2ban` is active afterwards without a restart.
-- [ ] 2.2 `lab.sh verify` passes apart from the known `cloud` blocker.
+- [ ] 2.2 `lab.sh verify` passes.

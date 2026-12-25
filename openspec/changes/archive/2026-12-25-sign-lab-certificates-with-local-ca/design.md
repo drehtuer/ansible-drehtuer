@@ -17,7 +17,8 @@ The lab guest cannot obtain a Let's Encrypt certificate, so `lab.sh seed-certs` 
 - **Two-level PKI generated with openssl on the guest.** A CA key and certificate (`basicConstraints=critical,CA:TRUE`, `keyUsage=keyCertSign,cRLSign`), and a leaf (`basicConstraints=CA:FALSE`, `keyUsage=digitalSignature,keyEncipherment`, `extendedKeyUsage=serverAuth`, the SAN list). The leaf's issuer must differ from its subject; this is what rustls checks.
 - **CA trusted through the distribution's store**: copy the CA certificate to `/usr/local/share/ca-certificates/lab-ca.crt` and run `update-ca-certificates`, so rustls (which notify_push builds with native or webpki roots, see below), curl and PHP all see it.
 - **Keep the Let's Encrypt lineage layout** (`cert.pem`, `chain.pem`, `fullchain.pem`, `privkey.pem`), since `roles/http` and the mail roles read those paths.
-- **Regenerate the CA per seeding**, keeping its key on the guest only: the guest is disposable, and a persistent CA would be a credential to protect.
+- **Regenerate the CA per seeding** and delete its key once it has signed: the guest trusts this CA, so a kept key would be a credential to protect, and nothing needs it again.
+- **`lab.sh verify` checks the chain and the name**, through `Verified peername` in the output of `openssl s_client`. The cipher line and `Verification: OK` both appear for connections that were not verified.
 
 ## Risks / Trade-offs
 
@@ -26,4 +27,4 @@ The lab guest cannot obtain a Let's Encrypt certificate, so `lab.sh seed-certs` 
 
 ## Open Questions
 
-- Does the notify_push binary use the system trust store (rustls-native-certs) or bundled roots? This decides whether the trust-store install is sufficient.
+None. The notify_push binary uses the system trust store, so installing the CA there is sufficient.

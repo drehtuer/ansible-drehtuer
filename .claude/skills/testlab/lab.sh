@@ -79,7 +79,7 @@ VERIFY_LISTEN=(22 25 80 443 587 993 4190)
 # it like any other local service. Note what is deliberately absent:
 # 9094, Alertmanager's HA gossip listener, which it opens on every
 # interface unless --cluster.listen-address is emptied.
-VERIFY_LOOPBACK=(3306 6379 53 9090 9093 9100 3000)
+VERIFY_LOOPBACK=(5432 6379 53 9090 9093 9100 3000)
 
 say()  { printf '\n\033[1m%s\033[0m\n' "$*"; }
 info() { printf '  %s\n' "$*"; }
@@ -416,17 +416,16 @@ sudo iptables -S INPUT 2>/dev/null | head -1 | grep -q 'INPUT DROP' \
 # any name it does not serve (ssl_reject_handshake), and a handshake
 # without SNI is one of those. Every name on the certificate is a
 # served vhost, since roles/http builds the certificate from them, so
-# the first one will do. `Cipher is (NONE)` is what s_client prints for
-# a refused handshake; it prints `Verify return code` either way, which
-# is what this check used to grep for and why it passed regardless.
+# the first one will do. The chain is checked against the system trust
+# store, which holds the CA seed-certs signed with. Only `Verified
+# peername` proves it: s_client names a cipher for a certificate it
+# rejected, and prints `Verification: OK` for a refused handshake.
 sni="$(sudo sh -c 'openssl x509 -noout -ext subjectAltName \
          -in "$(ls /etc/letsencrypt/live/*/cert.pem | head -1)"' 2>/dev/null \
        | grep -oE 'DNS:[^,[:space:]]+' | head -1 | cut -d: -f2)"
-# Verified against the system trust store, which holds the CA that
-# seed-certs signed the certificate with.
-echo | timeout 10 openssl s_client -connect 127.0.0.1:443 -servername "${sni:-none}" \
-    -verify_return_error -verify_hostname "${sni:-none}" 2>/dev/null \
-  | grep -qE 'Cipher is [^(]' \
+echo | timeout 10 openssl s_client -connect 127.0.0.1:443 \
+    -servername "${sni:-none}" -verify_hostname "${sni:-none}" 2>/dev/null \
+  | grep -qxF "Verified peername: ${sni}" \
   && echo "ok   verified TLS handshake on 443 as ${sni}" || echo "FAIL no verified TLS handshake on 443 as ${sni:-<no certificate>}"
 # Post-quantum hybrid key exchange, offered by sshd, http, mail and imap
 # wherever the host's OpenSSL/OpenSSH have it (26.04 on, not 24.04).
