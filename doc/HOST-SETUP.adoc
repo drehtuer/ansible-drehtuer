@@ -1,0 +1,220 @@
+= Host Setup
+include::.attributes-page.adoc[]
+
+:url-doc-backup: BACKUP.adoc[Backup]
+:url-doc-environment-setup: environment-setup.adoc[Environment Setup]
+:url-doc-testing: TESTING.adoc[Testing]
+:url-installimage: https://docs.hetzner.com/robot/dedicated-server/operating-systems/installimage/[installimage^]
+
+What a new production host needs before `playbooks/site.yml` can build it, and what has to be arranged outside the host.
+
+This page ends where Ansible takes over. To bring the data back as well, read the restore order in link:{url-doc-backup} before running any playbook: several artefacts must be restored *before* the role that would otherwise generate new ones. For a test guest none of this is needed, see link:{url-doc-testing}.
+
+== Checklist
+
+. <<workstation>>: the repository, the Dev Container and the vault password.
+. <<base-system>>: Ubuntu 26.04 on a RAID 1, with both addresses configured.
+. <<inventory-changes>>: the new addresses, and more if the host gets a new name.
+. <<first-login>>: the account Ansible uses, created by hand.
+. <<outside-accounts>>: every credential still valid.
+. <<dns>>: the secondaries pull the zones from the new host.
+. <<first-run>>.
+
+[#workstation]
+== On the workstation
+
+* The repository and its Dev Container, see link:{url-doc-environment-setup}.
+* `vault/secret.txt`, the Ansible Vault password. It is not in git and not in the backup. Without it nothing here can be deployed, so it is the first thing to look for after losing the workstation.
+* A `Host` block for the server in `~/.ssh/config`. The inventory connects to that alias (`ansible_host: carcosa`), not to an address, so the block has to name the new one. It comes from the dotfiles repository.
+* The private key behind one of the public keys in the vaulted `users.authorized_keys` (`inventories/host_vars/<host>/users.yml`). `roles/users` removes every other key from the account.
+
+[#base-system]
+== Base system
+
+*Ubuntu 26.04 LTS server, amd64*, freshly installed. The roles are only tested on that release.
+
+`carcosa` is a Hetzner dedicated server installed with link:{url-installimage} from the rescue system, using the plain Ubuntu `base` image. Its layout, as a template:
+
+[source]
+----
+DRIVE1 /dev/sda
+DRIVE2 /dev/sdb
+SWRAID 1
+SWRAIDLEVEL 1
+HOSTNAME <host>.<domain>
+PART /boot ext3 1024M
+PART lvm vg-root all
+LV vg-root lv-swap swap swap 32G
+LV vg-root lv-root / ext4 all
+----
+
+Nothing in this repository creates or changes disks, the RAID or the network configuration. That is all decided here:
+
+Disks::
+Two equal disks in RAID 1. The roles assume no separate mounts; everything lives on `/`.
+
+Space::
+At least three times the size of Nextcloud's data. The local backup repository is on the same filesystem and is about as large as the data again. `carcosa` used 701 GB of 3.6 TB in December 2026: Nextcloud's data 334 GB, the backup 336 GB, everything else about 30 GB.
+
+Memory::
+`carcosa` has 64 GB and uses about 7 GB. The lab guest runs everything except Valheim in 4 GB.
+
+Network::
+One public IPv4 and one public IPv6 address, both configured statically before the first run, in `/etc/netplan/`. NSD binds both addresses and does not start if one is missing.
+
+What the image leaves behind is corrected by the roles: its host name, `/etc/hosts`, the locales and the SSH configuration. cloud-init is switched off in Hetzner's image; on an image where it is active, disable it with `touch /etc/cloud/cloud-init.disabled` so that it does not undo those changes.
+
+=== At the provider
+
+* *Reverse DNS* for both addresses, set in Hetzner Robot. `carcosa` uses `drehtuer.net` for IPv4 and IPv6. The name must resolve back to the same address, or other servers reject the mail.
+* *A firewall in front of the host*, if the provider has one, must let through what `firewall.rules`, `firewall.docker.published` and the WireGuard port allow (`inventories/group_vars/all/firewall.yml`), for IPv4 *and* IPv6. The simplest is to leave it off: `roles/firewall` closes the host in the first stage.
+* *Outgoing mail.* Some products block outgoing port 25 until support opens it, Hetzner's cloud servers among them. Dedicated servers are not blocked.
+
+[#inventory-changes]
+== In the inventory
+
+*Same name, new addresses*, the usual rebuild:
+
+* `ip_v4` and `ip_v6` in `inventories/machines.yml`. The zones' address and SPF records, NSD's listen addresses and Nextcloud's trusted proxies are derived from them.
+* `nsd.zones[].tsig.name` in `inventories/host_vars/<host>/nsd.yml`, for *both* zones. The name contains the primary's IPv4 address (`<zone>.<ip_v4>.`), because Hetzner derives it that way, and it is written out rather than derived.
+* `nsd.zones[].serial`, for both zones: higher than what the secondaries serve now, or they ignore the new zone. Read theirs with `dig +short SOA drehtuer.net @ns1.first-ns.de`.
+
+*A new name* needs these too:
+
+* An entry in the `production` group of `inventories/machines.yml`, and a directory `inventories/host_vars/<host>/` with the same files as `carcosa`'s. `connection.yml` holds the vaulted `ansible_user`.
+* SSH host keys, generated before the first run and committed in their encrypted form only: `roles/sshd/scripts/generate_keys.sh <host>` writes `roles/sshd/files/ssh_<host>_*_key.aes256`. The `sshd` role fails without them.
+
+A host that keeps its name keeps its host keys, its WireGuard key and its DNSSEC keys. They are all vaulted in this repository, so clients and tunnels notice nothing.
+
+[#first-login]
+== First login
+
+A provider image has `root` and nothing else, while Ansible logs in as `ansible_user` and escalates with `sudo`. That account has to exist before the first run. `--remote-user=root` does not help: the inventory's `ansible_user` overrides it.
+
+Print the name on the workstation:
+
+[source, bash]
+----
+devcontainer exec --workspace-folder . \
+  ansible carcosa -i inventories/machines.yml -m debug -a var=ansible_user
+----
+
+Then, on the new host as `root`, having logged in with the key that is in `users.authorized_keys`:
+
+[source, bash]
+----
+NAME=...    # the value of ansible_user
+apt-get update
+apt-get install --yes --no-install-recommends python3 sudo
+adduser --disabled-password --gecos "" "$NAME"
+adduser "$NAME" sudo
+install -d -m 700 -o "$NAME" -g "$NAME" "/home/$NAME/.ssh"
+install -m 600 -o "$NAME" -g "$NAME" \
+  /root/.ssh/authorized_keys "/home/$NAME/.ssh/"
+echo '%sudo ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/sudo_nopasswd
+chmod 440 /etc/sudoers.d/sudo_nopasswd
+visudo -c
+----
+
+Create this account first, before any other: it then gets the id 1000, which is what the files in the backup of `/home` carry. The sudoers file is the one `roles/users` writes, and the role sets the password.
+
+Check it from the workstation, and keep the `root` session open until <<first-run,the base stage>> has finished:
+
+[source, bash]
+----
+devcontainer exec --workspace-folder . invoke ping --hosts=carcosa
+----
+
+[#outside-accounts]
+== Outside accounts
+
+Each of these is a credential in the inventory that belongs to an account somewhere else. A rebuild re-uses it; check that the account is still active. The values are vaulted, and in the KeePass databases that `invoke keepass-sync` checks.
+
+[cols="2,3,3", options="header"]
+|===
+| Account | Variable | Without it
+
+| Hetzner Robot: the server, reverse DNS, both domains and their secondary DNS
+| `nsd.zones[].tsig.secret` in `host_vars/<host>/nsd.yml`, the same secret as in the DNS console
+| The secondaries cannot fetch the zones.
+
+| Let's Encrypt
+| `http.letsencrypt.email` in `host_vars/<host>/http.yml`
+| Nothing to prepare: certbot registers by itself. The address only receives notices.
+
+| Ubuntu Pro
+| `pro_token` in `group_vars/production/pro.yml`
+| An empty value skips `roles/pro`. A free subscription covers five machines, so detach the old host.
+
+| Spamhaus Data Query Service
+| `spam_dqs_key` in `group_vars/production/spam.yml`
+| An empty value leaves the Spamhaus lists out of the spam filter.
+
+| MaxMind
+| `analytics.geoip.account_id` and `analytics.geoip.license_key` in `group_vars/production/analytics.yml`
+| The first download fails and stops the run at `roles/analytics`. Set `analytics.geoip.enabled: false` to go without.
+
+| healthchecks.io
+| `monitoring_watchdog_ping_url` in `group_vars/production/monitoring.yml`
+| Nobody is told when the whole host is down. Pause the check during a rebuild.
+|===
+
+[#dns]
+== DNS
+
+The host is a *hidden primary*: the registrar delegates both domains to Hetzner's three secondaries, and those pull the zones from this host. A rebuild therefore changes nothing at the registrar, and no glue records are needed. While the host is gone the secondaries keep answering from their copy for `soa.expire`, 1000 hours or about 41 days, with the old addresses.
+
+*Same addresses*: nothing to do.
+
+*New addresses*: the secondaries have to be told where to pull from, in this order and for each zone.
+
+. Deploy the zones to the new host first, as part of <<first-run>>. `playbooks/nsd.yml` then fails while waiting for the secondaries, after about a minute for each of them, because they do not have the new serial yet. That is expected here.
+. Check that the new host answers: `dig +short SOA drehtuer.net @<ip_v4>`, and the same for `drehtuer.de`.
+. Only then change the primary's address in Hetzner's DNS console. Changed too early, the secondaries drop their copy and the domain stops resolving. The TSIG key belongs to the address, so check that algorithm (`hmac-sha256`) and secret are still entered.
+. Run `playbooks/nsd.yml` again. It passes once all three secondaries serve the new zone.
+
+If a transfer is refused, `journalctl -u nsd | grep tsig` on the host shows the key name the secondary really used.
+
+*A new domain* also has to be registered with its name servers set to `ns1.first-ns.de`, `robotns2.second-ns.de` and `robotns3.second-ns.com`, after its zone is served from here.
+
+*DNSSEC*: both zones are signed, but neither parent has a DS record yet, so nobody validates them. The keys come from this repository and survive a rebuild. Once a DS record is published, never point the secondaries at a host that signs with other keys.
+
+[#first-run]
+== First run
+
+Every name on the certificate must resolve to this host before `playbooks/http.yml` runs, for every served domain. certbot checks each one over port 80, and a single failure fails the whole certificate. A restored `/etc/letsencrypt` avoids that, see link:{url-doc-backup}.
+
+*With unchanged addresses*, one run does everything:
+
+[source, bash]
+----
+invoke run-playbook --playbook=playbooks/site.yml --hosts=carcosa
+----
+
+*With new addresses* it cannot be one run, because the DNS console has to be changed in the middle:
+
+[source, bash]
+----
+invoke run-playbook --playbook=playbooks/site-base.yml --hosts=carcosa
+invoke run-playbook --playbook=playbooks/nsd.yml --hosts=carcosa
+# fails waiting for the secondaries: change the DNS console now
+invoke run-playbook --playbook=playbooks/nsd.yml --hosts=carcosa
+invoke run-playbook --playbook=playbooks/site.yml --hosts=carcosa
+----
+
+=== The SSH host key changes twice
+
+The installer generates a host key of its own, and `roles/sshd` replaces it with the vaulted one at the end of its play. The workstation notices both.
+
+* *Before the first login*, note the key the workstation knows from the old host, then remove it: `ssh-keygen -F <address>` and `ssh-keygen -R <address>`.
+* *After the `sshd` role*, a running playbook carries on over its open connection, but every new one is refused with "REMOTE HOST IDENTIFICATION HAS CHANGED". Remove the key again with `ssh-keygen -R <address>` and log in. On a host that kept its name, the key offered now must be the one noted before.
+
+If a run stops with that message, remove the key and start the same playbook again.
+
+A full run took 13 and 26 minutes on the lab. The difference is mostly nginx's Diffie-Hellman parameters, whose search takes a random time; it can look stuck there for over ten minutes.
+
+`playbooks/valheim.yml` and `playbooks/upgrade.yml` are not part of `site.yml` and are run by hand.
+
+== What has been tested
+
+The base system without RAID, <<first-login>> and `site.yml` were followed on a lab guest that started with nothing but a `root` login. The DNS steps were not: the lab has no registrar and no secondaries, so they are derived from the roles and from moving both zones here in August 2026.

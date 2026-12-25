@@ -38,7 +38,7 @@ The workflows that need valuable secrets live in ansible-forgejo: the Claude rev
 
 - `runs-on: build` instead of `ubuntu-26.04`. `.github/actionlint.yaml` declares `build`, `claude` and `llm-local`.
 - `uses: ./.github/actions/toolchain` keeps working: the path is relative to the checkout. The `# zizmor: ignore[self-repository]` comments stay, as long as actionlint still cannot parse the `$/` form.
-- Forgejo reads `.forgejo/workflows/` and ignores `.github/workflows/` once the former exists. Confirm this on the lab instance; the switch-over order below does not rely on it.
+- Forgejo reads `.forgejo/workflows/` and ignores `.github/workflows/` once the former exists. Confirmed on the lab (task 1.2): with a `push` workflow in each, only the one under `.forgejo/` ran.
 - Forgejo-only keys (`enable-openid-connect`) are not needed by any workflow here. If one ever is, actionlint will reject the key and the workflow needs a scoped exception with its reason.
 - `actionlint` gets `.forgejo/workflows/*.yml` as explicit arguments. `zizmor --offline` gets `.forgejo/workflows .github/actions .pre-commit-config.yaml`. The hook's trigger list gains `.forgejo/workflows/*`.
 
@@ -52,7 +52,19 @@ The runner's own Podman socket is not an option. `add-forgejo-runners` forbids a
 
 *Alternative:* molecule's Podman driver. It would need a second driver configuration per scenario, and the Dev Container uses Docker. It also still needs an engine, so it does not remove the nesting.
 
-The risk is that nested rootless Podman with a systemd container does not run in an unprivileged job container: it needs user namespaces inside the container, `newuidmap` with a subordinate ID range, and possibly `/dev/fuse`. Prove it on the lab runner with the `monitoring` scenario before porting `test.yml`. If it only works with a privileged job container or an engine socket from the host, stop there. That is a decision for the owner, taken as a change to the `forgejo-runner` spec with its threat stated, not a silent exception. The candidate then is a separate runner under its own user with its own registration, carrying only the molecule jobs, so a compromised job reaches nothing but that runner.
+**Measured on the lab (task 1.3, `hastur`, Podman 5.7 outside, `quay.io/podman/stable` inside): it does not work in an unprivileged job container.**
+
+- User namespaces can be created and an image loads, but starting any container, even a plain `echo`, fails with "crun: mount `proc` to `proc`: Operation not permitted". The kernel refuses a new `/proc` in a user namespace whose own `/proc` is partly masked, which is what makes a job container unprivileged. `/sys/fs/cgroup` is also read-only there, which systemd as PID 1 could not live with either.
+- With the outer container `--privileged`, still inside the `runner` account's user namespace, the same image runs systemd (`degraded`, as usual in a container).
+- The shared `ansible` image has no Podman, so either way it needs one added.
+
+So this is the case described below: `test.yml`'s molecule jobs are not ported until the owner has decided. The options are:
+
+1. A second runner under its own account, with its own registration, `container.privileged: true` and a label of its own (`molecule`), which only the molecule jobs use. Privileged here means root inside that account's user namespace, not on the host. What a compromised job could reach is that account: its registration, and other molecule jobs. The rest of the `forgejo-runner` spec stays as it is.
+2. Molecule keeps running outside CI (`invoke test-molecule` before a merge), and Forgejo checks everything else.
+3. The GitHub mirror keeps Actions for the molecule jobs alone, after the merge instead of before it.
+
+The reasoning from before the measurement: the risk is that nested rootless Podman with a systemd container does not run in an unprivileged job container: it needs user namespaces inside the container, `newuidmap` with a subordinate ID range, and possibly `/dev/fuse`. Prove it on the lab runner with the `monitoring` scenario before porting `test.yml`. If it only works with a privileged job container or an engine socket from the host, stop there. That is a decision for the owner, taken as a change to the `forgejo-runner` spec with its threat stated, not a silent exception. The candidate then is a separate runner under its own user with its own registration, carrying only the molecule jobs, so a compromised job reaches nothing but that runner.
 
 ### The Claude review
 
@@ -84,6 +96,8 @@ A protection rule only limits pushes to the branches it matches. Write access al
 - **Nobody is exempt.** The repository owner, who is also a site administrator, is rejected the same way on an `agent/*` branch. Being on the push whitelist does not exempt from the file patterns either.
 - **Creating an `agent/*` branch is rejected outright** whenever the base already contains a protected file, by push and by the branch API alike (`agent` and the owner): the new branch is compared against nothing, so every file in it counts as changed. With these patterns `agent` cannot open a branch at all. The design needs a way round this before `agent/*` works: for example, ansible-forgejo creating the agent's branch while the patterns are lifted (proven to work: create with the patterns empty, restore them, and pushes onto the branch are then checked commit by commit as above), or patterns that the base does not contain. To decide in this change.
 - **Rule precedence.** A rule naming the branch exactly wins. Among glob rules the first in Forgejo's listing wins, and the listing is sorted by rule name, not by creation: with a `**` catch-all, `**` sorts before `agent/*` and took every `agent/*` push (the `agent/*` rule was never consulted, and the owner's push of a workflow change to `agent/x` was accepted under `**`). A `*` catch-all sorts after `agent/*` and does not cross a `/`: it rejected `agent` pushing `fix2`, but `agent` pushing `x/z` and `x/y` (with a new workflow file) was **accepted**. So neither spelling is the catch-all this section assumes. Options to decide here: name the catch-all so it sorts after `agent/*` and still crosses `/` (Forgejo's globs are gobwas globs with `/` as separator), or have ansible-forgejo restrict branch creation for `agent` another way.
+  - **Solved (task 1.1, on the lab):** the catch-all is named `{zz,**}`. The listing is sorted by PostgreSQL's collation, which ignores punctuation, so `**` and `{**}` sort before `agent/*`, and an alternative that starts with letters sorts after it. The `zz` branch matches nothing of interest, and `**` crosses `/`. With `main`, `agent/*`, `renovate/*` and `{zz,**}` the listing is in that order. `agent` was rejected on `fix2`, `x/y`, `a/b/c`, `zz`, `agent/deep/er` and `main`, was accepted on `agent/x` for a README change, and was rejected there for `.forgejo/workflows/n.yml` and `pyproject.toml`. The owner could push `own/b2`.
+  - A rule that sorts after it is never consulted, so no other glob rule may start with a letter sequence after `zz`. ansible-forgejo should check the order after writing the rules.
 
 `tasks.py`, `.githooks/**` and `tests/**` are left out of the push rule on purpose: agents legitimately change `tasks.py`. Those files are caught by the gate-integrity check, which only the owner can override.
 
@@ -93,7 +107,7 @@ A job compares the pull request's changed paths (`git diff --name-only base...he
 
 **Scope: `agent/*` heads only.** The check exists because agents run unattended. The owner's own branches and Renovate's `renovate/*` branches pass it: the owner reads and merges both anyway, and Renovate changes gate files all the time (action pins in `.forgejo/workflows/`, tool versions in `pyproject.toml` and `.pre-commit-config.yaml`). Failing those would make the override routine, and a routine override stops meaning anything. Renovate's pull requests are not automerged (`self-host-renovate`), so a gate-file bump still waits for the owner.
 
-**Override.** The owner overrides by merging with admin rights, which Forgejo records. That override is not per check: as far as Forgejo's branch protection goes, it waives every required check on that pull request, lint, test and security included. So the rule is that the owner overrides only when every other required check is green. Lab task 1.5 confirms how Forgejo's admin merge behaves. *Alternative:* required review approval by the owner. That would need a second account, since nobody can approve their own pull request.
+**Override.** The owner overrides by merging with admin rights. That override is not per check: as far as Forgejo's branch protection goes, it waives every required check on that pull request, lint, test and security included. So the rule is that the owner overrides only when every other required check is green. Confirmed on the lab (task 1.5): with one of two required checks failing, a normal merge is refused for the admin too (405), and a forced one (`force_merge`) goes through. It waives all checks at once, and the pull request's timeline shows an ordinary merge by that user with no note that it was forced, so the override is not recorded as such. *Alternative:* required review approval by the owner. That would need a second account, since nobody can approve their own pull request.
 
 ### Secrets only on `main`
 
@@ -102,6 +116,13 @@ Every job is checked against the rule "a job that references `secrets.*` has onl
 - by an Opengrep rule over `.forgejo/workflows/` (added to `tests/opengrep/local/`), so it is enforced rather than remembered.
 
 **The automatic job token is not an Actions secret under this rule.** Forgejo hands every job a token whether the workflow names it or not, so naming it adds no exposure. The rule exempts it: the Opengrep rule ignores `secrets.GITHUB_TOKEN`, `secrets.FORGEJO_TOKEN`, `github.token` and `forgejo.token`, and the pull request security job passes it to reviewdog to post comments. What the token can do is handled instead by treating it as reachable from any branch's code: no protection rule trusts it, and the catch-all branch rule below keeps it from creating branches (see also the documentation site below).
+
+**Measured on the lab (task 1.4), from a pull request job on a same-repository branch:**
+
+- The token pushes to any branch no rule covers, comments on the pull request and opens pull requests. It is rejected on `main`.
+- **`permissions:` in the workflow does not narrow it.** With `contents: read` it still pushed new branches. So it is no protection on Forgejo 15, whatever `Hardened workflows` asks for.
+- With the catch-all rule in place, every push is rejected. The rule is what contains the token.
+- What the token pushes or opens starts no workflow run.
 
 **Fork pull requests, measured on the lab Forgejo (`add-forgejo` task 6.2).** A `pull_request` run from a fork by a user the repository does not trust is created blocked, `need_approval`, and runs only after someone with write access chooses "Approve once" or "Approve always" on the pull request. Once approved it runs *without* the repository's secrets: `${{ secrets.MYSECRET != '' }}` was `false` there and `true` for the same workflow on a same-repository pull request. Note the second half: a same-repository branch's pull request gets every secret, which is why the rule above, not Forgejo, is what keeps secrets on `main`.
 
@@ -139,7 +160,7 @@ The SonarQube Cloud project stays bound to the GitHub repository: the scanner up
 - [Protected file patterns do not catch added files, or do not apply per pattern as assumed] → `add-forgejo` confirms them on the lab before this change starts. The gate-integrity check is the second line either way.
 - [A push-mirror failure leaves GitHub stale silently] → Forgejo shows the mirror's last-update time. A blackbox or API check on it belongs to `add-forgejo`'s monitoring.
 - [Switching CI while pull requests are open] → Merge or close open pull requests first. Renovate is moved in its own change.
-- [A pull request job's automatic token can write more than assumed] → No protection rule trusts it ("No protection rule trusts the job token"), so the worst it reaches is unprotected branches and comments. Lab task 1.4 records its actual scope, and whether a workflow's `permissions:` narrows it; if it does, the pull request jobs set the narrowest scope that still lets reviewdog comment.
+- [A pull request job's automatic token can write more than assumed] → No protection rule trusts it ("No protection rule trusts the job token"), so the worst it reaches is unprotected branches and comments. Lab task 1.4 recorded its scope: `permissions:` does not narrow it, and the catch-all rule is what keeps it off branches.
 - [The SonarQube Cloud project's analysis dates] → Sonar rejects an analysis older than its last one. Keep `concurrency` with `cancel-in-progress: false` in the ported `sonar.yml`.
 
 ## Migration Plan

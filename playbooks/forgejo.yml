@@ -4,7 +4,7 @@
 #
 # Needs `database` (PostgreSQL), `http` (nginx and the certificate)
 # and `dns` (the tunnel override for its name) to have run; it is the
-# last import of site-web.yml for that reason. gather_facts stays on:
+# imported late in site-web.yml for that reason. gather_facts stays on:
 # the release binary is picked by ansible_facts['architecture'].
 - name: Forgejo role
   hosts: all

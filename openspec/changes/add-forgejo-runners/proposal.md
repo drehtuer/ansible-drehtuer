@@ -22,7 +22,7 @@ Runners poll Forgejo outbound, so `Cthugha` needs nothing reachable from outside
   - Jobs resolve `git.<domain>` and `artifacts.<domain>` to `10.7.0.1` (unbound gives the host the tunnel answer, `add-forgejo`) and connect there. On `carcosa` that address is local, so the traffic never actually passes through WireGuard. Jobs on `Cthugha` take the same names through the real tunnel.
   - **Consequence:** a job can reach whatever listens on the tunnel address or on all addresses, exactly like a WireGuard peer can. Services bound to loopback stay out of reach. If that turns out too wide, an owner match on the `runner` user in the firewall narrows it. Decide in `design.md` after listing what listens on `10.7.0.1` and on all addresses.
   - Test this on the lab: a job reaches Forgejo by name and is refused on `127.0.0.1`.
-- **Registration.** The runner is registered offline with a vaulted pre-shared secret (`forgejo forgejo-cli actions register --secret` on the server, `forgejo-runner create-runner-file --secret` on the runner). Its state file is owned by `runner`, mode `0600`. A registration token from ansible-forgejo is the fallback if the pinned releases lack that path.
+- **Registration.** The runner is registered offline with a vaulted pre-shared secret (`forgejo forgejo-cli actions register --secret-stdin` on the server; the runner's configuration names the connection and a token file readable by root and `runner` only).
 - **The `Cthugha` runner:**
   - label `llm-local`, capacity 1;
   - runs inside WSL2 with rootless containers, never in host mode. Agents push branches in the same repository, so any workflow there can name any label and would otherwise run directly on the workstation;

@@ -9,12 +9,14 @@
 # `analytics` after Nextcloud, and only because it is cheapest there:
 # it needs nginx and the certificate, and nothing needs it.
 #
-# `forgejo` after them: it needs nginx and the certificate from `http`, and
+# `forgejo` near the end: it needs nginx and the certificate from `http`, and
 # from `site-platform.yml` both PostgreSQL (`database`) and the
 # unbound override that points its name at the tunnel (`dns`).
 #
-# `artifact_keeper` last: the same needs, Docker for its web interface,
-# and Forgejo, whose job tokens it trusts.
+# `forgejo_runner` after it: it registers with the Forgejo on this host.
+#
+# `artifact_keeper` last: it needs what `forgejo` needs, Docker for its web
+# interface, and Forgejo, whose job tokens it trusts.
 #
 # Note what is *not* here: `fail2ban` and `fail2ban_ui`. Both are in
 # `site-security.yml`, which runs after the mail stack as well - see
@@ -27,5 +29,7 @@
   ansible.builtin.import_playbook: analytics.yml
 - name: Forgejo
   ansible.builtin.import_playbook: forgejo.yml
+- name: Forgejo runner
+  ansible.builtin.import_playbook: forgejo_runner.yml
 - name: Artifact Keeper
   ansible.builtin.import_playbook: artifact_keeper.yml

@@ -1,3 +1,8 @@
+# Ping URL of the off-host dead man's switch, a credential. A separate
+# variable rather than part of `monitoring`, which group_vars/all
+# replaces wholesale: it is set for production only. Empty leaves the
+# Watchdog on mail alone.
+monitoring_watchdog_ping_url: ""
 monitoring:  # noqa: var-naming[no-role-prefix] - one dict per role
   # Collection and mail alerting (phase 1) plus the Grafana frontend
   # at status.<domain> (phase 2). Every listener is still on loopback
@@ -312,6 +317,13 @@ monitoring:  # noqa: var-naming[no-role-prefix] - one dict per role
     # re-signing timer, where scheduling a job proves it started and
     # nothing more.
     watchdog_interval: 24h
+    # Where monitoring_watchdog_ping_url is set, the Watchdog also
+    # pings that off-host check, which reports the pings *stopping*
+    # through a channel of its own. The URL goes into a file only
+    # Alertmanager can read, because config_file is world-readable.
+    # The check's period has to match the interval.
+    watchdog_ping_url_file: /etc/prometheus/watchdog-ping.url
+    watchdog_ping_interval: 5m
   node_exporter:
     listen_address: 127.0.0.1
     port: 9100
@@ -383,6 +395,10 @@ monitoring:  # noqa: var-naming[no-role-prefix] - one dict per role
       # `restic check` is weekly, so this is a missed run plus
       # margin rather than a tight bound.
       unverified_days: 10
+      # The off-site copy's rules are deployed where
+      # backup.offsite.enabled is on. It holds 1 TB, which the
+      # storage's own snapshots share.
+      offsite_max_gb: 800
     # Per-service thresholds. Both are deliberately generous: these
     # exist to catch a state that persists, not to report a busy
     # hour.

@@ -1,0 +1,77 @@
+- name: Deploy the off-site credentials
+  # As for the repository password: 0600, and no_log so that a --diff
+  # does not print them. The key ends in the newline OpenSSH insists
+  # on, whether or not the inventory value has one.
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop:
+    - content: "{{ backup.offsite.password }}"
+      dest: "{{ backup.offsite.password_file }}"
+    - content: "{{ backup.offsite.private_key | trim }}\n"
+      dest: "{{ backup.offsite.key_file }}"
+  loop_control:
+    label: "{{ item.dest }}"
+  no_log: true
+
+- name: Pin the off-site host keys
+  ansible.builtin.copy:
+    content: |
+      {% for key in backup.offsite.host_keys %}
+      {{ backup.offsite.name }} {{ key }}
+      {% endfor %}
+    dest: "{{ backup.offsite.known_hosts_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Deploy the off-site SSH configuration
+  ansible.builtin.template:
+    src: templates/offsite-ssh-config.j2
+    dest: "{{ backup.offsite.ssh_config_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  # Holds the account name, which production keeps in the vault.
+  no_log: true
+
+- name: Check whether the off-site repository is initialized
+  # restic exits 10 for a repository that does not exist and otherwise
+  # non-zero for one it cannot reach or open. Only the first may lead
+  # to an init. In check mode the files above may not exist yet.
+  ansible.builtin.command:
+    argv:
+      - restic
+      - -o
+      - "sftp.command={{ backup_offsite_sftp_command }}"
+      - cat
+      - config
+  environment: &offsite_env
+    RESTIC_REPOSITORY: "{{ backup_offsite_repository }}"
+    RESTIC_PASSWORD_FILE: "{{ backup.offsite.password_file }}"
+    RESTIC_FROM_REPOSITORY: "{{ backup.repository }}"
+    RESTIC_FROM_PASSWORD_FILE: "{{ backup.password_file }}"
+  register: backup_offsite_probe
+  changed_when: false
+  failed_when:
+    - backup_offsite_probe.rc not in [0, 10]
+    - not ansible_check_mode
+  check_mode: false
+
+- name: Initialize the off-site repository
+  # With the local repository's chunker parameters, which cannot be
+  # changed later. Without them the same file would be cut differently
+  # by a backup made straight into this repository, and stored twice.
+  ansible.builtin.command:
+    argv:
+      - restic
+      - -o
+      - "sftp.command={{ backup_offsite_sftp_command }}"
+      - init
+      - --copy-chunker-params
+  environment: *offsite_env
+  when: backup_offsite_probe.rc == 10
+  changed_when: true

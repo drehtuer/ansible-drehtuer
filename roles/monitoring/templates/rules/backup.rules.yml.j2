@@ -75,3 +75,69 @@ groups:
             {{ '{{' }} $value | humanizeDuration {{ '}}' }} ago. A
             repository that fails only at restore time is the worst
             moment to find out.
+{% if ((backup | default({})).offsite | default({})).enabled
+      | default(false) %}
+
+      # The copy off this host, by the same reasoning as above. A
+      # failed local backup starts no copy, so BackupStale brings
+      # BackupOffsiteStale with it.
+      - alert: BackupOffsiteStale
+        expr: >-
+          time() - backup_offsite_last_success_timestamp_seconds
+          > {{ monitoring.alerts.backup.stale_hours * 3600 }}
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: >-
+            No off-site copy for over
+            {{ monitoring.alerts.backup.stale_hours }}h
+          description: >-
+            The last copy to {{ backup.offsite.name }} finished
+            {{ '{{' }} $value | humanizeDuration {{ '}}' }} ago.
+            Check `journalctl -u backup-offsite.service`.
+
+      - alert: BackupOffsiteMetricsMissing
+        expr: absent(backup_offsite_last_success_timestamp_seconds)
+        for: 6h
+        labels:
+          severity: warning
+        annotations:
+          summary: The off-site copy has never reported a success
+          description: >-
+            No backup_offsite_last_success_timestamp_seconds is being
+            scraped. Expected while the first copy is still running,
+            and otherwise a copy that has never completed.
+
+      - alert: BackupOffsiteUnverified
+        expr: >-
+          time() - backup_offsite_check_last_success_timestamp_seconds
+          > {{ monitoring.alerts.backup.unverified_days * 86400 }}
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: >-
+            Off-site repository unverified for over
+            {{ monitoring.alerts.backup.unverified_days }} days
+          description: >-
+            `restic check` of {{ backup.offsite.name }} last passed
+            {{ '{{' }} $value | humanizeDuration {{ '}}' }} ago. Check
+            `journalctl -u backup-check.service`.
+
+      - alert: BackupOffsiteLarge
+        expr: >-
+          backup_offsite_repository_bytes
+          > {{ monitoring.alerts.backup.offsite_max_gb }} * 1e9
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: >-
+            The off-site repository is over
+            {{ monitoring.alerts.backup.offsite_max_gb }} GB
+          description: >-
+            It holds {{ '{{' }} $value | humanize {{ '}}' }}B. A full
+            {{ backup.offsite.name }} stops the copies: shorten
+            backup.retention or get more space.
+{% endif %}

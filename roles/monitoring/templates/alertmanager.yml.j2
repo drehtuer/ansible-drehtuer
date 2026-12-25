@@ -24,6 +24,24 @@ route:
   group_interval: {{ a.group_interval }}
   repeat_interval: {{ a.repeat_interval }}
   routes:
+{% if monitoring_watchdog_ping_url | length > 0 %}
+    # The same Watchdog, to an off-host check that alerts when the
+    # pings stop: the one failure this host cannot report itself.
+    # `continue` lets it go on to the mail route below.
+    #
+    # repeat_interval is shorter than group_interval on purpose, and
+    # Alertmanager logs a warning about it. It is only looked at once
+    # per group_interval; set equal, the previous ping is often a few
+    # milliseconds too young at that moment and every other one is
+    # skipped (measured with 0.28.1).
+    - receiver: watchdog-ping
+      matchers:
+        - alertname = "Watchdog"
+      group_wait: 0s
+      group_interval: {{ a.watchdog_ping_interval }}
+      repeat_interval: 1s
+      continue: true
+{% endif %}
     # The Watchdog fires permanently and must not be batched with
     # anything else or held back, so it gets a route of its own on
     # its own interval. One mail a day, and a day without one is the
@@ -50,6 +68,16 @@ receivers:
       - to: {{ a.mail.to }}
         # The Watchdog never resolves, by construction.
         send_resolved: false
+{% if monitoring_watchdog_ping_url | length > 0 %}
+
+  - name: watchdog-ping
+    webhook_configs:
+      # A file, because the URL is a credential and this one is
+      # world-readable.
+      - url_file: {{ a.watchdog_ping_url_file }}
+        # A resolved Watchdog would count as a sign of life.
+        send_resolved: false
+{% endif %}
 
 # No inhibit_rules, deliberately. The obvious one - critical
 # suppresses warning - cannot be expressed correctly here: the disk

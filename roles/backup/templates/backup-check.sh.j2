@@ -21,29 +21,53 @@ export RESTIC_PASSWORD_FILE={{ backup.password_file | quote }}
 
 log() { printf '%s %s\n' "$(date -Is)" "$*"; }
 
+# Stale locks only - see backup-run.
+restic unlock
 log "restic: checking repository structure and {{ backup.check.read_data_subset }} of its data"
-restic check --read-data-subset {{ backup.check.read_data_subset | quote }}
+restic check \
+  --retry-lock {{ backup_retry_lock }} \
+  --read-data-subset {{ backup.check.read_data_subset | quote }}
 
-FINISHED="$(date +%s)"
 log "check passed"
 
 {% if backup.metrics.enabled %}
-# Reached only on success, because of `set -e`, so this timestamp
-# means "last verified" rather than "last attempted" - which is the
-# claim the alert beside it needs.
-[ -d "${TEXTFILE_DIR}" ] || exit 0
+# Called only after a check that passed, because of `set -e`, so the
+# timestamp means "last verified" rather than "last attempted" - which
+# is the claim the alert beside it needs.
+write_metric() {
+  local name="$1" help="$2" out="${TEXTFILE_DIR}/$3" tmp
+  [ -d "${TEXTFILE_DIR}" ] || return 0
+  tmp="$(mktemp "${out}.XXXXXX")"
+  {
+    echo "# HELP ${name} ${help}"
+    echo "# TYPE ${name} gauge"
+    echo "${name} $(date +%s)"
+  } > "${tmp}"
+  chmod 0644 "${tmp}"
+  mv "${tmp}" "${out}"
+}
 
-OUT="${TEXTFILE_DIR}/backup_check.prom"
-TMP="$(mktemp "${OUT}.XXXXXX")"
-trap 'rm -f "$TMP"' EXIT
+write_metric backup_check_last_success_timestamp_seconds \
+  "When the repository last verified clean." backup_check.prom
+{% endif %}
+{% if backup.offsite.enabled %}
 
-{
-  echo "# HELP backup_check_last_success_timestamp_seconds When the repository last verified clean."
-  echo "# TYPE backup_check_last_success_timestamp_seconds gauge"
-  echo "backup_check_last_success_timestamp_seconds ${FINISHED}"
-} > "$TMP"
+# The off-site copy, after the local result is recorded: an unreachable
+# {{ backup.offsite.name }} fails the unit, but says nothing about the
+# repository here. This downloads the sample.
+log "restic: checking {{ backup.offsite.name }}"
+export RESTIC_REPOSITORY={{ backup_offsite_repository | quote }}
+export RESTIC_PASSWORD_FILE={{ backup.offsite.password_file | quote }}
+SFTP=(-o {{ ('sftp.command=' ~ backup_offsite_sftp_command) | quote }})
+restic "${SFTP[@]}" unlock
+restic "${SFTP[@]}" check \
+  --retry-lock {{ backup_retry_lock }} \
+  --read-data-subset {{ backup.check.read_data_subset | quote }}
+log "off-site check passed"
+{% if backup.metrics.enabled %}
 
-chmod 0644 "$TMP"
-mv "$TMP" "$OUT"
-trap - EXIT
+write_metric backup_offsite_check_last_success_timestamp_seconds \
+  "When the off-site repository last verified clean." \
+  backup_offsite_check.prom
+{% endif %}
 {% endif %}
