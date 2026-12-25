@@ -10,7 +10,7 @@
 #      consistent file rather than a live /var/lib/postgresql
 #      mid-write.
 #   2. Maintenance mode is held around the dump only. Across a walk of
-#      104 GB it would take the instance off the air for the length of
+#      all the files it would take the instance off the air for the length of
 #      the backup, and the file data does not need it.
 #   3. `forget --prune` runs only after `backup` has succeeded, so a
 #      failed run can never prune the last good snapshot.

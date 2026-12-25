@@ -18,7 +18,7 @@ Type=oneshot
 # logs "unable to open cache" on every invocation and runs
 # cacheless. That is a correctness non-issue and a performance one
 # that grows with the data: the cache is how restic avoids re-reading
-# metadata it already knows, which on a 104 GB tree is the difference
+# metadata it already knows, which on a large tree is the difference
 # between a backup that reads what changed and one that reads
 # everything. Found on the lab, on the first run through systemd.
 #
@@ -28,7 +28,7 @@ Type=oneshot
 CacheDirectory=restic
 Environment=RESTIC_CACHE_DIR=/var/cache/restic
 ExecStart=/usr/local/bin/backup-run
-# The backup walks 104 GB of small files. Being nice to everything else
+# The backup walks all of Nextcloud's files. Being nice to all else
 # on the box matters more than finishing quickly, since nothing is
 # waiting for it.
 Nice=10

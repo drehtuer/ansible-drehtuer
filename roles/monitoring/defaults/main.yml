@@ -34,7 +34,7 @@ monitoring:  # noqa: var-naming[no-role-prefix] - one dict per role
     # Prometheus keeps 15 days if neither retention flag is given.
     # Time bounds how far back a question can be asked; size bounds
     # what a runaway series count can cost the same disk that holds
-    # 104 GB of Nextcloud data. Whichever is reached first wins.
+    # Nextcloud's data. Whichever is reached first wins.
     retention_time: 90d
     retention_size: 8GB
     # A dpkg conffile the role takes over. Nothing load-bearing is

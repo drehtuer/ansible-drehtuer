@@ -12,7 +12,7 @@ Type=oneshot
 # logs "unable to open cache" on every invocation and runs
 # cacheless. That is a correctness non-issue and a performance one
 # that grows with the data: the cache is how restic avoids re-reading
-# metadata it already knows, which on a 104 GB tree is the difference
+# metadata it already knows, which on a large tree is the difference
 # between a backup that reads what changed and one that reads
 # everything. Found on the lab, on the first run through systemd.
 #
