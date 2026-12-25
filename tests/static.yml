@@ -32,6 +32,9 @@
   # here touches a real host or needs root, and escalating would just
   # prompt for a sudo password.
   become: false
+  # Role variables that templates of that role use.
+  vars_files:
+    - ../roles/backup/vars/main.yml
   vars:
     repo: "{{ playbook_dir | dirname }}"
     rendered: /tmp/ansible-render-test
@@ -348,13 +351,52 @@
           pg_hba.conf admits more than the socket and loopback:
           {{ pg_hba_rules }}
 
-    - name: The rendered backup script is valid bash
+    - name: The rendered backup scripts are valid bash
       # shellcheck cannot read a Jinja template, so the rendered output
       # is the only place a syntax error in it shows before a real
       # 02:30 run.
       ansible.builtin.command:
-        cmd: bash -n {{ rendered }}/roles_backup_templates_backup-run.sh.j2
+        cmd: bash -n {{ rendered }}/roles_backup_templates_{{ item }}.sh.j2
       changed_when: false
+      loop:
+        - backup-run
+        - backup-check
+        - backup-offsite
+
+    - name: Note what roles/backup looks like without an off-site copy
+      # A fact for the same reason as monitoring_off above.
+      ansible.builtin.set_fact:
+        backup_no_offsite: >-
+          {{ backup | combine({'offsite': {'enabled': false}},
+                              recursive=true) }}
+
+    - name: Render what depends on it for a host with no off-site copy
+      # The inventory above has it on, so this is the other branch.
+      ansible.builtin.template:
+        src: "{{ repo }}/roles/{{ item }}"
+        dest: "{{ rendered }}/no_offsite_{{ item | basename }}"
+        mode: "0600"
+      loop:
+        - backup/templates/backup.service.j2
+        - backup/templates/backup-check.sh.j2
+        - monitoring/templates/rules/backup.rules.yml.j2
+      vars:
+        backup: "{{ backup_no_offsite }}"
+
+    - name: Find the off-site copy in either branch
+      ansible.builtin.command:
+        cmd: grep -ciE 'offsite' {{ rendered }}/{{ item.file }}
+      register: offsite_mentions
+      changed_when: false
+      failed_when: (offsite_mentions.stdout | int > 0) != item.wanted
+      loop:
+        - {file: no_offsite_backup.service.j2, wanted: false}
+        - {file: no_offsite_backup-check.sh.j2, wanted: false}
+        - {file: no_offsite_backup.rules.yml.j2, wanted: false}
+        - {file: roles_backup_templates_backup.service.j2, wanted: true}
+        - {file: roles_backup_templates_backup-check.sh.j2, wanted: true}
+        - file: roles_monitoring_templates_rules_backup.rules.yml.j2
+          wanted: true
 
     - name: Read the rendered unbound configuration
       ansible.builtin.slurp:

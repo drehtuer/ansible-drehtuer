@@ -230,6 +230,10 @@ monitoring:
       # something went wrong rather than something ran late.
       stale_hours: 36
       unverified_days: 10
+      # The off-site copy's rules are deployed where
+      # backup.offsite.enabled is on. It holds 1 TB, which the
+      # storage's own snapshots share.
+      offsite_max_gb: 800
     services:
       deferred_queue: 50
       auth_failures_per_minute: 30

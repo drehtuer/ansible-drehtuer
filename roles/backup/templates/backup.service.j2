@@ -10,6 +10,10 @@ Documentation=file://{{ backup.repository }}
 # after it costs nothing and is correct the day this points off-host.
 After=network-online.target postgresql.service
 Wants=network-online.target
+{% if backup.offsite.enabled %}
+# Only after a success, so a failed run is never copied.
+OnSuccess=backup-offsite.service
+{% endif %}
 
 [Service]
 Type=oneshot

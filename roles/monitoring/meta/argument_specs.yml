@@ -778,6 +778,13 @@ argument_specs:
                         warning. A separate failure from the backup
                         itself, since backups can keep succeeding into
                         a repository that will not restore.
+                  offsite_max_gb:
+                    type: int
+                    required: true
+                    description:
+                      - Size of the off-site repository in GB (10^9
+                        bytes) above which to warn. Below the space
+                        there, which its own snapshots use as well.
               zones:
                 type: dict
                 required: true

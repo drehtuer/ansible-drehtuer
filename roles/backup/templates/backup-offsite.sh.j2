@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+{{ ansible_managed | comment }}
+#
+# Copy the scheduled snapshots of the local repository to the one off
+# this host, then apply the retention there.
+#
+# `restic copy` and not a second `restic backup`: the snapshots are the
+# same ones, and nothing on this host is read twice. And not an rsync
+# of the repository, which would copy its damage or its deletion too -
+# `copy` reads and verifies each blob, and fails on a damaged one.
+#
+# The retention is the local one on purpose. `copy` transfers every
+# snapshot the destination lacks, so one forgotten there but kept here
+# would come back every night.
+set -euo pipefail
+
+TEXTFILE_DIR={{ backup.metrics.textfile_dir | quote }}
+
+export RESTIC_FROM_REPOSITORY={{ backup.repository | quote }}
+export RESTIC_FROM_PASSWORD_FILE={{ backup.password_file | quote }}
+export RESTIC_REPOSITORY={{ backup_offsite_repository | quote }}
+export RESTIC_PASSWORD_FILE={{ backup.offsite.password_file | quote }}
+
+SFTP=(-o {{ ('sftp.command=' ~ backup_offsite_sftp_command) | quote }})
+STARTED="$(date +%s)"
+
+log() { printf '%s %s\n' "$(date -Is)" "$*"; }
+
+# A copy cut off by a reboot leaves its lock behind. This removes
+# stale locks only, never one a running restic holds. The lock it
+# leaves on the local repository is backup-run's to remove.
+restic "${SFTP[@]}" unlock
+
+log "restic: copying to {{ backup.offsite.name }}"
+restic "${SFTP[@]}" copy \
+  --retry-lock {{ backup_retry_lock }} \
+  --tag scheduled
+
+# Reached only when the copy succeeded, because of `set -e`. The same
+# options as in backup-run, for the reasons given there.
+log "restic: applying retention on {{ backup.offsite.name }}"
+restic "${SFTP[@]}" forget \
+  --retry-lock {{ backup_retry_lock }} \
+  --prune \
+  --group-by host \
+  --tag scheduled \
+  --keep-daily {{ backup.retention.daily }} \
+  --keep-weekly {{ backup.retention.weekly }} \
+  --keep-monthly {{ backup.retention.monthly }} \
+  --keep-yearly {{ backup.retention.yearly }}
+
+FINISHED="$(date +%s)"
+log "done in $((FINISHED - STARTED))s"
+
+{% if backup.metrics.enabled %}
+# --- metrics -----------------------------------------------------
+# As in backup-run: absent means no node_exporter, not a failure.
+[ -d "${TEXTFILE_DIR}" ] || exit 0
+
+snapshots="$(
+  restic "${SFTP[@]}" snapshots --json | grep -o '"short_id"' | wc -l
+)"
+repository_bytes="$(
+  restic "${SFTP[@]}" stats --mode raw-data --json \
+    | sed -n 's/.*"total_size":\([0-9]*\).*/\1/p'
+)"
+
+OUT="${TEXTFILE_DIR}/backup_offsite.prom"
+TMP="$(mktemp "${OUT}.XXXXXX")"
+trap 'rm -f "$TMP"' EXIT
+
+{
+  echo "# HELP backup_offsite_last_success_timestamp_seconds When the last off-site copy finished."
+  echo "# TYPE backup_offsite_last_success_timestamp_seconds gauge"
+  echo "backup_offsite_last_success_timestamp_seconds ${FINISHED}"
+  echo "# HELP backup_offsite_duration_seconds How long the last successful off-site copy took."
+  echo "# TYPE backup_offsite_duration_seconds gauge"
+  echo "backup_offsite_duration_seconds $((FINISHED - STARTED))"
+  echo "# HELP backup_offsite_snapshots Snapshots in the off-site repository."
+  echo "# TYPE backup_offsite_snapshots gauge"
+  echo "backup_offsite_snapshots ${snapshots}"
+  echo "# HELP backup_offsite_repository_bytes Deduplicated size of the off-site repository."
+  echo "# TYPE backup_offsite_repository_bytes gauge"
+  echo "backup_offsite_repository_bytes ${repository_bytes:-0}"
+} > "$TMP"
+
+chmod 0644 "$TMP"
+mv "$TMP" "$OUT"
+trap - EXIT
+{% endif %}

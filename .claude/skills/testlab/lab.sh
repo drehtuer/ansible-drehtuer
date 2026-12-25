@@ -314,6 +314,28 @@ cmd_seed_certs() {
   ok "seeded - the http role's SAN comparison will now skip certbot"
 }
 
+# What roles/backup copies to in the lab: an account on the guest that
+# can do SFTP and nothing else, in place of production's storage box.
+# The key is the public half of backup.offsite.private_key in
+# inventories/group_vars/testlab/backup.yml - change both together.
+OFFSITE_USER=labbox
+OFFSITE_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEnyunoy1iJq//6/hpkO26U6MEeqwiqhfKYtGp+5G+lK'
+cmd_seed_offsite() {
+  require_up
+  say "Creating the SFTP account ${OFFSITE_USER}"
+  sshq "sudo bash -s -- '${OFFSITE_USER}' '${OFFSITE_KEY}'" <<'REMOTE'
+set -euo pipefail
+user="$1"; key="$2"; home="/srv/${user}"
+id "$user" >/dev/null 2>&1 \
+  || useradd --system --create-home --home-dir "$home" --shell /bin/sh "$user"
+install -d -m 700 -o "$user" "$home" "$home/.ssh"
+printf 'restrict,command="internal-sftp" %s\n' "$key" > "$home/.ssh/authorized_keys"
+chown "$user" "$home/.ssh/authorized_keys"
+chmod 600 "$home/.ssh/authorized_keys"
+REMOTE
+  ok "seeded - 'lab.sh deploy backup' can now reach its off-site repository"
+}
+
 cmd_deploy() {
   require_up
   cd "$REPO_ROOT"
@@ -526,6 +548,7 @@ lab.sh <command>
                    take the rollback baseline (archives /boot, then snapshots)
   reset            roll back to the baseline, reboot, re-arm the snapshot
   seed-certs       install a self-signed cert so the http role skips certbot
+  seed-offsite     create the SFTP account roles/backup copies to (yuggoth)
   deploy [role...] run the playbooks (all, in dependency order, by default)
   verify           check units, sockets, config validators, firewall, TLS
   reinstall-stage  UNVERIFIED: download the ISO and write the autoinstall seed
@@ -541,6 +564,7 @@ case "${1:-}" in
   snapshot)        shift; cmd_snapshot "$@" ;;
   reset)           shift; cmd_reset "$@" ;;
   seed-certs)      shift; cmd_seed_certs "$@" ;;
+  seed-offsite)    shift; cmd_seed_offsite "$@" ;;
   deploy)          shift; cmd_deploy "$@" ;;
   verify)          shift; cmd_verify "$@" ;;
   reinstall-stage) shift; cmd_reinstall_stage "$@" ;;
