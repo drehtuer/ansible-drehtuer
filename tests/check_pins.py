@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pyyaml==6.0.5"]
+# ///
 """
 Check that every pinned release tarball's checksum matches upstream.
 
@@ -19,8 +23,17 @@ Needs network access, which is why it is not part of `invoke
 test-static`. Run it as `invoke check-pins`, or directly:
 
   python3 tests/check_pins.py
+
+`--write` fills the published values in instead of reporting them.
+Renovate runs that after moving a pin, as
+
+  uv run --script tests/check_pins.py --write
+
+which takes PyYAML from the block at the top of this file, since
+Renovate's image has uv but not this repository's toolchain.
 """
 
+import argparse
 import re
 import sys
 import urllib.request
@@ -122,15 +135,15 @@ def mappings(node: yaml.Node):
             yield from mappings(item)
 
 
-def pinned(mapping: yaml.MappingNode) -> dict[str, str]:
+def pinned(mapping: yaml.MappingNode) -> dict[str, yaml.ScalarNode]:
     """Return the checksum fields of a pin's mapping, flattened to paths."""
     found = {}
     for key, value in mapping.value:
         if key.value == "checksum" and isinstance(value, yaml.ScalarNode):
-            found["checksum"] = value.value.strip()
+            found["checksum"] = value
         elif key.value == "checksums" and isinstance(value, yaml.MappingNode):
             for arch, digest in value.value:
-                found[f"checksums.{arch.value}"] = str(digest.value).strip()
+                found[f"checksums.{arch.value}"] = digest
     return found
 
 
@@ -154,8 +167,9 @@ def pins(path: Path):
                     yield line + 1, comments[line - 1], value.value, pinned(mapping)
 
 
-def check(path: Path, line: int, dep: str, version: str, found: dict) -> list:
+def check(path: Path, line: int, dep: str, version: str, nodes: dict) -> list:
     """Return what is wrong with one pin, or nothing."""
+    found = {field: str(node.value).strip() for field, node in nodes.items()}
     where = f"{path}:{line} {dep} {version}"
     if dep not in UPSTREAM:
         return [
@@ -178,11 +192,47 @@ def check(path: Path, line: int, dep: str, version: str, found: dict) -> list:
     return errors
 
 
-def main() -> int:
+def write(path: Path) -> None:
+    """
+    Replace a file's outdated checksums with the published ones.
+
+    Only the characters of each value change, so formatting, quoting and
+    comments stay as they are. A pin without an `UPSTREAM` entry is left
+    alone, for `check` to report.
+    """
+    text = path.read_text()
+    edits = []
+    for _, dep, version, nodes in pins(path):
+        if not nodes or dep not in UPSTREAM:
+            continue
+        _, expected = published(dep, version)
+        for field, node in nodes.items():
+            start, end = node.start_mark.index, node.end_mark.index
+            old = str(node.value).strip()
+            new = expected.get(field, old)
+            # An empty value has no characters to replace.
+            if old and new != old:
+                edits.append((start, end, text[start:end].replace(old, new)))
+    # Back to front, so earlier positions stay valid.
+    for start, end, value in sorted(edits, reverse=True):
+        text = text[:start] + value + text[end:]
+    if edits:
+        path.write_text(text)
+        print(f"wrote {len(edits)} checksums to {path}")
+
+
+def main(argv: list[str] | None = None) -> int:
     """Check every pin and report; non-zero exit on any problem."""
+    parser = argparse.ArgumentParser(description="Check pinned checksums against upstream.")
+    parser.add_argument(
+        "--write", action="store_true", help="fill in the published checksums, then check"
+    )
+    args = parser.parse_args(argv)
     checked, errors = 0, []
     for root in ROOTS:
         for path in sorted(Path(root).rglob("*.yml")):
+            if args.write:
+                write(path)
             for line, dep, version, found in pins(path):
                 if not found:
                     continue  # an image or a tool: Renovate pins those whole

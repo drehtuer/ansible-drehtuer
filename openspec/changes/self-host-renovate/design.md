@@ -30,16 +30,11 @@ See `proposal.md` for why. Today the hosted Renovate app reads `.github/renovate
 **Checksums come from `tests/check_pins.py --write`, not a second script.**
 - The write mode reuses `UPSTREAM` and the pin discovery, and replaces the values in place, preserving the YAML formatting line by line (the same line numbers the check reports).
 - One table of upstream sources means a pin cannot be checkable but not writable, or the other way round.
-- `allowedCommands` is the single pattern `^python3 tests/check_pins\.py --write$`.
+- `allowedCommands` is the single pattern `^uv run --script tests/check_pins\.py --write$`.
 - `postUpgradeTasks.fileFilters` covers `roles/**` and `inventories/**`, the roots the script walks.
 - *Alternative:* `customManagers` with a regex `currentDigest`. Rejected: Renovate has no datasource that returns these per-architecture tarball checksums.
 
-**The post-upgrade task needs Python with PyYAML in Renovate's image.** `check_pins.py` imports `yaml`. Renovate's full image ships Python, but PyYAML is not guaranteed. Options, to be settled in the first task:
-- (a) the full image already has PyYAML;
-- (b) a thin image layer in ansible-forgejo adds `python3-yaml`, pinned and kept current by Renovate itself;
-- (c) the write mode avoids PyYAML by editing lines with the same regex the pin discovery uses.
-
-The command allowed in `allowedCommands` stays the same in all three cases.
+**The post-upgrade task brings its own PyYAML.** `check_pins.py` imports `yaml`, and Renovate's full image (45.53.0) has Python 3.15 and `uv`, but no PyYAML. The script declares the dependency in an inline metadata block (PEP 723), pinned to an exact version, and `uv run --script` provides it. That needs neither an image layer of our own in ansible-forgejo nor a second, YAML-free way of finding pins. In CI and the Dev Container the block is a comment, and PyYAML comes from `uv.lock` as before.
 
 **Configuration file stays at `.github/renovate.json5`.** Renovate looks for its configuration in a list of locations that includes `.github/renovate.json5` on every platform. Keeping the file avoids touching every reference to it (the `tooling-and-ci` spec, `tests/check_pins.py`'s docstring, the documentation). The first task confirms Forgejo is no exception.
 
@@ -59,8 +54,9 @@ The command allowed in `allowedCommands` stays the same in all three cases.
 
 ## Migration Plan
 
-1. Add `--write` to `tests/check_pins.py` and the `postUpgradeTasks` here. This is harmless while the hosted app still runs: it ignores post-upgrade tasks.
+1. Add `--write` to `tests/check_pins.py`. Until step 4 it is run by hand on a Renovate branch.
 2. Run the self-hosted Renovate on Forgejo in dry-run mode, then live.
-3. Remove the hosted app from the mirrors and drop the manual notes.
+3. Remove the hosted app from the mirrors.
+4. Add the `postUpgradeTasks` and drop the manual notes. Not earlier: Renovate does not ignore a command its configuration does not allow. It logs a warning and records an artifact error (`execute-post-upgrade-commands.js`), so every update of a pin with a checksum would carry one while the hosted app still runs.
 
 Rollback: reinstall the hosted app on the mirrors and restore the notes.

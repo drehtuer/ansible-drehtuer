@@ -35,7 +35,7 @@ Renovate SHALL run as a scheduled job of ansible-forgejo, from a Renovate image 
 - **THEN** Forgejo refuses the push
 
 ### Requirement: Renovate fills in pinned checksums
-When a Renovate update moves a pin whose mapping holds `checksum` or `checksums`, Renovate SHALL run `python3 tests/check_pins.py --write` as a post-upgrade task. That command fills in the values upstream publishes, from the same `UPSTREAM` sources `invoke check-pins` reads, and the self-hosted configuration SHALL allow exactly that command.
+When a Renovate update moves a pin whose mapping holds `checksum` or `checksums`, Renovate SHALL run `uv run --script tests/check_pins.py --write` as a post-upgrade task. That command fills in the values upstream publishes, from the same `UPSTREAM` sources `invoke check-pins` reads, and the self-hosted configuration SHALL allow exactly that command.
 
 #### Scenario: Prometheus bump
 - **WHEN** Renovate opens a pull request moving the Prometheus pin
