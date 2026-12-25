@@ -61,6 +61,7 @@ invoke test-molecule --role=users
 
 ```bash
 invoke test-static      # no container, no docker needed
+invoke test-alerts      # promtool over the alert rules; first run downloads it
 invoke test-molecule    # needs the docker socket
 invoke lint             # yamllint --strict, ansible-lint (production profile), ruff, shellcheck, actionlint, zizmor, prek, asciidoctor
 invoke lint --fix       # same, applying what the tools can fix automatically

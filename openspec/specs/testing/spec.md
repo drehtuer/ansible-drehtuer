@@ -20,6 +20,20 @@ The static tests SHALL render the conditional branches where silent wrong-output
 - **WHEN** the branch for a host without ML-KEM names a post-quantum group, or the branch with it does not
 - **THEN** the static tests fail
 
+### Requirement: Alert rules are checked offline
+`invoke test-alerts` SHALL render every alert rule file and `prometheus.yml` from `inventories/test`, once with every optional part on and once off, and pass them through `promtool check rules` and `promtool check config`. It SHALL use the promtool of the release `monitoring.prometheus` pins, verified by its checksum. As it may download that release, it SHALL NOT be part of `invoke test-static`.
+
+#### Scenario: Broken rule behind a condition
+- **WHEN** a rule deployed only with DNSSEC enabled has a syntax error
+- **THEN** `invoke test-alerts` fails, although the test inventory has DNSSEC off
+
+### Requirement: Alerts are proven to fire
+`promtool test rules` SHALL run `tests/alerts/*.test.yml`, which check for rules that could be valid and still never fire that they fire on the fault, only after their `for:`, and not in the healthy case: at least `NsdZoneNotPropagated`, `ServedCertificatesDisagree`, `KernelOutdated`, `SecurityNoticeUnpatched` and the Spamhaus failure rules.
+
+#### Scenario: Metric renamed in a rule
+- **WHEN** a tested rule names a metric that does not exist
+- **THEN** its unit test fails, although `promtool check rules` accepts the rule
+
 ### Requirement: Fake test inventory
 `inventories/test/` SHALL be a complete, deliberately fake and unencrypted inventory: a host that does not exist, the domain `test.invalid`, documentation-range addresses, throwaway passwords and a throwaway SSH key. Nothing SHALL ever be deployed from it, and it SHALL be kept complete enough to render every template, since it is also the working example of every role's inputs.
 
@@ -75,7 +89,7 @@ The CI matrix in `.github/workflows/test.yml` SHALL list the roles with a scenar
 - **THEN** `invoke test-molecule` picks it up and the role is also added to the CI matrix
 
 ### Requirement: CI order
-CI SHALL run the static tests before the molecule scenarios, which depend on them, and the pinned-checksum check as a separate job, on every push to `main` and every pull request.
+CI SHALL run the static tests before the molecule scenarios, which depend on them, and the alert rule and pinned-checksum checks as separate jobs, since both need the network, on every push to `main` and every pull request.
 
 #### Scenario: Template fails to render
 - **WHEN** the static job fails

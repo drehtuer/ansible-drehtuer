@@ -1,0 +1,90 @@
+# See tests/alerts.yml and the note at the top of zones.test.yml.
+rule_files:
+  - updates.rules.yml
+evaluation_interval: 5m
+
+tests:
+  # The rule sets its own `severity`, in place of Canonical's.
+  - name: Notices are split by severity after 30 hours
+    interval: 5m
+    input_series:
+      - series: >-
+          security_notice_affected{usn="USN-1",title="k",severity="critical"}
+        values: 1x480
+      - series: >-
+          security_notice_affected{usn="USN-2",title="k",severity="high"}
+        values: 1x480
+      - series: >-
+          security_notice_affected{usn="USN-3",title="k",severity="medium"}
+        values: 1x480
+      # Applied after a day, as unattended-upgrades normally does.
+      - series: >-
+          security_notice_affected{usn="USN-4",title="k",severity="high"}
+        values: 1x288 0x192
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 29h
+        exp_samples: []
+      - expr: >-
+          sum by (alertname, usn, severity) (ALERTS{alertstate="firing"})
+        eval_time: 31h
+        exp_samples:
+          - labels: >-
+              {alertname="SecurityNoticeUnpatched",usn="USN-1",
+              severity="critical"}
+            value: 1
+          - labels: >-
+              {alertname="SecurityNoticeUnpatched",usn="USN-2",
+              severity="critical"}
+            value: 1
+          - labels: >-
+              {alertname="SecurityNoticeUnpatched",usn="USN-3",
+              severity="warning"}
+            value: 1
+
+  - name: The old kernel runs although no reboot is pending
+    interval: 5m
+    input_series:
+      - series: node_kernel_outdated{running="7.0-1",newest="7.0-2"}
+        values: 1x480
+      - series: node_reboot_required
+        values: 0x480
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 29h
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 31h
+        exp_samples:
+          - labels: >-
+              ALERTS{alertname="KernelOutdated",alertstate="firing",
+              severity="warning",running="7.0-1",newest="7.0-2"}
+            value: 1
+
+  - name: The pending reboot is reported, not the kernel behind it
+    interval: 5m
+    input_series:
+      - series: node_kernel_outdated{running="7.0-1",newest="7.0-2"}
+        values: 1x480
+      - series: node_reboot_required
+        values: 1x480
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 31h
+        exp_samples:
+          - labels: >-
+              ALERTS{alertname="RebootPending",alertstate="firing",
+              severity="warning"}
+            value: 1
+
+  - name: The running kernel is the newest
+    interval: 5m
+    input_series:
+      - series: node_kernel_outdated{running="7.0-2",newest="7.0-2"}
+        values: 0x480
+      - series: node_reboot_required
+        values: 0x480
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 40h
+        exp_samples: []

@@ -1,0 +1,40 @@
+# See tests/alerts.yml and the note at the top of zones.test.yml.
+# inventories/test: stale after 36 hours.
+rule_files:
+  - backup.rules.yml
+evaluation_interval: 10m
+
+tests:
+  # Missing metrics and old ones are different alerts: a comparison
+  # with a metric that is not there is never true.
+  - name: No backup ever reported
+    interval: 5m
+    input_series: []
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 5h
+        exp_samples: []
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 48h
+        exp_samples:
+          - labels: '{alertname="BackupMetricsMissing"}'
+            value: 1
+          - labels: '{alertname="BackupOffsiteMetricsMissing"}'
+            value: 1
+
+  - name: The local backup runs, the off-site copy stopped
+    interval: 5m
+    input_series:
+      - series: backup_last_success_timestamp_seconds
+        values: 0+300x576
+      - series: backup_offsite_last_success_timestamp_seconds
+        values: 0x576
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 36h
+        exp_samples: []
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 38h
+        exp_samples:
+          - labels: '{alertname="BackupOffsiteStale"}'
+            value: 1

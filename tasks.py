@@ -63,6 +63,7 @@ GROUP_TESTLAB = "testlab"
 TEST_INVENTORY = f"{INVENTORY_DIR}/test/machines.yml"
 TESTS_DIR = "tests"
 STATIC_TESTS = f"{TESTS_DIR}/static.yml"
+ALERT_TESTS = f"{TESTS_DIR}/alerts.yml"
 CHECK_PINS = f"{TESTS_DIR}/check_pins.py"
 KEEPASS_SYNC = f"{TESTS_DIR}/keepass_sync.py"
 # Pull the SSH public keys out of the inventory, then check them for
@@ -1277,6 +1278,29 @@ def test_static(
     ctx_run(ctx, cmd)
 
 
+@task(pre=[clean])
+def test_alerts(
+    ctx: context,
+    verbose: bool = False,
+) -> None:
+    """
+    Check Prometheus' alert rules with promtool.
+
+    Renders the rules from `inventories/test`, checks
+    them and runs the unit tests in `tests/alerts/`.
+    No host is contacted, but the first run downloads
+    the Prometheus release the role pins.
+    """
+    cmd: list[str] = [
+        ANSIBLE_PLAYBOOK_BIN,
+        ALERT_TESTS,
+        f"--inventory {TEST_INVENTORY}",
+    ]
+    check_verbose(cmd, verbose)
+
+    ctx_run(ctx, cmd)
+
+
 @task
 def check_pins(
     ctx: context,
@@ -1389,15 +1413,17 @@ def test(
     """
     Run every automated test.
 
-    Static tests first, since they are quick and
-    need no container, then the molecule scenarios.
+    Static tests and alert rules first, since they
+    are quick and need no container, then the
+    molecule scenarios.
 
-    Calls test_static/test_molecule as plain Python
+    Calls the other test tasks as plain Python
     functions rather than invoke sub-tasks, so their
     own `pre=[clean]` does not fire a second time -
     this task's own `pre=[clean]` already covers it.
     """
     test_static(ctx)
+    test_alerts(ctx)
     test_molecule(ctx)
 
 

@@ -1,0 +1,87 @@
+# See tests/alerts.yml and the note at the top of zones.test.yml.
+rule_files:
+  - spamhaus.rules.yml
+evaluation_interval: 1m
+
+tests:
+  - name: One address is listed
+    interval: 1m
+    input_series:
+      - series: spamhaus_listed{target="192.0.2.1",list="zen"}
+        values: 1x20
+      - series: spamhaus_listed{target="a.test",list="dbl"}
+        values: 0x20
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 10m
+        exp_samples:
+          - labels: >-
+              ALERTS{alertname="SpamhausListed",alertstate="firing",
+              severity="critical",target="192.0.2.1",list="zen"}
+            value: 1
+
+  - name: Only the lookups fail
+    interval: 5m
+    input_series:
+      - series: spamhaus_canary_up{list="zen"}
+        values: 1x60
+      - series: spamhaus_lookup_up{target="a.test",list="dbl"}
+        values: 0x60
+    promql_expr_test: &failing
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 175m
+        exp_samples: []
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 185m
+        exp_samples:
+          - labels: '{alertname="SpamhausChecksFailing"}'
+            value: 1
+
+  - name: Only the test records fail
+    interval: 5m
+    input_series:
+      - series: spamhaus_canary_up{list="zen"}
+        values: 0x60
+      - series: spamhaus_lookup_up{target="a.test",list="dbl"}
+        values: 1x60
+    promql_expr_test: *failing
+
+  - name: Lookups answer, one failed once
+    interval: 5m
+    input_series:
+      - series: spamhaus_canary_up{list="zen"}
+        values: 1x60
+      - series: spamhaus_lookup_up{target="a.test",list="dbl"}
+        values: 1x10 0x12 1x36
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 300m
+        exp_samples: []
+
+  # The file's age is compared, so another collector's may be old.
+  - name: The collector stopped after its first run
+    interval: 5m
+    input_series:
+      - series: node_textfile_mtime_seconds{file="/x/spamhaus.prom"}
+        values: 0x60
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 205m
+        exp_samples: []
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 220m
+        exp_samples:
+          - labels: '{alertname="SpamhausCollectorStale"}'
+            value: 1
+
+  - name: The collector runs, another one is old
+    interval: 5m
+    input_series:
+      - series: node_textfile_mtime_seconds{file="/x/spamhaus.prom"}
+        values: 0+300x60
+      - series: node_textfile_mtime_seconds{file="/x/updates.prom"}
+        values: 0x60
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 300m
+        exp_samples: []

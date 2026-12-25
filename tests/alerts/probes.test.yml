@@ -1,0 +1,67 @@
+# See tests/alerts.yml and the note at the top of zones.test.yml.
+# inventories/test: certificates may differ by 24 hours, warn below 14
+# days, critical below 5.
+rule_files:
+  - probes.rules.yml
+evaluation_interval: 1m
+
+tests:
+  # Certbot renewed, nginx reloaded and Postfix did not.
+  - name: One service still serves the old certificate
+    interval: 1m
+    input_series:
+      - series: >-
+          probe_ssl_earliest_cert_expiry{job="probe_https",instance="web"}
+        values: 7776000x120
+      - series: >-
+          probe_ssl_earliest_cert_expiry{job="probe_smtp",instance="mail"}
+        values: 2592000x120
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 59m
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 61m
+        exp_samples:
+          - labels: >-
+              ALERTS{alertname="ServedCertificatesDisagree",
+              alertstate="firing",severity="warning"}
+            value: 1
+
+  - name: All services serve the same certificate
+    interval: 1m
+    input_series:
+      - series: >-
+          probe_ssl_earliest_cert_expiry{job="probe_https",instance="web"}
+        values: 7776000x120
+      - series: >-
+          probe_ssl_earliest_cert_expiry{job="probe_smtp",instance="mail"}
+        values: 7776000x120
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 120m
+        exp_samples: []
+
+  # 10 days left warns; below 5 both fire.
+  - name: A certificate is not renewed
+    interval: 1m
+    input_series:
+      - series: >-
+          probe_ssl_earliest_cert_expiry{job="probe_https",instance="web"}
+        values: 864000x120 172800x120
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 61m
+        exp_samples:
+          - labels: >-
+              ALERTS{alertname="CertificateExpiringSoon",
+              alertstate="firing",severity="warning",job="probe_https",
+              instance="web"}
+            value: 1
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 200m
+        exp_samples:
+          - labels: '{alertname="CertificateExpiringSoon"}'
+            value: 1
+          - labels: '{alertname="CertificateExpiringCritical"}'
+            value: 1
