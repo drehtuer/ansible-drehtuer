@@ -1,0 +1,6 @@
+{{ ansible_managed | comment }}
+# The runner and every job container it starts, together.
+[Slice]
+MemoryMax={{ forgejo_runner.limits.memory_max }}
+MemorySwapMax={{ forgejo_runner.limits.memory_swap_max }}
+CPUQuota={{ forgejo_runner.limits.cpu_quota }}

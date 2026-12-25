@@ -53,7 +53,7 @@ STATUS_NEEDS_HUMAN=10
 # the key sshd then locks the door with), TLS consumers last.
 PLAYBOOKS=(
   system apt users sshd time cron firewall fail2ban
-  dns database docker http cloud mail imap spam
+  dns wireguard database docker http cloud mail imap spam
   # Reads the log nginx has been writing since `http` ran, and is
   # served through a vhost whose name has to be on the seeded
   # certificate - so `seed-certs` has to have covered `weblog`.
@@ -61,6 +61,9 @@ PLAYBOOKS=(
   # Needs nginx and the seeded certificate (`git` is on it), PostgreSQL
   # from `database`, and the unbound override from `dns`.
   forgejo
+  # Registers with that Forgejo. Its jobs reach the forge at the tunnel
+  # address, which exists once `wireguard` has run.
+  forgejo_runner
   # Last: it delivers its alerts through the local Postfix, so mail
   # has to exist before the alert path can be shown to work.
   monitoring

@@ -25,7 +25,7 @@ The runner SHALL start job containers through the `runner` user's own Podman soc
 
 #### Scenario: Runner configuration
 - **WHEN** the runner's configuration is read
-- **THEN** its container host is the `runner` user's Podman socket, and `/var/run/docker.sock` appears nowhere in it
+- **THEN** the service's `DOCKER_HOST` is the `runner` user's Podman socket, the configuration's `container.docker_host` is `-` (a socket named there would be mounted into every job), and `/var/run/docker.sock` appears nowhere
 
 #### Scenario: Userns restriction stays on
 - **WHEN** the role has converged
@@ -37,6 +37,10 @@ Job containers SHALL run unprivileged, SHALL NOT have a container-engine socket 
 #### Scenario: Job inspects its environment
 - **WHEN** a job lists `/var/run` and its capabilities
 - **THEN** no `docker.sock` or `podman.sock` is present and the container is not privileged
+
+#### Scenario: Workflow asks for more
+- **WHEN** a workflow sets `container.volumes` to a host path or `container.options` to `--privileged`
+- **THEN** the runner ignores both, and the job runs unprivileged and without the path
 
 ### Requirement: Labels and images
 The runner on the host SHALL register the labels `build` and `claude`, each mapped to a container image pinned by digest (the shared `ansible` image by default), and SHALL NOT register any label that executes jobs directly on the host.
@@ -53,7 +57,7 @@ The runner SHALL run at most `forgejo_runner.capacity` jobs at once (2 on produc
 - **THEN** both run at the same time and a third waits
 
 ### Requirement: Resource caps
-The `runner` user's slice (`user-<uid>.slice`), which holds the runner and every job container it starts, SHALL be capped with `MemoryMax` and `CPUQuota` from `forgejo_runner.limits`, so compiling cannot starve mail, Nextcloud or DNS.
+The `runner` user's slice (`user-<uid>.slice`), which holds the runner and every job container it starts, SHALL be capped with `MemoryMax`, `MemorySwapMax` and `CPUQuota` from `forgejo_runner.limits`, so compiling cannot starve mail, Nextcloud or DNS.
 
 #### Scenario: A job exhausts memory
 - **WHEN** a job allocates beyond the slice's `MemoryMax`
@@ -71,18 +75,22 @@ Jobs SHALL reach Forgejo and Artifact Keeper by name, resolved to the tunnel add
 - **THEN** the connection fails
 
 ### Requirement: Job cache reachable from jobs only
-When the runner's built-in cache server for `actions/cache` is enabled, it SHALL listen on the tunnel address on a port that the firewall does not open, so local jobs reach it and WireGuard peers and the internet do not.
+The runner's built-in cache for `actions/cache` listens on every address and offers no setting for it, so its two ports (cache server and proxy) SHALL be fixed, jobs SHALL be given the tunnel address to reach it at, and the role SHALL refuse to run while the firewall's allow-list holds either port. Local jobs then reach it, and WireGuard peers and the internet do not.
 
 #### Scenario: Peer probes the cache port
 - **WHEN** a WireGuard peer connects to the cache port on `10.7.0.1`
 - **THEN** the firewall refuses the connection while local jobs keep using the cache
 
+#### Scenario: Cache port opened by mistake
+- **WHEN** `firewall.rules.tcp` holds one of the cache ports
+- **THEN** the role fails before it changes anything
+
 ### Requirement: Registration secret is vaulted and stable
-The runner SHALL be registered with Forgejo using a vaulted registration secret, its state file SHALL be owned by `runner` with mode `0600`, and re-running the role SHALL NOT register a second runner.
+The runner SHALL be registered with Forgejo offline, using a vaulted secret of 40 hex digits whose first 16 identify the runner. The secret SHALL reach the runner as a file readable by root and the `runner` group only, SHALL NOT appear in the runner's configuration, on a command line or in a log, and re-running the role SHALL NOT register a second runner.
 
 #### Scenario: Re-run
 - **WHEN** the role runs again on a registered host
-- **THEN** Forgejo still lists one runner for the host and the state file is unchanged
+- **THEN** Forgejo still lists one runner for the host and nothing on the host changes
 
 ### Requirement: Rules for runners on other hosts
 A runner registered to this Forgejo on any other host SHALL run jobs only in rootless containers, never directly on the host, because agents push branches in the same repositories and any workflow there can name any label. A runner serving the `llm-local` label SHALL have capacity 1.

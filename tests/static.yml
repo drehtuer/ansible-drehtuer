@@ -54,6 +54,9 @@
     mail_tls_hybrid_kem: true
     imap_tls_hybrid_kem: true
     ip_version: 4
+    # Derived from the registration secret in roles/forgejo_runner/vars.
+    # What Forgejo 15 answers for the test inventory's secret.
+    forgejo_runner_uuid: 64656164-6265-6566-6465-616462656566
     # roles/monitoring renders a service and a timer per textfile
     # collector, with the name and its interval passed in as
     # `collector` / `collector_interval`.
@@ -413,6 +416,45 @@
           - monitoring.exporters.forgejo.token not in text
         fail_msg: prometheus.yml must name the Forgejo token file only.
 
+    - name: Render alertmanager without an off-host check
+      # What the testlab gets. The inventory above sets a ping URL, so
+      # the loop over all templates only covers the other branch.
+      vars:
+        monitoring_watchdog_ping_url: ""
+      ansible.builtin.template:
+        src: "{{ repo }}/roles/monitoring/templates/alertmanager.yml.j2"
+        dest: "{{ rendered }}/alertmanager_no_ping.yml"
+        mode: "0600"
+
+    - name: Read both rendered alertmanager configurations
+      ansible.builtin.slurp:
+        src: "{{ rendered }}/{{ item }}"
+      loop:
+        - roles_monitoring_templates_alertmanager.yml.j2
+        - alertmanager_no_ping.yml
+      register: alertmanager_yml
+
+    - name: The Watchdog pings off-host only where a check is configured
+      vars:
+        text_on: "{{ alertmanager_yml.results[0].content | b64decode }}"
+        text_off: "{{ alertmanager_yml.results[1].content | b64decode }}"
+        routes: "{{ (text_on | from_yaml).route.routes }}"
+        routes_off: "{{ (text_off | from_yaml).route.routes }}"
+      ansible.builtin.assert:
+        that:
+          # `continue` on the first is what keeps the daily mail.
+          - >-
+            routes | map(attribute='receiver') | list
+            == ['watchdog-ping', 'watchdog']
+          - routes[0].continue
+          - monitoring.alertmanager.watchdog_ping_url_file in text_on
+          - monitoring_watchdog_ping_url not in text_on
+          - routes_off | map(attribute='receiver') | list == ['watchdog']
+          - "'webhook_configs' not in text_off"
+        fail_msg: >-
+          alertmanager.yml must ping through the URL file and still
+          mail the Watchdog, and not ping at all without a URL.
+
     - name: Read the rendered backup excludes
       ansible.builtin.slurp:
         src: "{{ rendered }}/roles_backup_templates_excludes.j2"
@@ -474,6 +516,45 @@
         cmd: "{{ ansible_playbook_python }} -m unittest discover -s tests"
         chdir: "{{ repo }}"
       changed_when: false
+
+    - name: Derive the runner's UUID the way the role does
+      ansible.builtin.include_vars:
+        file: "{{ repo }}/roles/forgejo_runner/vars/main.yml"
+        name: forgejo_runner_role_vars
+
+    - name: Read the rendered runner configuration
+      ansible.builtin.slurp:
+        src: "{{ rendered }}/roles_forgejo_runner_templates_config.yml.j2"
+      register: runner_config
+
+    - name: Runner jobs get no engine socket, no privileges and no host label
+      # `docker_host` set to a socket would mount that socket into every
+      # job. The cache listens on every address, so its ports must stay
+      # out of the firewall's allow-list.
+      vars:
+        config: "{{ runner_config.content | b64decode | from_yaml }}"
+        cache_ports:
+          - "{{ forgejo_runner.cache.port }}"
+          - "{{ forgejo_runner.cache.proxy_port }}"
+      ansible.builtin.assert:
+        that:
+          - config.container.docker_host == '-'
+          - not config.container.privileged
+          - config.container.valid_volumes | length == 0
+          - "'docker.sock' not in (runner_config.content | b64decode)"
+          - config.runner.labels | length == forgejo_runner.labels | length
+          - >-
+            config.runner.labels
+            | reject('match', '^[a-z0-9-]+:docker://[^@]+@sha256:[0-9a-f]{64}$')
+            | list | length == 0
+          - forgejo_runner.secret not in (runner_config.content | b64decode)
+          - forgejo_runner_role_vars.forgejo_runner_uuid == forgejo_runner_uuid
+          - >-
+            firewall.rules.tcp | map(attribute='port') | map('int')
+            | intersect(cache_ports | map('int')) | length == 0
+        fail_msg: >-
+          The runner configuration weakens the isolation of its jobs, or
+          the firewall opens the cache: {{ config }}
 
     - name: Report
       ansible.builtin.debug:

@@ -1,0 +1,39 @@
+# Fake and deliberately not vault-encrypted, like everything under
+# inventories/test. Mirrors the role defaults, because the static tests
+# render templates from this inventory alone. The secret has the shape
+# the role asserts, 40 hex digits, and is used nowhere.
+forgejo_runner:
+  # renovate: datasource=gitea-releases depName=forgejo/runner
+  version: "13.3.0"
+  checksums:
+    amd64: 29c95bf65db9444abdd08851c46c26fd81fc6849033d2b055cadcedb1014c5de
+    arm64: ab81eb1bf3e473b7c18be44810e1ff4d73467f93d181754dcab20bd495152a6d
+  binary: /usr/local/bin/forgejo-runner
+  user: runner
+  group: runner
+  home: /var/lib/forgejo-runner
+  config_dir: /etc/forgejo-runner
+  subids:
+    start: 1000000
+    count: 65536
+  url: "https://{{ forgejo.subdomain }}.{{ domain }}/"
+  insecure: false
+  name: "{{ inventory_hostname }}"
+  secret: deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+  labels:
+    - build
+    - claude
+  job_image:
+    image: ghcr.io/drehtuer/ansible
+    tag: latest
+    digest: >-
+      sha256:89e94ead673cb4bd91133f7a75acd17364c1925922f984cf7842a409ecabfb4c
+  capacity: 2
+  limits:
+    memory_max: 2G
+    memory_swap_max: "0"
+    cpu_quota: 300%
+  cache:
+    host: "{{ wireguard.server.ip4 }}"
+    port: 8098
+    proxy_port: 8099
