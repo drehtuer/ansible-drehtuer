@@ -112,9 +112,39 @@ It needs network access, so it is not part of `invoke test-static` and its *no h
 
 [source, bash]
 ----
+# The whole repository; part of `invoke lint`
+invoke lint-security
+# What this branch adds, the way the pull request is judged
+tests/review-security.sh
+# Vulnerabilities this branch adds to uv.lock and package-lock.json.
+# Needs network access.
+invoke check-deps
 # Needs network access, for badkeys' blocklist
 invoke check-ssh-keys
 ----
+
+*Security problems in the code* are looked for by ruff (its `S` rules) and by Opengrep, with the rules in `tests/opengrep/`:
+
+* `registry/` is a copy of public rules for Python, shell, Dockerfiles, Compose, GitHub Actions and nginx. Its README says where they are from, how to refresh them, and that they have a licence of their own.
+* `local/` holds this repository's rules, each with a `.test.yaml` that shows it fire and stay quiet:
+** a file mode that lets every user in, without the `# NOSONAR` that says someone checked for a credential;
+** plain HTTP to another host;
+** a certificate or package signature check that is switched off;
+** a suppression without a reason.
+
+A finding is fixed, or suppressed on its line with the reason:
+
+[source, python]
+----
+subprocess.run(command)  # noqa: S603 - no shell, fixed arguments
+value = eval(text)  # nosemgrep: python-lang-eval-detected - own input
+----
+
+`.github/workflows/lint.yml` runs this twice. *Security* scans the whole repository, so an update to Opengrep or its rules has to pass with the code that is there already. *Security review* runs on pull requests only: reviewdog comments on every finding on an added line, and any such finding fails the job.
+
+*Vulnerable dependencies:* the same job runs `tests/check_deps.py`, which scans the lock files with OSV-Scanner as they are and as they were where the branch left `main`, and fails on what is new. An advisory published for a version already on `main` blocks nobody; Renovate opens a pull request for it.
+
+Checkov was tried and left out. Its Python dependencies include two with known vulnerabilities and no fixed release, so it would fail this very check, and only five of its Ansible rules apply here. `local/` covers those.
 
 `.github/workflows/security.yml` runs two jobs on every push to `main` and pull request, and weekly. The schedule is for the second one: the leak lists grow while the repository does not change, so a key that passed last week can fail today.
 

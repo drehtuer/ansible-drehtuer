@@ -1,0 +1,18 @@
+rules:
+  - id: suppression-without-reason
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      A suppressed security finding needs its rule and its reason on the
+      same line: `# noqa: S603 - why` or
+      `# nosemgrep: rule-id - why`.
+    pattern-either:
+      # ruff's security rules, S and digits.
+      - pattern-regex: >-
+          (?m)#\s*noqa:\s*([A-Z]+\d+[,\s]+)*S\d+([,\s]+[A-Z]+\d+)*\s*(-\s*)?$
+      # Opengrep: no rule named, or nothing after it.
+      - pattern-regex: >-
+          (?m)(#|//)\s*nosem(grep)?\s*(:\s*[\w.-]+(\s*,\s*[\w.-]+)*\s*(-\s*)?)?$
+    paths:
+      # Prose that shows the syntax.
+      exclude: ["*.md", "*.adoc"]

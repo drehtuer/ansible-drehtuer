@@ -1,0 +1,6 @@
+# What opengrep leaves out, besides everything git does not track.
+# Having this file replaces opengrep's built-in list, which skips
+# tests/ without saying so.
+
+# The rules and the bad examples that test them.
+tests/opengrep/

@@ -104,7 +104,11 @@ def read_vaulted() -> tuple[dict[str, list[tuple[str, str, bool]]], dict]:
     vault_password = (ROOT / "vault/secret.txt").read_bytes().strip()
     vault = VaultLib([("default", VaultSecret(vault_password))])
     tracked = subprocess.run(
-        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
+        ["git", "ls-files"],  # noqa: S607 - git from PATH, like every tool here
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.split()
     layout: dict[str, list[tuple[str, str, bool]]] = {db: [] for db in DATABASES}
     values: dict[tuple[str, str], bytes] = {}
@@ -141,8 +145,9 @@ class KeePass:
         # keepassxc-cli reads the master password, then any password the
         # command asks for, one line each from stdin.
         stdin = self.master + "\n" + (extra + "\n" if extra is not None else "")
-        proc = subprocess.run(
-            ["keepassxc-cli", *args],
+        # No shell; the arguments are this script's own.
+        proc = subprocess.run(  # noqa: S603 - no shell, see above
+            ["keepassxc-cli", *args],  # noqa: S607 - from PATH, in the image
             input=stdin.encode(),
             capture_output=True,
         )
@@ -175,6 +180,43 @@ class KeePass:
             return None
 
 
+def store_password(kp: KeePass, path: str, exists: bool, value: str) -> None:
+    """Add or update an entry's password."""
+    kp.run("edit" if exists else "add", "-p", kp.path, path, extra=value)
+
+
+def store_attachment(kp: KeePass, path: str, exists: bool, data: bytes) -> None:
+    """Attach a file to its entry, which is named like it."""
+    if not exists:
+        kp.run("add", kp.path, path)
+    # The plaintext touches only memory-backed /dev/shm, and only for as
+    # long as keepassxc-cli takes to read it.
+    fd, tmp = tempfile.mkstemp(dir="/dev/shm")  # noqa: S108 - see above
+    try:
+        os.write(fd, data)
+        os.close(fd)
+        kp.run("attachment-import", "-f", kp.path, path, path.rsplit("/", 1)[1], tmp)
+    finally:
+        os.unlink(tmp)
+
+
+def ensure_group(kp: KeePass, groups: set[str], group: str) -> None:
+    """Create a group and its parents where they are missing."""
+    parts = group.split("/")
+    for i in range(1, len(parts) + 1):
+        prefix = "/".join(parts[:i])
+        if prefix not in groups:
+            kp.run("mkdir", kp.path, prefix)
+            groups.add(prefix)
+
+
+def same(kp: KeePass, path: str, value: bytes, is_attachment: bool) -> bool:
+    """Tell whether an existing entry already holds the value."""
+    if is_attachment:
+        return kp.attachment(path, path.rsplit("/", 1)[1]) == value
+    return kp.password(path) == value.decode()
+
+
 def sync(
     kp: KeePass,
     layout: list[tuple[str, str, bool]],
@@ -183,49 +225,24 @@ def sync(
 ) -> int:
     """Report, and with apply write, what differs; return the count."""
     groups, entries = kp.listing()
-
-    def ensure_group(group: str) -> None:
-        parts = group.split("/")
-        for i in range(1, len(parts) + 1):
-            prefix = "/".join(parts[:i])
-            if prefix not in groups:
-                kp.run("mkdir", kp.path, prefix)
-                groups.add(prefix)
-
     changes = 0
     for group, title, is_attachment in sorted(layout):
         path = f"{group}/{title}"
         exists = path in entries
-        if not is_attachment:
-            value = values[(group, title)].decode()
-            if "\n" in value:
-                print(f"  skipped  {path}: a multi-line value cannot be a password")
-                continue
-            if exists and kp.password(path) == value:
-                continue
-            print(f"  {'update' if exists else 'add   '}   {path}")
-            if apply:
-                ensure_group(group)
-                kp.run("edit" if exists else "add", "-p", kp.path, path, extra=value)
-        else:
-            # The attachment is named like its entry.
-            data = values[(group, title)]
-            if exists and kp.attachment(path, title) == data:
-                continue
-            print(f"  {'update' if exists else 'add   '}   {path} (attachment {title})")
-            if apply:
-                ensure_group(group)
-                if not exists:
-                    kp.run("add", kp.path, path)
-                # The plaintext touches only memory-backed /dev/shm, and only
-                # for as long as keepassxc-cli takes to read it.
-                fd, tmp = tempfile.mkstemp(dir="/dev/shm")
-                try:
-                    os.write(fd, data)
-                    os.close(fd)
-                    kp.run("attachment-import", "-f", kp.path, path, title, tmp)
-                finally:
-                    os.unlink(tmp)
+        value = values[(group, title)]
+        if not is_attachment and b"\n" in value:
+            print(f"  skipped  {path}: a multi-line value cannot be a password")
+            continue
+        if exists and same(kp, path, value, is_attachment):
+            continue
+        note = f" (attachment {title})" if is_attachment else ""
+        print(f"  {'update' if exists else 'add   '}   {path}{note}")
+        if apply:
+            ensure_group(kp, groups, group)
+            if is_attachment:
+                store_attachment(kp, path, exists, value)
+            else:
+                store_password(kp, path, exists, value.decode())
         changes += 1
 
     wanted_paths = {f"{group}/{title}" for group, title, _ in layout}

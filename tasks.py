@@ -32,6 +32,7 @@ SHELLCHECK_BIN = "shellcheck"
 PREK_BIN = "prek"
 ACTIONLINT_BIN = "actionlint"
 ZIZMOR_BIN = "zizmor"
+OPENGREP_BIN = "opengrep"
 ASCIIDOCTOR_BIN = "asciidoctor"
 ANTORA_BIN = "antora"
 # Converts Markdown to AsciiDoc, so the skill pages and the OpenSpec
@@ -64,6 +65,8 @@ TEST_INVENTORY = f"{INVENTORY_DIR}/test/machines.yml"
 TESTS_DIR = "tests"
 STATIC_TESTS = f"{TESTS_DIR}/static.yml"
 CHECK_PINS = f"{TESTS_DIR}/check_pins.py"
+CHECK_DEPS = f"{TESTS_DIR}/check_deps.py"
+LINT_OPENGREP = f"{TESTS_DIR}/lint-opengrep.sh"
 KEEPASS_SYNC = f"{TESTS_DIR}/keepass_sync.py"
 # Pull the SSH public keys out of the inventory, then check them for
 # strength and against the leak lists. CI runs the same pair in
@@ -110,8 +113,8 @@ SPECS_GLOB = "specs/*/spec.md"
 CHANGES_DIR = f"{OPENSPEC_DIR}/changes"
 CHANGES_ARCHIVE = "archive"
 ATTRIBUTES_PAGE = "doc/.attributes-page.adoc"
-ASK_PASS = "--ask-pass"
-ASK_BECOME_PASS = "--ask-become-pass"
+ASK_PASS = "--ask-pass"  # noqa: S105 - the name of an option
+ASK_BECOME_PASS = "--ask-become-pass"  # noqa: S105 - the name of an option
 VERBOSE = "-vvv"
 CHECK = "--check"
 DIFF = "--diff"
@@ -557,6 +560,27 @@ def workflow_lint_cmds() -> list[list[str]]:
     ]
 
 
+def security_lint_cmds() -> list[list[str]]:
+    """
+    Commands to look for security problems via
+    `opengrep`, and to test this repository's own
+    rules for it. ruff's security rules run with
+    `lint-python`.
+
+    opengrep reads every tracked file with the
+    rules in `tests/opengrep/`, never any from
+    the network. It comes with the Dev
+    Container's image, not from `uv.lock`.
+
+    It has no `--fix` mode used here, so this
+    takes no flag.
+    """
+    return [
+        [OPENGREP_BIN, "test", "tests/opengrep/local/"],
+        [LINT_OPENGREP],
+    ]
+
+
 def specs_lint_cmds() -> list[list[str]]:
     """
     Commands to validate the OpenSpec tree.
@@ -643,6 +667,16 @@ def lint_workflows(
 
 
 @task
+def lint_security(
+    ctx: context,
+) -> None:
+    """
+    Look for security problems via `opengrep`.
+    """
+    run_linters(ctx, security_lint_cmds())
+
+
+@task
 def lint_docs(
     ctx: context,
 ) -> None:
@@ -674,9 +708,10 @@ def lint(
     With `--fix`, apply the fixes the linters
     can make on their own instead of only
     reporting them. `lint-shell`,
-    `lint-workflows`, `lint-hygiene`,
-    `lint-docs` and `lint-specs` have no such
-    mode and run unchanged either way.
+    `lint-workflows`, `lint-security`,
+    `lint-hygiene`, `lint-docs` and
+    `lint-specs` have no such mode and run
+    unchanged either way.
     """
     run_linters(
         ctx,
@@ -685,6 +720,7 @@ def lint(
         + python_lint_cmds(fix)
         + shell_lint_cmds(ctx)
         + workflow_lint_cmds()
+        + security_lint_cmds()
         + hygiene_lint_cmds()
         + docs_lint_cmds()
         + specs_lint_cmds(),
@@ -1294,6 +1330,22 @@ def check_pins(
 
 
 @task
+def check_deps(
+    ctx: context,
+    base: str = "origin/main",
+) -> None:
+    """
+    Check the lock files for vulnerabilities this branch adds.
+
+    Runs OSV-Scanner on `uv.lock` and `package-lock.json` as they are
+    and as they were where the branch left `--base`, and fails on what
+    is new. Needs network access, which is why it is not part of
+    `lint`; CI runs it on every pull request.
+    """
+    ctx_run(ctx, ["python3", CHECK_DEPS, base])
+
+
+@task
 def check_ssh_keys(
     ctx: context,
 ) -> None:
@@ -1463,10 +1515,17 @@ def thunderstore(url: str, attempts: int = 5) -> bytes:
     succession, which one check of the whole list already is. Wait as
     long as it asks and try again, rather than failing half way.
     """
-    request = urllib.request.Request(url, headers={"User-Agent": "invoke"})
+    if not url.startswith("https://"):
+        raise ValueError(f"not an https URL: {url}")
+    # The scheme is checked above.
+    request = urllib.request.Request(  # noqa: S310 - https only
+        url, headers={"User-Agent": "invoke"}
+    )
     for attempt in range(attempts):
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
+            with urllib.request.urlopen(  # noqa: S310 - https only
+                request, timeout=120
+            ) as response:
                 return response.read()
         except urllib.error.HTTPError as error:
             if error.code != 429 or attempt == attempts - 1:

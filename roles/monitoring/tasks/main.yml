@@ -594,28 +594,28 @@
         mode: "{{ item.mode }}"
       loop:
         - path: "{{ monitoring.grafana.compose_dir }}"
-          mode: "0755"
+          mode: "0755"  # NOSONAR
         - path: "{{ monitoring.grafana.compose_dir }}/provisioning"
-          mode: "0755"
+          mode: "0755"  # NOSONAR
         # All six, not only the two this repo puts files in. The mount
         # replaces Grafana's whole provisioning tree, and it logs an
         # error at startup for every directory of its own that is then
         # missing - which leaves a permanent error in the log of the
         # one service whose job is to report problems.
         - path: "{{ monitoring_prov }}/datasources"
-          mode: "0755"
+          mode: "0755"  # NOSONAR
         - path: "{{ monitoring_prov }}/dashboards"
-          mode: "0755"
+          mode: "0755"  # NOSONAR
         - path: "{{ monitoring_prov }}/alerting"
-          mode: "0755"
+          mode: "0755"  # NOSONAR
         - path: "{{ monitoring_prov }}/plugins"
-          mode: "0755"
+          mode: "0755"  # NOSONAR
         - path: "{{ monitoring_prov }}/notifiers"
-          mode: "0755"
+          mode: "0755"  # NOSONAR
         - path: "{{ monitoring_prov }}/access-control"
-          mode: "0755"
+          mode: "0755"  # NOSONAR
         - path: "{{ monitoring.grafana.compose_dir }}/dashboards"
-          mode: "0755"
+          mode: "0755"  # NOSONAR
         # Grafana's own database, written by the container's uid. Not
         # world-readable: it holds sessions for an interface that can read
         # every metric this host collects.
@@ -647,7 +647,7 @@
         dest: "{{ monitoring_prov }}/datasources/prometheus.yml"
         owner: root
         group: root
-        mode: "0644"
+        mode: "0644"  # NOSONAR
       notify:
         - Restart grafana
 
@@ -659,7 +659,7 @@
         dest: "{{ monitoring_prov }}/dashboards/dashboards.yml"
         owner: root
         group: root
-        mode: "0644"
+        mode: "0644"  # NOSONAR
       notify:
         - Restart grafana
 
@@ -669,7 +669,7 @@
         dest: "{{ monitoring.grafana.compose_dir }}/dashboards/{{ item }}.json"
         owner: root
         group: root
-        mode: "0644"
+        mode: "0644"  # NOSONAR
         # Grafana logs a malformed dashboard and carries on without it, so
         # the failure is a missing page rather than an error. Same stance
         # as promtool on the alert rules.
@@ -697,7 +697,7 @@
         dest: "{{ monitoring.grafana.compose_dir }}/compose.yml"
         owner: root
         group: root
-        mode: "0644"
+        mode: "0644"  # NOSONAR
 
     - name: Start grafana
       # docker_compose_v2 rather than docker_container, as roles/fail2ban_ui
@@ -754,7 +754,7 @@
         dest: /etc/nginx/sites-available/monitoring.conf
         owner: root
         group: root
-        mode: "0644"
+        mode: "0644"  # NOSONAR
       notify:
         - Reload nginx
 

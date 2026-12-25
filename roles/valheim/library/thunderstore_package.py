@@ -171,8 +171,15 @@ def plan(archive, directory):
 
 def download(module, url, dest, expected):
     """Fetch url into dest and verify its SHA-256."""
-    request = urllib.request.Request(url, headers={"User-Agent": "ansible-valheim"})
-    with urllib.request.urlopen(request, timeout=60) as r, open(dest, "wb") as f:
+    if not url.startswith("https://"):
+        module.fail_json(msg=f"not an https URL: {url}")
+    request = urllib.request.Request(  # noqa: S310 - https only
+        url, headers={"User-Agent": "ansible-valheim"}
+    )
+    with (
+        urllib.request.urlopen(request, timeout=60) as r,  # noqa: S310 - https only
+        open(dest, "wb") as f,
+    ):
         shutil.copyfileobj(r, f, 1 << 20)
     actual = sha256_file(dest)
     if actual != expected:

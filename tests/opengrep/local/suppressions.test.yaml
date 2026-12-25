@@ -1,0 +1,15 @@
+# A bare `nosemgrep` is missing here: it would silence this test too.
+# `invoke lint-security` runs the rule with suppressions switched off.
+values:
+  # ruleid: suppression-without-reason
+  - a  # noqa: S603
+  # ruleid: suppression-without-reason
+  - b  # noqa: E501, S603 -
+  # ruleid: suppression-without-reason
+  - c  # nosemgrep: some-rule
+  # ok: suppression-without-reason
+  - e  # noqa: S603 - no shell
+  # ok: suppression-without-reason
+  - f  # noqa: E501
+  # ok: suppression-without-reason
+  - g  # nosemgrep: some-rule - checked above
