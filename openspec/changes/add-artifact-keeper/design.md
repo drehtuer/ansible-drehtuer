@@ -96,7 +96,7 @@ Artifact Keeper's own defaults that matter here:
 
 1. Deploy on `yuggoth` against the lab Forgejo.
 2. Deploy on `carcosa`: nothing uses it yet.
-3. Set `forgejo_runner.package_cache.url`, once the job images with the settings are published.
+3. Set `forgejo_runner.package_cache.url`, once Artifact Keeper runs on the host. npm, pip and image pulls use the cache from then on. Gradle and Maven follow with the first job image that carries their settings, and use the public repositories until then, so the image can be published before or after.
 4. Publish the first internal package.
 
 Rollback before step 3 is removing the role. After step 3 it is emptying that setting, since projects and images themselves never changed.
