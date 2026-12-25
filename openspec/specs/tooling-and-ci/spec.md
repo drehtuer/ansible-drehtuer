@@ -127,6 +127,17 @@ The security workflow and `invoke check-ssh-keys` SHALL extract every SSH public
 - **WHEN** the scheduled run finds a key that a newly published leak list contains
 - **THEN** the job fails although the repository did not change
 
+### Requirement: Production SSH keys are checked locally
+`invoke check-ssh-keys` SHALL apply the same policy to the keys in vaulted inventory files, those that can log in to `carcosa` among them. It SHALL fail when such a file does not decrypt or none of them holds a key. Of the decrypted content, only the public keys SHALL be written to disk.
+
+#### Scenario: A production key appears on a leak list
+- **WHEN** a key authorized on `carcosa` is on a compromised-key list and `invoke check-ssh-keys` runs
+- **THEN** the check fails and names the vaulted file the key came from
+
+#### Scenario: No vault password
+- **WHEN** `invoke check-ssh-keys` runs without the vault password
+- **THEN** it fails instead of passing on the plain-text keys alone
+
 ### Requirement: Renovate watches every pin
 Renovate (`.github/renovate.json5`) SHALL watch every pinned version and open one pull request per dependency, moving all copies of a pin (role defaults, `production`, `testlab`, `inventories/test`) together. It reads container image `image`/`tag`/`digest` triples, `# renovate:` markers, `uv.lock`, `package-lock.json`, `requirements.yml`, the build container digest, GitHub Actions and `.pre-commit-config.yaml`. It informs and never deploys.
 
@@ -148,14 +159,3 @@ Renovate (`.github/renovate.json5`) SHALL watch every pinned version and open on
 #### Scenario: Renovate bumps Prometheus
 - **WHEN** a Renovate pull request moves a version but not its checksum
 - **THEN** the *Pinned checksums* check fails, naming the file, line and the URL to take the correct value from
-
-### Requirement: Production SSH keys are checked locally
-`invoke check-ssh-keys` SHALL apply the same policy to the keys in vaulted inventory files, those that can log in to `carcosa` among them. It SHALL fail when such a file does not decrypt or none of them holds a key. Of the decrypted content, only the public keys SHALL be written to disk.
-
-#### Scenario: A production key appears on a leak list
-- **WHEN** a key authorized on `carcosa` is on a compromised-key list and `invoke check-ssh-keys` runs
-- **THEN** the check fails and names the vaulted file the key came from
-
-#### Scenario: No vault password
-- **WHEN** `invoke check-ssh-keys` runs without the vault password
-- **THEN** it fails instead of passing on the plain-text keys alone
