@@ -181,6 +181,7 @@ Nextcloud keeps its own copy in `config.php`, which the role does not change aft
 
 . Create the new key on the device: `ssh-keygen -t ed25519`.
 . In `users.authorized_keys` (`ansible-vault edit inventories/host_vars/carcosa/users.yml`) add the new public key to that user's entry. Leave the old one for now, unless it was stolen.
+. Check it with `invoke check-ssh-keys`: CI cannot see the keys in this file.
 . *Keep a session open*, run `playbooks/users.yml`, and log in with the new key in a second window.
 . Remove the old key from the entry and run the playbook again.
 . *Check:* `ssh -o IdentitiesOnly=yes -i <old key> carcosa` is refused.
