@@ -98,5 +98,7 @@ groups:
           summary: Alertmanager cannot deliver notifications
           description: >-
             Delivery via {{ $labels.integration }} is failing.
-            Alerts are being generated and not sent - check Postfix.
+            For email, alerts are being generated and not sent - check
+            Postfix. For webhook, the off-host watchdog ping is not
+            getting out.
 {% endraw %}
