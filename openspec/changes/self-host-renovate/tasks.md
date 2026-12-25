@@ -9,7 +9,7 @@
 
 - [x] 2.1 Add `--write` to `tests/check_pins.py`. It reuses `UPSTREAM` and the pin discovery, replaces mismatching `checksum`/`checksums` values in place without reformatting the file, and exits non-zero for a pin with a checksum but no `UPSTREAM` entry. Verify by setting a wrong Prometheus checksum in a scratch copy and running `--write`: only those lines change, and `invoke check-pins` then passes.
 - [x] 2.2 Add tests for the write mode next to the existing checks (fixtures with a pinned mapping, a missing upstream entry, and an already-correct file that `--write` leaves byte-identical). Verify `invoke test-static` passes.
-- [x] 2.3 Update the `tooling-and-ci` documentation in `doc/` (AsciiDoc) for self-hosted Renovate and the checksum write mode. Verify `invoke docs` renders without warnings.
+- [x] 2.3 Document the checksum write mode in `doc/TESTING.adoc`. Verify `invoke docs` renders without warnings.
 
 ## 3. Renovate in ansible-forgejo
 
@@ -29,6 +29,7 @@
 
 - [ ] 4.1 In ansible-github, remove the hosted Renovate app from the mirror repositories. Verify that no new Renovate pull request appears on GitHub for a week.
 - [ ] 4.2 Only after 4.1, in one pull request to `.github/renovate.json5`: add `postUpgradeTasks` for every pin with a checksum in this repository (`UPSTREAM` in `tests/check_pins.py` names them), and remove their "Update … by hand" `prBodyNotes`, keeping the KeeWeb note. The task runs `uv run --script tests/check_pins.py --write` with `executionMode: 'branch'` and `fileFilters` over `roles/**` and `inventories/**`. Verify `invoke lint` passes and that Renovate's config validator accepts the file.
+- [ ] 4.3 With 4.2, document in `doc/` (AsciiDoc) that Renovate runs self-hosted on Forgejo and fills in the checksums itself. Verify `invoke docs` renders without warnings.
 
 ## 5. Verification
 
