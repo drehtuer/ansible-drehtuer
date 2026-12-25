@@ -18,6 +18,8 @@ select = [
   "SIM",  # simplify
   "N",
   "D",
+  "S",
+  "C90",
 ]
 ignore = [
   "E501",  # the formatter decides line length
