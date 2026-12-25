@@ -57,7 +57,7 @@ None.
   - "Linting runs in three places", "Hardened workflows", "Static analysis by SonarQube Cloud" (`main` only) and "Secret scanning of the whole history" name Forgejo workflows.
   - New requirements: the agent identity, the protected files, the gate-integrity check, and the rule that jobs with secrets never run code from other refs.
 - `testing`: "CI runs the molecule scenarios" names `.forgejo/workflows/test.yml`, the `molecule` runner and the engine nested in the job container. It keeps the role discovery that `derive-ci-molecule-matrix-from-scenarios` introduces, so that change is archived first. "CI order" stays as it is.
-- `forgejo-runner`: the role manages several runners, and one of them, for molecule only, may run privileged job containers under stated limits.
+- `forgejo-runner`: the role manages several runners, so the requirements written for one now apply to each, and one of them, for molecule only, may run privileged job containers under stated limits.
 - `documentation`: "Rendered with Antora" publishes from a workflow in ansible-forgejo through the `gh-pages` branch and the mirror, instead of `.github/workflows/docs.yml`.
 
 ## Impact

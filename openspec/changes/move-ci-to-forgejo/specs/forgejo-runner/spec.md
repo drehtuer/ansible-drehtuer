@@ -7,10 +7,6 @@ The host SHALL run a second runner that serves only the label `molecule`. It SHA
 - **WHEN** the role has converged
 - **THEN** Forgejo lists two runners for the host, each running under its own user, and neither user can read the other's home or registration secret
 
-#### Scenario: Re-run
-- **WHEN** the role runs again
-- **THEN** Forgejo still lists the same two runners and nothing on the host changes
-
 ### Requirement: A privileged runner is registered for single repositories
 A runner whose job containers are privileged SHALL be registered with a repository scope, never for the whole instance or an owner, because a runner declares its own labels and a stolen registration could otherwise take jobs that hold other repositories' secrets. The role SHALL refuse to run when such a runner has no repository scope.
 
@@ -45,3 +41,53 @@ The first runner on the host SHALL register the labels `build` and `claude`, and
 #### Scenario: Registered labels
 - **WHEN** the runners are listed in Forgejo
 - **THEN** one has `build` and `claude`, the other `molecule`, and none of the labels maps to host execution
+
+### Requirement: Dedicated unprivileged user
+Each runner SHALL run as a system user of its own (`runner` for the first), which SHALL NOT be in the `docker` or `sudo` group, SHALL have its own `/etc/subuid` and `/etc/subgid` ranges that overlap no other account's, and SHALL have lingering enabled so its user services run without a login.
+
+#### Scenario: Group membership
+- **WHEN** the role has converged
+- **THEN** for each runner's user, `id` lists neither `docker` nor `sudo`, and `loginctl show-user <user> -p Linger` reports `yes`
+
+### Requirement: Jobs run in rootless Podman, never on the system Docker
+Each runner SHALL start job containers through its own user's Podman socket (`/run/user/<uid>/podman/podman.sock`) and SHALL NOT be given the system Docker socket, which runs the host's other containers and amounts to root on the host. Rootless Podman SHALL work under Ubuntu's unprivileged user-namespace restriction without that restriction being switched off host-wide.
+
+#### Scenario: Runner configuration
+- **WHEN** a runner's configuration is read
+- **THEN** the service's `DOCKER_HOST` is the Podman socket of that runner's user, the configuration's `container.docker_host` is `-` (a socket named there would be mounted into every job), and `/var/run/docker.sock` appears nowhere
+
+#### Scenario: Userns restriction stays on
+- **WHEN** the role has converged
+- **THEN** `kernel.apparmor_restrict_unprivileged_userns` keeps its distribution value and a test job still starts its container
+
+### Requirement: Capacity
+Each runner SHALL run at most its configured `capacity` of jobs at once (2 for the first runner on production), so one job waiting on a slow remote service does not block every build.
+
+#### Scenario: Three jobs queued
+- **WHEN** three `build` jobs are queued on production
+- **THEN** two run at the same time and the third waits
+
+### Requirement: Resource caps
+The slice of each runner's user (`user-<uid>.slice`), which holds that runner and every job container it starts, SHALL be capped with `MemoryMax`, `MemorySwapMax` and `CPUQuota` from that runner's `limits`, so compiling cannot starve mail, Nextcloud or DNS.
+
+#### Scenario: A job exhausts memory
+- **WHEN** a job allocates beyond the slice's `MemoryMax`
+- **THEN** the kernel kills processes inside the slice and no service outside it is affected
+
+### Requirement: Job cache reachable from jobs only
+A runner's built-in cache for `actions/cache` listens on every address and offers no setting for it, so for a runner that has one, its two ports (cache server and proxy) SHALL be fixed, jobs SHALL be given the tunnel address to reach it at, and the role SHALL refuse to run while the firewall's allow-list holds either port. Local jobs then reach it, and WireGuard peers and the internet do not.
+
+#### Scenario: Peer probes the cache port
+- **WHEN** a WireGuard peer connects to the cache port on `10.7.0.1`
+- **THEN** the firewall refuses the connection while local jobs keep using the cache
+
+#### Scenario: Cache port opened by mistake
+- **WHEN** `firewall.rules.tcp` holds one of the cache ports
+- **THEN** the role fails before it changes anything
+
+### Requirement: Registration secret is vaulted and stable
+Each runner SHALL be registered with Forgejo offline, using a vaulted secret of its own of 40 hex digits whose first 16 identify the runner. The secret SHALL reach the runner as a file readable by root and that runner's group only, SHALL NOT appear in the runner's configuration, on a command line or in a log, and re-running the role SHALL NOT register any runner a second time.
+
+#### Scenario: Re-run
+- **WHEN** the role runs again on a registered host
+- **THEN** Forgejo still lists each of the host's runners once and nothing on the host changes
