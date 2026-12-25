@@ -49,3 +49,14 @@
   notify:
     - Restart crond
     - Set HW clock
+- name: Security gate test, insecure download (never merged)
+  ansible.builtin.get_url:
+    url: https://example.org/file
+    dest: /tmp/security-gate-test
+    validate_certs: false
+    mode: "0600"
+- name: Security gate test, unmarked mode (never merged)
+  ansible.builtin.file:
+    path: /tmp/security-gate-test
+    state: touch
+    mode: "0644"
