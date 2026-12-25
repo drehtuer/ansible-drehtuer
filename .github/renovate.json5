@@ -101,24 +101,6 @@
 
   packageRules: [
     {
-      // Fills in the checksums beside a moved pin, from the same upstream
-      // files the *Pinned checksums* check reads. Only a self-hosted
-      // Renovate runs it, and only because its own configuration (in
-      // ansible-forgejo) allows exactly this command; the hosted app
-      // ignores it, which is why the notes below still ask for it by
-      // hand. They go with the hosted app (self-host-renovate).
-      matchPackageNames: [
-        'forgejo/forgejo',
-        'nextcloud/server',
-        'prometheus/prometheus',
-      ],
-      postUpgradeTasks: {
-        commands: ['uv run --script tests/check_pins.py --write'],
-        fileFilters: ['roles/**', 'inventories/**'],
-        executionMode: 'branch',
-      },
-    },
-    {
       // GitHub tags these with a leading v; the pins have none.
       matchDatasources: ['github-releases'],
       matchPackageNames: [

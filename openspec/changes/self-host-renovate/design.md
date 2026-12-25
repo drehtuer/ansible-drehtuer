@@ -54,8 +54,9 @@ See `proposal.md` for why. Today the hosted Renovate app reads `.github/renovate
 
 ## Migration Plan
 
-1. Add `--write` to `tests/check_pins.py` and the `postUpgradeTasks` here. This is harmless while the hosted app still runs: it ignores post-upgrade tasks.
+1. Add `--write` to `tests/check_pins.py`. Until step 4 it is run by hand on a Renovate branch.
 2. Run the self-hosted Renovate on Forgejo in dry-run mode, then live.
-3. Remove the hosted app from the mirrors and drop the manual notes.
+3. Remove the hosted app from the mirrors.
+4. Add the `postUpgradeTasks` and drop the manual notes. Not earlier: Renovate does not ignore a command its configuration does not allow. It logs a warning and records an artifact error (`execute-post-upgrade-commands.js`), so every update of a pin with a checksum would carry one while the hosted app still runs.
 
 Rollback: reinstall the hosted app on the mirrors and restore the notes.
