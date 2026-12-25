@@ -441,15 +441,15 @@ sudo iptables -S INPUT 2>/dev/null | head -1 | grep -q 'INPUT DROP' \
   && echo "ok   INPUT policy DROP" || echo "FAIL INPUT policy not DROP"
 # 443 needs SNI: roles/http's default_server refuses a handshake for
 # any name it does not serve (ssl_reject_handshake), and a handshake
-# without SNI is one of those. Every name on the certificate is a
-# served vhost, since roles/http builds the certificate from them, so
-# the first one will do. The chain is checked against the system trust
+# without SNI is one of those. `www` is served on every address; other
+# names on the certificate (`git`, `artifacts`) answer on the tunnel
+# addresses only. The chain is checked against the system trust
 # store, which holds the CA seed-certs signed with. Only `Verified
 # peername` proves it: s_client names a cipher for a certificate it
 # rejected, and prints `Verification: OK` for a refused handshake.
 sni="$(sudo sh -c 'openssl x509 -noout -ext subjectAltName \
          -in "$(ls /etc/letsencrypt/live/*/cert.pem | head -1)"' 2>/dev/null \
-       | grep -oE 'DNS:[^,[:space:]]+' | head -1 | cut -d: -f2)"
+       | grep -oE 'DNS:www\.[^,[:space:]]+' | head -1 | cut -d: -f2)"
 echo | timeout 10 openssl s_client -connect 127.0.0.1:443 \
     -servername "${sni:-none}" -verify_hostname "${sni:-none}" 2>/dev/null \
   | grep -qxF "Verified peername: ${sni}" \

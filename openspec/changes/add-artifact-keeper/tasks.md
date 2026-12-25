@@ -20,7 +20,7 @@
 - [x] 2.5 Create the database and account through the `database` role's PostgreSQL consumer pattern (`add-postgresql`). Verify the service starts and `/health` answers on loopback.
 - [x] 2.6 Before installing a new version, dump the database to the PostgreSQL dump directory as `artifact-keeper-<installed>-to-<pinned>`. Verify on `yuggoth` by bumping to the next release: the dump exists before the restart.
 - [x] 2.7 Add `artifact-keeper` to `upgrade.services_stopped` in the production and testlab inventories, so the backend does not write while `roles/upgrade` moves the PostgreSQL cluster (`add-postgresql`). Verify: `invoke lint` passes.
-- [ ] 2.8 Add a molecule scenario, or extend `tests/static.yml`, for the rendered unit and environment file (loopback addresses, no `OPENSEARCH_URL`). Verify `invoke test-static` and `invoke test-molecule` pass.
+- [x] 2.8 Add a molecule scenario, or extend `tests/static.yml`, for the rendered unit and environment file (loopback addresses, no `OPENSEARCH_URL`). Verify `invoke test-static` and `invoke test-molecule` pass.
 
 ## 3. Web interface and nginx
 
@@ -46,8 +46,8 @@
 
 ## 5. Clients
 
-- [ ] 5.1 (tried by hand on the lab: Gradle, uv, npm, Cargo and image pulls all resolve through the cache; the images themselves are still to do. npm writes the address it downloads from into `package-lock.json`, so set `replace-registry-host` and check that a lock file made on a runner still installs on GitHub.) Add the client settings to the runner job images (`add-forgejo-runners`): Gradle init script, Maven `settings.xml`, uv/pip index URL, `.npmrc`, Cargo source replacement, and Podman registry mirrors. Verify that a Gradle, a uv and a Cargo build on the lab runner fetch through Artifact Keeper (its download counters rise), and that the same projects still build on GitHub.
-- [ ] 5.2 Add `playbooks/artifact_keeper.yml` and place it in the `site-*.yml` stage after the database, `http`, `docker` and Forgejo roles. Verify `invoke lint` passes and a `site.yml` run on a fresh `yuggoth` converges.
+- [ ] 5.1 (tried by hand on the lab: Gradle, uv, npm, Cargo and image pulls all resolve through the cache; the images themselves are still to do. npm writes the address it downloads from into `package-lock.json`, so set `replace-registry-host` and check that a lock file made on a runner still installs on GitHub. To decide first, see `design.md`, Open Questions.) Add the client settings to the runner job images (`add-forgejo-runners`): Gradle init script, Maven `settings.xml`, uv/pip index URL, `.npmrc`, Cargo source replacement, and Podman registry mirrors. Verify that a Gradle, a uv and a Cargo build on the lab runner fetch through Artifact Keeper (its download counters rise), and that the same projects still build on GitHub.
+- [x] 5.2 Add `playbooks/artifact_keeper.yml` and place it in the `site-*.yml` stage after the database, `http`, `docker` and Forgejo roles. Verify `invoke lint` passes and a `site.yml` run on a fresh `yuggoth` converges.
 
 ## 6. Verification
 

@@ -565,6 +565,7 @@
         - artifact-keeper.env.j2
         - nginx_artifact-keeper.conf.j2
         - web_compose.yml.j2
+        - artifact-keeper.service.j2
       register: artifact_keeper_files
 
     - name: Artifact Keeper listens on loopback and the tunnel only
@@ -599,6 +600,30 @@
         fail_msg: >-
           Artifact Keeper must listen on loopback and the tunnel only,
           and serve package files as downloads.
+
+    - name: Artifact Keeper's unit runs unprivileged and holds no secret
+      # The unit file is world-readable. The settings above only apply
+      # if the unit reads the file they are in, and a second source
+      # could override the addresses.
+      vars:
+        unit: "{{ artifact_keeper_files.results[3].content | b64decode }}"
+        lines: "{{ unit.splitlines() }}"
+      ansible.builtin.assert:
+        that:
+          - "'User=' ~ artifact_keeper.user in lines"
+          - artifact_keeper.user != 'root'
+          - lines | select('match', 'Environment(File)?=') | list
+            == ['EnvironmentFile=' ~ artifact_keeper.config_dir
+                ~ '/artifact-keeper.env']
+          - "'CapabilityBoundingSet=' in lines"
+          - "'NoNewPrivileges=true' in lines"
+          - "'ProtectSystem=strict' in lines"
+          - artifact_keeper.secrets.jwt_secret not in unit
+          - artifact_keeper.secrets.admin_password not in unit
+          - artifact_keeper.database.password not in unit
+        fail_msg: >-
+          Artifact Keeper's unit must run as its own user, read its
+          settings from the environment file only, and hold no secret.
 
     - name: The checksum writer changes checksums and nothing else
       # What Renovate runs after moving a pin; upstream is faked, so
