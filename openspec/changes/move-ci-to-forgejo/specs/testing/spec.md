@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: CI runs the molecule scenarios
-CI SHALL discover the roles with a molecule scenario the same way `invoke test-molecule` does and run one molecule job per discovered role, so adding `roles/<role>/molecule/default/` is all it takes for CI to test it. The jobs SHALL run in `.forgejo/workflows/test.yml` on the `build` runner, against a container engine started inside the job container, never through an engine socket from the host.
+CI SHALL discover the roles with a molecule scenario the same way `invoke test-molecule` does and run one molecule job per discovered role, so adding `roles/<role>/molecule/default/` is all it takes for CI to test it. The jobs SHALL run in `.forgejo/workflows/test.yml` on the `molecule` runner, against a container engine started inside the job container, never through an engine socket from the host. No other job SHALL use that runner.
 
 #### Scenario: Adding a scenario
 - **WHEN** `roles/<role>/molecule/default/` is added

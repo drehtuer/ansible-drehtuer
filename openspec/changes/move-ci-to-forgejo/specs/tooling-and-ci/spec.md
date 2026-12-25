@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: CI runs on Forgejo
-The repository's checks SHALL be workflows in `.forgejo/workflows/`, run by the Forgejo runners on `carcosa` (label `build`). The repository SHALL contain no `.github/workflows/`, and Actions SHALL be disabled on the GitHub mirror, so the mirror runs nothing.
+The repository's checks SHALL be workflows in `.forgejo/workflows/`, run by the Forgejo runners on `carcosa` (label `build`, and `molecule` for the molecule scenarios). The repository SHALL contain no `.github/workflows/`, and Actions SHALL be disabled on the GitHub mirror, so the mirror runs nothing.
 
 #### Scenario: Push mirrored to GitHub
 - **WHEN** a merge to `main` is pushed to the GitHub mirror

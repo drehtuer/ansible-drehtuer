@@ -19,7 +19,7 @@ Agents push branches in this same repository, so any workflow on such a branch r
   - Workflows that need valuable secrets (the Claude review, agent tasks, release publishing, documentation publishing) live in ansible-forgejo, as ansible-github writes `claude-review.yml` and `dependency-review.yml` today.
   - `.github/workflows/` is removed once the Forgejo checks have been green on `main`.
 - **Jobs.** `lint`, `test`, `security` and the checks from `add-pr-security-checks` run on the `build` label in the shared `ansible` image, pinned by digest as today.
-  - The molecule scenarios need a container engine. They get one started inside the job container, never the runner's own socket, which `add-forgejo-runners` keeps out of every job. How is decided in `design.md`.
+  - The molecule scenarios need a container engine. They run on a second runner on `carcosa`, with an account and the label `molecule` of its own, whose job containers are privileged inside that account's user namespace. The first runner stays unprivileged. The reasons and what it costs are in `design.md`.
   - The vault password still never reaches CI.
 - **Sonar runs on `main` only** (push events) with the existing `sonar-project.properties`. `sonar.qualitygate.wait=true` is already set. The SonarQube Cloud project stays bound to the GitHub mirror, and `SONAR_TOKEN` is the only secret this repository holds, since it can do no more than upload an analysis.
 - **The Claude review is ported.** `anthropics/claude-code-action`, `gh` and the code-review plugin's `gh pr diff` work only with GitHub.
@@ -56,7 +56,8 @@ None.
 - `tooling-and-ci`:
   - "Linting runs in three places", "Hardened workflows", "Static analysis by SonarQube Cloud" (`main` only) and "Secret scanning of the whole history" name Forgejo workflows.
   - New requirements: the agent identity, the protected files, the gate-integrity check, and the rule that jobs with secrets never run code from other refs.
-- `testing`: "CI runs the molecule scenarios" names `.forgejo/workflows/test.yml` and the engine nested in the job container. It keeps the role discovery that `derive-ci-molecule-matrix-from-scenarios` introduces, so that change is archived first. "CI order" stays as it is.
+- `testing`: "CI runs the molecule scenarios" names `.forgejo/workflows/test.yml`, the `molecule` runner and the engine nested in the job container. It keeps the role discovery that `derive-ci-molecule-matrix-from-scenarios` introduces, so that change is archived first. "CI order" stays as it is.
+- `forgejo-runner`: the role manages several runners, and one of them, for molecule only, may run privileged job containers under stated limits.
 - `documentation`: "Rendered with Antora" publishes from a workflow in ansible-forgejo through the `gh-pages` branch and the mirror, instead of `.github/workflows/docs.yml`.
 
 ## Impact
@@ -64,10 +65,12 @@ None.
 - **In this repository:**
   - the checks move from `.github/workflows/` to `.forgejo/workflows/`, and `.github/workflows/` is removed after the switch;
   - `tasks.py` and `.githooks/pre-commit` get the linter paths;
+  - `roles/forgejo_runner` manages a list of runners, with a second vaulted secret per environment;
   - `.github/actionlint.yaml` and the specs.
 - **Elsewhere:**
   - most of the work is in ansible-forgejo: the review and agent workflows, branch protection, bot accounts, secrets, the ported review;
-  - the GitHub side is in ansible-github.
+  - the GitHub side is in ansible-github;
+  - the shared `ansible` image gets Podman, in BuildContainers.
 - **Verified on `carcosa`'s Forgejo:**
   - a pull request passes every required check;
   - a push by `agent` that changes a workflow file is rejected;
