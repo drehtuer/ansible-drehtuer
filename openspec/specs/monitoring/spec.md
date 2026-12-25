@@ -165,7 +165,7 @@ The `node` rules SHALL alert on low filesystem space, a filesystem trending towa
 - **THEN** `HostEgressHigh` fires as a warning
 
 ### Requirement: Service exporters are opt-in per host
-Each exporter under `monitoring.exporters` SHALL be installed, configured, scraped and enabled only when its `enabled` flag is set, because an exporter for a service the host does not run is a unit that fails at every boot. nginx, mysqld, postgres, redis and postfix SHALL use the packaged `prometheus-<name>-exporter`; Dovecot and RSpamd SHALL get a scrape job only, as they export metrics themselves.
+Each exporter under `monitoring.exporters` SHALL be installed, configured, scraped and enabled only when its `enabled` flag is set, because an exporter for a service the host does not run is a unit that fails at every boot. nginx, postgres, redis and postfix SHALL use the packaged `prometheus-<name>-exporter`; Dovecot and RSpamd SHALL get a scrape job only, as they export metrics themselves.
 
 #### Scenario: Host without Redis
 - **WHEN** `monitoring.exporters.redis.enabled` is false
@@ -175,16 +175,10 @@ Each exporter under `monitoring.exporters` SHALL be installed, configured, scrap
 - **WHEN** the nginx exporter is enabled
 - **THEN** it reads `http://127.0.0.1:8080/stub_status`, which `roles/http` must serve as `http.stub_status`
 
-### Requirement: The MariaDB exporter authenticates through the unix socket
-When the mysqld exporter is enabled the role SHALL create the account `prometheus@localhost` `IDENTIFIED VIA unix_socket` with `PROCESS, BINLOG MONITOR` on `*.*` and `SELECT` on `performance_schema.*` and nothing else, using MariaDB root credentials wired from the `database` role, with `no_log`. The privilege SHALL be spelled `BINLOG MONITOR`, the name MariaDB reports, so the task stays idempotent.
-
-#### Scenario: No password exists
-- **WHEN** the exporter connects
-- **THEN** it connects as the `prometheus` system user over the socket, and `mysql_up` is 1
-
-#### Scenario: Drift check
-- **WHEN** `invoke check-drift` runs on a converged host
-- **THEN** the grant task reports no change
+#### Scenario: Former mysqld exporter
+- **GIVEN** a host that ran the mysqld exporter
+- **WHEN** the role runs
+- **THEN** `prometheus-mysqld-exporter` is removed and `prometheus.yml` has no `mysql` job
 
 ### Requirement: RSpamd is scraped with a Password header
 The `rspamd` scrape job SHALL authenticate with a `Password` HTTP header via `http_headers`, because the controller rejects basic auth. `prometheus.yml` SHALL be mode 0640 `root:prometheus` since it carries that password.
@@ -194,7 +188,7 @@ The `rspamd` scrape job SHALL authenticate with a `Password` HTTP header via `ht
 - **THEN** the target is up rather than answering 401
 
 ### Requirement: Service alert rules
-The `services` rules SHALL alert on a stopped scrape of any service job (`ServiceExporterDown`, warning, 10m), on `nginx_up`, `mysql_up`, `pg_up`, `redis_up` or `postfix_up` at zero (critical, 5m), on a failed Redis background save, on a Postfix deferred queue above `alerts.services.deferred_queue` (50), and on Dovecot authentication failures above `auth_failures_per_minute` (30). `WireGuardDown` SHALL be rendered only when the wireguard collector is enabled.
+The `services` rules SHALL alert on a stopped scrape of any service job (`ServiceExporterDown`, warning, 10m), on `nginx_up`, `pg_up`, `redis_up` or `postfix_up` at zero (critical, 5m), on a failed Redis background save, on a Postfix deferred queue above `alerts.services.deferred_queue` (50), and on Dovecot authentication failures above `auth_failures_per_minute` (30). `WireGuardDown` SHALL be rendered only when the wireguard collector is enabled.
 
 #### Scenario: nginx stopped, exporter alive
 - **WHEN** nginx stops but its exporter keeps answering

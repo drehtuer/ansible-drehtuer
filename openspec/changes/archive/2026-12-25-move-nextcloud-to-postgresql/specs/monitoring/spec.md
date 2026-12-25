@@ -13,8 +13,8 @@ Each exporter under `monitoring.exporters` SHALL be installed, configured, scrap
 
 #### Scenario: Former mysqld exporter
 - **GIVEN** a host that ran the mysqld exporter
-- **WHEN** the role runs after this change
-- **THEN** `prometheus-mysqld-exporter` is removed and `prometheus.yml` has no `mysqld` job
+- **WHEN** the role runs
+- **THEN** `prometheus-mysqld-exporter` is removed and `prometheus.yml` has no `mysql` job
 
 ### Requirement: Service alert rules
 The `services` rules SHALL alert on a stopped scrape of any service job (`ServiceExporterDown`, warning, 10m), on `nginx_up`, `pg_up`, `redis_up` or `postfix_up` at zero (critical, 5m), on a failed Redis background save, on a Postfix deferred queue above `alerts.services.deferred_queue` (50), and on Dovecot authentication failures above `auth_failures_per_minute` (30). `WireGuardDown` SHALL be rendered only when the wireguard collector is enabled.

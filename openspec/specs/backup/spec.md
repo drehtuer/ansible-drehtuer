@@ -7,7 +7,7 @@ Take nightly restic snapshots of the state a playbook run cannot reproduce — d
 ## Requirements
 
 ### Requirement: Refuse to run without credentials
-Before installing or initialising anything, the role SHALL fail unless `backup.password` is non-empty and, while `backup.mysql.enabled` is true, `backup.mysql.login_password` is non-empty. A repository created with an empty password cannot be repaired afterwards.
+Before installing or initialising anything, the role SHALL fail unless `backup.password` is non-empty. A repository created with an empty password cannot be repaired afterwards.
 
 #### Scenario: Missing repository password
 - **GIVEN** `backup.password` is empty
@@ -15,11 +15,16 @@ Before installing or initialising anything, the role SHALL fail unless `backup.p
 - **THEN** it fails before restic is installed or a repository is created
 
 ### Requirement: Credentials on disk
-The role SHALL write the repository password to `backup.password_file` and the MariaDB client credential to `backup.mysql.defaults_file`, both `root:root 0600` inside the `0700` directory `/etc/restic`, with `no_log`, and the scripts SHALL pass them by file (`RESTIC_PASSWORD_FILE`, `--defaults-extra-file`) and never on a command line.
+The role SHALL write the repository password to `backup.password_file`, `root:root 0600` inside the `0700` directory `/etc/restic`, with `no_log`, and the scripts SHALL pass it by file (`RESTIC_PASSWORD_FILE`) and never on a command line. The role SHALL remove the former MariaDB client credential file.
 
 #### Scenario: Drift check
 - **WHEN** `invoke check-drift` runs the backup playbook with `--diff`
-- **THEN** neither credential appears in the output or in `log/ansible.log`
+- **THEN** the repository password appears neither in the output nor in `log/ansible.log`
+
+#### Scenario: Leftover MariaDB credential
+- **GIVEN** `/etc/restic` still holds the MariaDB client credential file
+- **WHEN** the role runs
+- **THEN** the file is removed
 
 ### Requirement: Repository password held outside host and repository
 The restic password SHALL be vault-encrypted in the inventory and SHALL additionally be kept somewhere neither the host nor this repository can lose, because it is not recoverable from the repository it opens.
@@ -44,7 +49,7 @@ The repository SHALL be local to the host (`/var/backups/restic`), covering a ba
 - **THEN** the local repository is lost with it, and recovery relies on whatever exists outside the host
 
 ### Requirement: Snapshot scope
-Each run SHALL snapshot every existing path in `backup.paths`: the MariaDB and PostgreSQL dump directories, `/home`, `/var/lib/rspamd/dkim`, `/etc/letsencrypt`, Nextcloud's `config` and `data` directories, Forgejo's data directory `/var/lib/forgejo` where Forgejo runs, and on production the Valheim world `/srv/valheim/config/worlds_local`, but not the Valheim server's own zip backups. A listed path that does not exist SHALL be skipped and logged; if none exists the run SHALL fail.
+Each run SHALL snapshot every existing path in `backup.paths`: the PostgreSQL dump directory, `/home`, `/var/lib/rspamd/dkim`, `/etc/letsencrypt`, Nextcloud's `config` and `data` directories, Forgejo's data directory `/var/lib/forgejo` where Forgejo runs, and on production the Valheim world `/srv/valheim/config/worlds_local`, but not the Valheim server's own zip backups. A listed path that does not exist SHALL be skipped and logged; if none exists the run SHALL fail.
 
 #### Scenario: Host without RSpamd
 - **GIVEN** `/var/lib/rspamd/dkim` does not exist on the host
@@ -71,27 +76,12 @@ The snapshot SHALL exclude the patterns in `backup.excludes` via `backup.exclude
 - **WHEN** `/var/lib/forgejo` is restored from a snapshot
 - **THEN** repositories, LFS objects and attachments are present and the indexers are rebuilt by Forgejo on start
 
-### Requirement: Every database is dumped
-With `backup.mysql.enabled` the run SHALL dump every database the server lists except `backup.mysql.skip_databases` (`information_schema`, `performance_schema`, `sys`) — the `mysql` database included, since it holds the grants — each with `mariadb-dump --single-transaction --routines --events --databases`, gzipped to a temporary name and renamed into `backup.mysql.dump_dir` (`0700`), so an interrupted dump never leaves a truncated file.
-
-#### Scenario: Database added later
-- **GIVEN** a new database is created on the server
-- **WHEN** the next backup runs
-- **THEN** that database is dumped without any configuration change
-
-### Requirement: Empty database list refused
-If the server lists no databases to dump, the run SHALL fail instead of snapshotting, since an unreachable server, missing client or changed socket would otherwise snapshot the previous night's dumps and report success.
-
-#### Scenario: MariaDB unreachable
-- **WHEN** the database listing returns nothing
-- **THEN** the run exits with an error and no snapshot or pruning happens
-
 ### Requirement: Dumps before the snapshot
-Database dumps SHALL complete before the restic snapshot is taken, and the snapshot SHALL read the dump files, never a live `/var/lib/mysql` or `/var/lib/postgresql`.
+Database dumps SHALL complete before the restic snapshot is taken, and the snapshot SHALL read the dump files, never a live `/var/lib/postgresql`.
 
 #### Scenario: Snapshot contents
 - **WHEN** a snapshot is restored
-- **THEN** it contains that night's dump files from the dump directories
+- **THEN** it contains that night's dump files from the dump directory
 
 ### Requirement: Maintenance mode around the dump only
 When `backup.nextcloud.enabled` is true and `occ` exists, the run SHALL put Nextcloud into maintenance mode for the database dump only and leave it before the file snapshot. Leaving it SHALL also be guaranteed by an exit trap that runs `occ` from the Nextcloud directory, so a failure at any point cannot leave the instance behind a maintenance page.
@@ -127,7 +117,7 @@ The backup SHALL run from `backup.timer` at `backup.schedule.on_calendar` (02:30
 - **THEN** the missed backup runs
 
 ### Requirement: Service units
-`backup.service` and `backup-check.service` SHALL be root oneshots with `Nice=10` and idle I/O scheduling, ordered after `network-online.target` (and `mariadb.service` and `postgresql.service` for the backup), with `CacheDirectory=restic` and `RESTIC_CACHE_DIR=/var/cache/restic`, since a unit has no `HOME` and restic would otherwise run without a cache.
+`backup.service` and `backup-check.service` SHALL be root oneshots with `Nice=10` and idle I/O scheduling, ordered after `network-online.target` (and `postgresql.service` for the backup), with `CacheDirectory=restic` and `RESTIC_CACHE_DIR=/var/cache/restic`, since a unit has no `HOME` and restic would otherwise run without a cache.
 
 #### Scenario: Run through systemd
 - **WHEN** the backup runs from its unit

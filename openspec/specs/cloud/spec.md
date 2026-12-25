@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Install, configure and upgrade a pinned Nextcloud release on nginx, PHP-FPM, MariaDB and Redis so that a rebuilt host comes up with the same installation, apps and settings as production, and an upgrade can neither destroy user data nor leave the instance unusable.
+Install, configure and upgrade a pinned Nextcloud release on nginx, PHP-FPM, PostgreSQL and Redis so that a rebuilt host comes up with the same installation, apps and settings as production, and an upgrade can neither destroy user data nor leave the instance unusable.
 
 ## Requirements
 
@@ -19,14 +19,14 @@ The role SHALL install the Nextcloud release named by `cloud.nextcloud.version`,
 - **THEN** the run fails before anything is extracted
 
 ### Requirement: Own database and account
-The role SHALL create the MariaDB database `cloud.mysql.nextcloud.database` and the account `cloud.mysql.nextcloud.user@localhost` holding all privileges on that database and nothing beyond it.
+The role SHALL create the PostgreSQL database `cloud.postgresql.nextcloud.database`, owned by the account `cloud.postgresql.nextcloud.user`, which authenticates with its vaulted password over loopback, holds no `SUPERUSER`, `CREATEDB`, `CREATEROLE` or `REPLICATION`, and can connect to no other database.
 
 #### Scenario: Database provisioned
 - **WHEN** the role runs
 - **THEN** the Nextcloud account can use its own database and has no grants on any other
 
 ### Requirement: Installer runs unattended on an uninstalled host
-When `config/config.php` does not exist, the role SHALL run `occ maintenance:install` against MySQL with the database credentials, the admin account `cloud.nextcloud.admin` and `cloud.nextcloud.data_dir`, without logging its arguments. When `config.php` exists the installer SHALL NOT run and the admin credentials SHALL have no effect.
+When `config/config.php` does not exist, the role SHALL run `occ maintenance:install` against PostgreSQL (`--database pgsql`, host `127.0.0.1`) with the database credentials, the admin account `cloud.nextcloud.admin` and `cloud.nextcloud.data_dir`, without logging its arguments. When `config.php` exists the installer SHALL NOT run and the admin credentials SHALL have no effect.
 
 #### Scenario: Unpacked but not installed
 - **GIVEN** the release is extracted and `config/config.php` is absent
@@ -76,11 +76,11 @@ Before touching anything, the upgrade SHALL fail unless the pin is strictly newe
 - **THEN** the run fails before the dump or download, telling the operator to move the pin to at least 34.0.5
 
 ### Requirement: Database dump before every schema migration
-Each upgrade SHALL dump the Nextcloud database, after maintenance mode is on and in a single transaction, to `cloud.nextcloud.upgrade.dump_dir` (root-owned, mode 0700) as `nextcloud-<installed>-to-<pinned>.sql.gz`. The dump SHALL authenticate as Nextcloud's own database account, not root: `root@localhost` uses `unix_socket`, so a forced root password login fails with error 1698.
+Each upgrade SHALL dump the Nextcloud database, after maintenance mode is on, with `pg_dump --format=custom` run as the system user `postgres` over the socket, to `cloud.nextcloud.upgrade.dump_dir` (root-owned, mode 0700) as `nextcloud-<installed>-to-<pinned>.dump`. Root SHALL open the dump file and receive `pg_dump`'s output, since `postgres` cannot write into that directory. `pg_dump` reads one consistent snapshot, and `peer` needs no password.
 
 #### Scenario: Upgrade from 34.0.3 to 34.0.4
 - **WHEN** the upgrade runs
-- **THEN** `/var/backups/nextcloud/nextcloud-34.0.3-to-34.0.4.sql.gz` exists before `occ upgrade` starts
+- **THEN** `/var/backups/nextcloud/nextcloud-34.0.3-to-34.0.4.dump` exists before `occ upgrade` starts
 
 ### Requirement: Maintenance mode is always switched off
 The upgrade SHALL turn maintenance mode off in an `always` section, so an upgrade that fails at any step does not also leave the instance behind a maintenance page.
@@ -292,7 +292,7 @@ The role SHALL NOT disable or remove an app because its id was removed from `clo
 - **THEN** the Music app stays installed and enabled
 
 ### Requirement: gpoddersync episode actions are not silently lost
-When gpoddersync is installed and its `<dbtableprefix>gpodder_episode_action` table exists, the role SHALL widen `podcast`, `episode` and `guid` to `VARCHAR(1000)`, keeping each column's charset and collation and nullability, on every run where `episode` is narrower, so long signed enclosure URLs are stored rather than discarded with a 200 answer. It SHALL NOT rebuild indexes; MariaDB converts them to hash indexes.
+When gpoddersync is installed and its `<dbtableprefix>gpodder_episode_action` table exists, the role SHALL widen `podcast`, `episode` and `guid` to `VARCHAR(1000)`, keeping each column's collation and nullability, on every run where `episode` is narrower, so long signed enclosure URLs are stored rather than discarded with a 200 answer. On PostgreSQL, raising a `VARCHAR` length rewrites no table and no index refuses it.
 
 #### Scenario: App update recreates narrow columns
 - **GIVEN** an app update reset the columns to `VARCHAR(500)`
@@ -303,13 +303,6 @@ When gpoddersync is installed and its `<dbtableprefix>gpodder_episode_action` ta
 - **GIVEN** `episode` is already 1000 wide
 - **WHEN** the role runs
 - **THEN** no statement is executed
-
-### Requirement: gpoddersync widening requires MariaDB
-The column widening SHALL be run only against MariaDB (10.4 or newer), which turns a unique index whose key outgrows the 3072-byte limit into a hash index; MySQL refuses the same statement with "Specified key was too long". The statements SHALL use Nextcloud's own database account.
-
-#### Scenario: Schema after widening
-- **WHEN** `SHOW CREATE TABLE` is run on the widened table
-- **THEN** its unique keys read `USING HASH`
 
 ### Requirement: Mail importance classification is off by default
 When the Mail app is installed, the role SHALL set Mail's `importance_classification_default` to `cloud.mail.classify_importance` (off), comparing meanings (`0`/`no`/`false` vs `1`/`yes`/`true`) and treating an empty read as needing a write, since an absent key leaves Mail's default (on) in force. Otherwise the classifier sets the IMAP keyword `$label1` that clients show as "Important".
@@ -343,8 +336,20 @@ The role SHALL install `ocrmypdf` and `tesseract-ocr-<lang>` for every `cloud.oc
 - **THEN** `tesseract-ocr-deu` is installed
 
 ### Requirement: Drift checks read the live state
-Every read the role's decisions depend on (PHP version, `occ status`, app list, Mail setting, gpoddersync column width, integrity results, updater backups) SHALL run under check mode, so `invoke check-drift` evaluates real conditions. A `command` or `mysql_query` write reports *skipped* in check mode whether guarded out or deferred, so the read's `-v` output is the authoritative answer.
+Every read the role's decisions depend on (PHP version, `occ status`, app list, Mail setting, gpoddersync column width and indexes, integrity results, updater backups) SHALL run under check mode, so `invoke check-drift` evaluates real conditions. A `command` or `postgresql_query` write reports *skipped* in check mode whether guarded out or deferred, so the read's `-v` output is the authoritative answer.
 
 #### Scenario: Drift in a command-managed setting
 - **WHEN** a check-mode run with `-v` happens while the Mail default is wrong
 - **THEN** the read task prints the live value, even though the write is shown as skipped
+
+### Requirement: gpoddersync uniqueness covers the whole value
+The role SHALL replace each unique index gpoddersync defines on `<dbtableprefix>gpodder_episode_action` over a widened column with a unique index of the same name that keeps the other columns and indexes an md5 of each widened column, re-asserted on every run. No value length can then exceed PostgreSQL's btree entry limit (about 2.7 kB), and uniqueness stays on the whole value. The statements SHALL use Nextcloud's own account.
+
+#### Scenario: Very long episode URL
+- **WHEN** a client stores an episode action whose `episode` value is 1000 characters long and, made of three-byte UTF-8 characters, 3000 bytes
+- **THEN** the action is stored, and storing the same action again is rejected as a unique violation, which gpoddersync treats as an update
+
+#### Scenario: App update recreates the original index
+- **GIVEN** an app update recreated gpoddersync's own unique index
+- **WHEN** the role runs
+- **THEN** the original index is replaced again, under its own name, and exactly one unique index covers those columns
