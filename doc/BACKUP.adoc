@@ -5,8 +5,6 @@ What is backed up, what deliberately is not, and why — plus the restore order,
 
 **The local tier is implemented and running on `carcosa` since 2026-08-22.** `roles/backup` does what <<local-tier,the local snapshot tier>> below describes. The first production backup read 201913 files and 103.4 GiB in 29 minutes into a 95.8 GiB repository, holding Nextcloud's maintenance mode for 8 seconds of that; the repository verifies clean and a restore has been performed from it. `doc/TESTING.adoc` records what the lab run did and did not establish beforehand.
 
-The off-site tier and <<deploy-stamp,the deploy stamp>> remain design only. Everything that exists today is one repository on `carcosa`'s own disk.
-
 One part of this page is still design only: any off-site copy at all. What exists today is one repository on `carcosa`'s own disk. <<deploy-stamp,The deploy stamp>> is built.
 
 == The framing: this repo is already half the backup
@@ -292,17 +290,60 @@ The repository's own doctrine applies here more sharply than anywhere else: *sch
 
 The ordering is the part that will cost time under pressure if it is not written down, and three of these steps are traps rather than merely sequence — a role that finds its artefact missing does not fail, it generates a *new* one and reports success.
 
-. **Provision from the repository at the recorded commit.** `git checkout <hash>` from the deploy stamp, then run the playbooks in the order `.claude/skills/testlab/lab.sh` carries in its `PLAYBOOKS` array — which is a tested order, not a guess. Note it omits `nsd` and `fail2ban_ui`.
-. **Restore `/etc/letsencrypt/` before `http.yml`.** Otherwise certbot issues a fresh certificate, against rate limits, and only after DNS already points at the new host.
-. **Restore the DKIM keys before `spam.yml`.** `dkim_keygen.sh` skips a key that exists and generates one that does not — so running the role first silently rotates the keys under a published selector, and mail signs against records that no longer match.
-. **Restore `config/config.php` before `cloud.yml`.** The role runs `occ maintenance:install` on a host with no `config.php`. Running it first gives a *fresh instance*, and restoring the file afterwards is too late — the `instanceid` and `secret` will not match the database being restored.
-. **Restore the database**, then the Nextcloud data directory or a client re-sync, then `occ` repair as needed.
-. **Restore PostgreSQL globals before its databases**, and both before the playbook of the service that uses them. `globals.sql` creates the roles the dumps are owned by: `sudo -u postgres psql -f globals.sql` (the `postgres` role already exists, so its line errors harmlessly), then `sudo -u postgres pg_restore --create --dbname=postgres <database>.dump` for each. The custom format restores into the same or a newer major. Run the service's role afterwards: it finds its database and account present and changes only what differs. Restoring Nextcloud on a host with another name also needs `occ notify_push:setup https://cloud.<domain>/push`, because the push server's address is in the database.
-. **Restore Forgejo after its database**: the `forgejo` dump (step above), then `/var/lib/forgejo`, then `playbooks/forgejo.yml`, then `sudo -u git forgejo doctor check --all --config /etc/forgejo/app.ini --work-path /var/lib/forgejo`. The dump is taken before the file snapshot, so a repository created in between is on disk without a database row, and `doctor` is what reports it.
-. **Retrain RSpamd** from the restored mail with `rspamd-train-bulk`, once and not twice.
+This order was followed end to end on the lab: a full stack with test data was backed up on one guest and restored onto an empty second one. <<rehearsal,What that showed>> is below.
+
+. **Provision from the repository at the recorded commit**, with the playbooks in the order `.claude/skills/testlab/lab.sh` carries in its `PLAYBOOKS` array. The array omits `nsd`, `fail2ban_ui`, `valheim` and `backup`. Stop before `http`, `cloud`, `spam` and `forgejo` for the steps below. The deploy stamp is under `/var/lib/ansible/deployed/`, which is *not* in the backup: if the old host's disk is gone, take the last commit on `main` before the snapshot's date.
+. **Install restic by hand and put the old repository in place**, before anything else is restored. `backup.yml` would install restic, but it also initialises an empty repository when it finds none.
++
+----
+apt-get install --no-install-recommends restic
+install -d -m 700 /etc/restic /var/backups/restic
+# copy the repository to /var/backups/restic and the password
+# (backup.password in the inventory) to /etc/restic/password, 0600
+export RESTIC_REPOSITORY=/var/backups/restic
+export RESTIC_PASSWORD_FILE=/etc/restic/password
+restic snapshots
+----
++
+Every restore below is `restic restore latest --target / --include <path>`. Once a new backup has run on this host, name the snapshot instead of `latest`.
+. **Restore `/home` after `users.yml`.** Mail comes back with it, UIDs included, so clients do not download it again.
+. **Restore `/etc/letsencrypt` before `http.yml`.** Otherwise certbot issues a fresh certificate, against rate limits, and only after DNS already points at the new host.
+. **Restore the databases after `database.yml` and before `cloud.yml`**: first `/var/backups/postgresql`, then the accounts, then each database.
++
+----
+cd /var/backups/postgresql
+sudo -u postgres psql < globals.sql
+for db in nextcloud forgejo; do
+  sudo -u postgres pg_restore --create --exit-on-error \
+    --dbname=postgres < $db.dump
+done
+----
++
+The files are read through stdin because the directory is `0700` and owned by root: `psql -f` as `postgres` ends in "Permission denied". `globals.sql` reports that the role `postgres` already exists, which is harmless. `cloud.yml` and `forgejo.yml` create an empty database where there is none, and `CREATE DATABASE` then fails; if that has happened, `dropdb` the empty one first. The custom format restores into the same or a newer major.
+. **Restore `/var/www/nextcloud/config` and `/var/www/nextcloud/data` before `cloud.yml`** as well. The role runs `occ maintenance:install` on a host with no `config.php`. That gives a *fresh instance*, and restoring the file afterwards is too late — the `instanceid` and `secret` will not match the database. With both in place the role unpacks the release around them and skips the installer. If the data comes from the clients instead, see <<nextcloud-clients,the decision above>>. On a host with another name, `occ notify_push:setup https://cloud.<domain>/push` is needed too, because the push server's address is in the database.
+. **Restore `/var/lib/rspamd/dkim` before `spam.yml`.** `dkim_keygen.sh` skips a key that exists and generates one that does not — so running the role first silently rotates the keys under a published selector, and mail signs against records that no longer match. The files come back with the old host's numeric ids; the role corrects them.
+. **Create Forgejo's account, then restore `/var/lib/forgejo`, before `forgejo.yml`.** The files come back with the old host's numeric ids here too, and this role corrects only the top directories. Without the `chown`, Forgejo cannot read its keys, restarts in a loop, and the playbook fails after waiting five minutes for the port.
++
+----
+useradd --system --user-group --home-dir /var/lib/forgejo \
+  --shell /usr/sbin/nologin git
+restic restore latest --target / --include /var/lib/forgejo
+chown -R git:git /var/lib/forgejo
+----
++
+After the playbook, run `sudo -u git forgejo doctor check --all --config /etc/forgejo/app.ini --work-path /var/lib/forgejo`. The dump is taken before the file snapshot, so a repository created in between is on disk without a database row, and `doctor` is what reports it. It also reports a missing `authorized_keys`, on the original host as well: git is served over HTTPS only.
+. **Run `backup.yml`**, then `systemctl start backup.service`. The old snapshots stay and the new one joins them.
+. **Retrain RSpamd** from the restored mail with `rspamd-train-bulk`, once and not twice. It skips messages below 256 bytes.
 . **DNS last.** The zone is a hidden primary with hand-managed serials; bump them, and remember that a DS in the parent (once published) makes a key mismatch *bogus* rather than unsigned.
 
-**The restore is the deliverable, not the backup.** `yuggoth` resets to a pristine image of production's release in seconds and `lab.sh deploy` runs the stack against it, so the rig for proving all of the above already exists — and doing it would be the first evidence for the migration/disaster-recovery goal the README claims, which nothing currently provides.
+[#rehearsal]
+=== What the rehearsal showed
+
+Compared between the two guests, and identical: Nextcloud's `instanceid`, `secret` and `passwordsalt`; files, file ids and calendar events; a podcast entry with a 1000-character URL; every message with its UID and flags; the DKIM keys, with new mail carrying an RSA and an Ed25519 signature that both verify against the restored keys; the certificate; and the head commit of a Forgejo repository. The user logs in with the old password, and certbot and Nextcloud's installer did not run.
+
+**Time.** The playbooks took 10 minutes on the first guest and 25 on the second. The difference is `/etc/nginx/dhparam.pem`: generating it took about one minute once and over ten the other time, since the search is random. Restoring one path or one database took at most three seconds.
+
+**What it does not show.** The lab held 140 MiB, so the time for `carcosa`'s 100 GB is unknown. The lab's certificate came from a CA of its own, which had to be trusted again by hand; a real host has no such step. DNS, the Valheim world and a host under a different name were not part of it.
 
 [#key-management]
 == Key management
@@ -318,5 +359,5 @@ The ordering is the part that will cost time under pressure if it is not written
 
 * **Compromise with propagation.** An attacker on `carcosa` holds the credentials that reach the off-site copy, and a deletion or encryption of Nextcloud's data propagates to every sync client by design. The local snapshots are on the same machine. Closing this needs either append-only remote storage (a B2 application key without `deleteFiles`, or object lock) or the pull model described under `nyarlathotep` — neither is chosen here, and the gap is real.
 * **The 104 GB has no off-site copy** other than the sync clients, which is a deliberate decision and not an accident. Its limits are set out under <<nextcloud-clients,the Nextcloud decision above>>; the ones that matter are versions, trash, and any folder a user does not fully sync.
-* **No restore has ever been performed.** Everything above is design. Until a restore into the lab produces a Nextcloud that answers and a mailbox Dovecot will serve, this is a plan and should be read as one.
+* **No restore at `carcosa`'s size has been performed.** The order is <<rehearsal,rehearsed on the lab>> with little data.
 * **The host prerequisites are still undocumented** — base image, disk layout, and the bootstrap access needed before Ansible can connect. That gap is already recorded as the `document-production-host-prerequisites` change, and a restore runs straight into it.
