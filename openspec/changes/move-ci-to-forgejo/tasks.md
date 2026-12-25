@@ -26,6 +26,11 @@
 
 ## 3. Forgejo configuration (ansible-forgejo)
 
+- [ ] 3.0 Before any account or rule is created, on `carcosa` or by `self-host-renovate`, bring this change in line with `add-agent-worker` and `self-host-renovate`:
+  - `agent` gets read access and works from a fork, so the `agent/*` rule, its file patterns, the gate-integrity check and task 3.1 are rewritten or dropped, here and in the spec delta. With write access it could push a `renovate/*` branch, which no rule covers and the gate-integrity check lets through;
+  - decide whether the automatic job token may write to `renovate/*`. Test on the lab whether it can, and record the decision in `design.md` and the spec delta.
+
+  Verify: `openspec validate --all --strict` passes, and neither the tasks nor the spec delta give any account but the owner, `renovate` and `pages` write access.
 - [ ] 3.1 Create the bot account `agent` with write access to this repository, the `agent/*` branch rule with the protected file patterns, and the catch-all rule that lets only the owner push any branch no other rule names. Verify: as in 1.1, against `carcosa`'s Forgejo.
 - [ ] 3.2 Protect `main` (owner-only merge; required checks lint, test, security, pull request security, gate-integrity) and protect tags. Verify: a pull request with a failing check cannot be merged, and `agent` cannot push a tag.
 - [ ] 3.3 Set `SONAR_TOKEN` as the repository's only Actions secret, and protect `gh-pages` so only the `pages` account writes it, with no rule trusting the automatic job token. Verify: the repository's secret list shows only `SONAR_TOKEN`, and a pull request job's push to `gh-pages` is rejected.
