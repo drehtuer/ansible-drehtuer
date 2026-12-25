@@ -35,6 +35,7 @@ cloud:
         - db:add-missing-columns
         - db:add-missing-primary-keys
     log_rotate_size: 104857600
+    trash_max_age_days: 30
     # Off while CheckCodeIntegrityJob hangs, see the role default.
     integrity_check_scheduled: false
   push:

@@ -181,6 +181,13 @@ argument_specs:
                     description:
                       - occ commands run after a successful upgrade,
                         e.g. db:add-missing-indices.
+              trash_max_age_days:
+                type: int
+                required: true
+                description:
+                  - Days before a deleted file is removed from the trash
+                    for good, for every account. 0 empties the trash at
+                    the next background job.
               log_rotate_size:
                 type: int
                 required: true

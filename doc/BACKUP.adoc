@@ -130,7 +130,7 @@ The desktop clients hold a current copy of the synced files, so Nextcloud's data
 **What that covers and what it does not** is the part worth being precise about, because "the clients have it" is true of the file *content* and of almost nothing else:
 
 * **Not covered by the clients, and therefore load-bearing on the database dump:** calendars and contacts (CalDAV/CardDAV live in the database, not the data directory), shares and share links, tags and comments, per-user settings, and app data.
-* **Not covered by anything:** file versions and the trash, which exist only in the data directory. A restore from the clients returns the current state of each file and no history.
+* **Not covered by anything:** file versions and the trash (30 days, `cloud.nextcloud.trash_max_age_days`), which exist only in the data directory. A restore from the clients returns the current state of each file and no history.
 * **Not covered at any client:** anything a user excluded from sync, or holds as a virtual/online-only file rather than a downloaded one. This is worth auditing once rather than assuming, since a selectively-synced folder looks identical in the client to one that is fully present.
 * **Deletions and encryption propagate.** The client is a *replica*, not a backup: it answers loss of the host and answers nothing else. That is precisely why the local snapshot tier exists below it.
 
