@@ -13,6 +13,23 @@
       from the repository it opens. See doc/BACKUP.adoc.
     quiet: true
 
+- name: Refuse an incomplete off-site copy
+  # The same reasoning for the second repository, plus what the
+  # connection to it cannot do without.
+  ansible.builtin.assert:
+    that:
+      - backup.offsite.password | length > 0
+      - backup.offsite.private_key | length > 0
+      - backup.offsite.host | length > 0
+      - backup.offsite.user | length > 0
+      - backup.offsite.host_keys | length > 0
+    fail_msg: >-
+      backup.offsite is enabled, but its password, private_key, host,
+      user or host_keys is empty. See doc/BACKUP.adoc.
+    quiet: true
+  when: backup.offsite.enabled
+  no_log: true
+
 - name: Install restic
   # From the archive, the same stance as everything here except
   # Prometheus. Note this is the one component whose *format* has to
@@ -84,6 +101,27 @@
   when: backup_repository_probe.rc != 0
   changed_when: true
 
+- name: Set up the off-site copy
+  ansible.builtin.include_tasks: offsite.yml
+  when: backup.offsite.enabled
+
+- name: Remove the off-site copy
+  # Its unit goes with the credentials it needs. The repository off
+  # this host is left alone.
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ backup.offsite.password_file }}"
+    - "{{ backup.offsite.key_file }}"
+    - "{{ backup.offsite.known_hosts_file }}"
+    - "{{ backup.offsite.ssh_config_file }}"
+    - /etc/systemd/system/backup-offsite.service
+    - /usr/local/bin/backup-offsite
+  when: not backup.offsite.enabled
+  notify:
+    - Reload systemd
+
 - name: Deploy the exclude patterns
   ansible.builtin.template:
     src: templates/excludes.j2
@@ -105,9 +143,9 @@
     # quote a Jinja loop can introduce, and cannot find anything about
     # what the script would do.
     validate: bash -n %s
-  loop:
-    - backup-run
-    - backup-check
+  loop: >-
+    {{ ['backup-run', 'backup-check']
+       + (['backup-offsite'] if backup.offsite.enabled else []) }}
 
 - name: Deploy the systemd units
   ansible.builtin.template:
@@ -116,7 +154,9 @@
     owner: root
     group: root
     mode: "0644"  # NOSONAR
-  loop: "{{ backup_units }}"
+  loop: >-
+    {{ backup_units
+       + (['backup-offsite.service'] if backup.offsite.enabled else []) }}
   notify:
     - Reload systemd
 

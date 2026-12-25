@@ -172,7 +172,7 @@ See link:{url-doc-runbook} for step-by-step procedures: changing passwords, SSH 
 
 :url-doc-backup: doc/BACKUP.adoc[Backup]
 
-`roles/backup` takes a nightly `restic` snapshot of the state a playbook run cannot produce - the database dumps, the home directories and mail, the secrets generated on the host that this repository does not hold - and verifies the repository weekly. It reports its own outcome to Prometheus, so a backup that stops running is visible rather than merely absent.
+`roles/backup` takes a nightly `restic` snapshot of the state a playbook run cannot produce - the database dumps, the home directories and mail, the secrets generated on the host that this repository does not hold - and verifies the repository weekly. Each snapshot can also be copied to a repository on a storage box off the host. It reports its own outcome to Prometheus, so a backup that stops running is visible rather than merely absent.
 
 [source, bash]
 ----
@@ -206,6 +206,13 @@ See link:{url-doc-database} for who connects how, how a role adds its database, 
 [source, bash]
 ----
 invoke run-playbook --playbook=playbooks/forgejo.yml --hosts=production
+----
+
+`roles/forgejo_runner` runs the Actions runner of this host, with the labels `build` and `claude`: jobs run in the rootless Podman of an unprivileged account, capped together, and reach neither the system Docker daemon nor the services on loopback.
+
+[source, bash]
+----
+invoke run-playbook --playbook=playbooks/forgejo_runner.yml --hosts=production
 ----
 
 See link:{url-doc-forgejo} for how the tunnel-only exposure works, what a client needs, and how to restore it.

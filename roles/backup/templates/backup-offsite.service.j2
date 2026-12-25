@@ -1,0 +1,19 @@
+{{ ansible_managed | comment }}
+#
+# One-shot, started by OnSuccess= of backup.service. No timer of its
+# own: there is nothing new to copy unless a backup has just succeeded.
+# A unit of its own because the copy can outlast the backup by hours,
+# and must neither delay nor fail it.
+[Unit]
+Description=Copy the restic snapshots to {{ backup.offsite.name }}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# See backup.service: a unit has no HOME for restic to find a cache in.
+CacheDirectory=restic
+Environment=RESTIC_CACHE_DIR=/var/cache/restic
+ExecStart=/usr/local/bin/backup-offsite
+Nice=10
+IOSchedulingClass=idle

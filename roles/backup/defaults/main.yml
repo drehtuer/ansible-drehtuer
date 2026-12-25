@@ -118,7 +118,31 @@ backup:  # noqa: var-naming[no-role-prefix] - one dict per role
     on_calendar: "Sun *-*-* 05:00:00"
     randomized_delay: 15min
     read_data_subset: 5%
-
+  # The copy off this host: `restic copy` of every scheduled snapshot
+  # to a second repository over SFTP, after each successful backup. It
+  # keeps the same retention - see backup-offsite.sh.j2 for why it has
+  # to.
+  offsite:
+    enabled: false
+    # The ssh alias, and what the logs and alerts call it.
+    name: offsite
+    host: ""
+    # 23 is the port of a Hetzner Storage Box's OpenSSH.
+    port: 23
+    user: ""
+    # Relative to the account's home directory.
+    path: restic
+    # A password of its own. Vault-encrypted, and kept outside this
+    # host like the one above: after a loss it is what opens the copy.
+    password: ""
+    password_file: /etc/restic/offsite-password
+    # A key only this host has. Vault-encrypted.
+    private_key: ""
+    key_file: /etc/restic/offsite-key
+    # The server's public host keys, `<type> <base64>`.
+    host_keys: []
+    known_hosts_file: /etc/restic/offsite-known-hosts
+    ssh_config_file: /etc/restic/offsite-ssh-config
   metrics:
     # Written into node_exporter's textfile directory by the scripts
     # themselves rather than by a collector of their own: a backup
