@@ -32,7 +32,7 @@
   - no public server block: on `:80` the existing redirect vhost answers the ACME challenge and redirects the rest with 301, and on `:443` the default server rejects the handshake. Verify from outside the tunnel: `curl -sI http://artifacts.<domain>/` gives a 301, and `https://artifacts.<domain>/` fails the handshake.
 
   Verify `nginx -t` in the role and `invoke test-static`.
-- [ ] 3.3 Add `artifacts` to `http.letsencrypt.subdomains`, and as a CNAME to the apex to both zones in `nsd.zones`, raising both serials. Verify the certificate renews with the new names on `yuggoth`'s lab certificate path.
+- [x] 3.3 (verified on `carcosa`, where Let's Encrypt issued the certificate with both names) Add `artifacts` to `http.letsencrypt.subdomains`, and as a CNAME to the apex to both zones in `nsd.zones`, raising both serials. Verify the certificate renews with the new names on `yuggoth`'s lab certificate path.
 - [x] 3.4 Add `artifacts` to `dns.vpn.local_names` in the inventories (the `roles/dns` override from `add-forgejo` then answers it with the tunnel addresses to WireGuard peers and to the host). Verify with `dig @10.7.0.1` from a peer, and with `dig` on the host itself.
 - [x] 3.5 Allow `443` on `wg0` in the firewall allow-list if it is not already allowed. Verify a WireGuard peer reaches the web interface and an outside host gets no Artifact Keeper content.
 
@@ -52,7 +52,7 @@
 ## 6. Verification
 
 - [x] 6.1 On `yuggoth`, run the full role, publish a test package from a `main` job, delete it from storage, restore it from the latest snapshot, and fetch it again. Then run `invoke lint` and `invoke test-static`, and `invoke clean` afterwards.
-- [ ] 6.2 On `carcosa`, run `invoke run-playbook --playbook=playbooks/artifact_keeper.yml --hosts=production` (no maintenance window). Verify:
+- [ ] 6.2 (deployed 2026-12-25; everything below holds except the WireGuard peer, which has not been tried yet) On `carcosa`, run `invoke run-playbook --playbook=playbooks/artifact_keeper.yml --hosts=production` (no maintenance window). Verify:
   - listeners are on loopback and the tunnel only;
   - a WireGuard peer reaches the web interface;
   - a runner build fetches through the cache;
