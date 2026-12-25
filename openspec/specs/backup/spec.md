@@ -49,7 +49,7 @@ The repository SHALL be local to the host (`/var/backups/restic`), covering a ba
 - **THEN** the local repository is lost with it, and recovery relies on whatever exists outside the host
 
 ### Requirement: Snapshot scope
-Each run SHALL snapshot every existing path in `backup.paths`: the PostgreSQL dump directory, `/home`, `/var/lib/rspamd/dkim`, `/etc/letsencrypt`, Nextcloud's `config` and `data` directories, Forgejo's data directory `/var/lib/forgejo` where Forgejo runs, and on production the Valheim world `/srv/valheim/config/worlds_local`, but not the Valheim server's own zip backups. A listed path that does not exist SHALL be skipped and logged; if none exists the run SHALL fail.
+Each run SHALL snapshot every existing path in `backup.paths`: the PostgreSQL dump directory, `/home`, `/var/lib/rspamd/dkim`, `/etc/letsencrypt`, Nextcloud's `config` and `data` directories, Forgejo's data directory `/var/lib/forgejo` where Forgejo runs, the deploy stamps `/var/lib/ansible/deployed`, and on production the Valheim world `/srv/valheim/config/worlds_local`, but not the Valheim server's own zip backups. A listed path that does not exist SHALL be skipped and logged; if none exists the run SHALL fail.
 
 #### Scenario: Host without RSpamd
 - **GIVEN** `/var/lib/rspamd/dkim` does not exist on the host
@@ -64,6 +64,18 @@ Each run SHALL snapshot every existing path in `backup.paths`: the PostgreSQL du
 - **GIVEN** Forgejo runs on the host
 - **WHEN** the backup runs
 - **THEN** the snapshot contains the repositories, LFS objects and attachments under `/var/lib/forgejo`, and its database is in the dump directory from the same run
+
+#### Scenario: Restore after the host is lost
+- **WHEN** a snapshot is restored
+- **THEN** it names, per component, the commit that was deployed when it was taken
+
+### Requirement: Unchanged files are not read again
+Each run SHALL compare files with the host's newest earlier snapshot tagged `scheduled`, whichever paths that one holds. restic's default is a snapshot of exactly the same paths, so a change to `backup.paths` would make the next run read everything.
+
+#### Scenario: Path added
+- **GIVEN** a path is added to `backup.paths`
+- **WHEN** the next backup runs
+- **THEN** unchanged files under the other paths are not read again
 
 ### Requirement: Excludes
 The snapshot SHALL exclude the patterns in `backup.excludes` via `backup.exclude_file`: Dovecot's rebuildable `dovecot.index*` and `dovecot.list.index*`, Nextcloud previews, per-user cache and uploads, Nextcloud's own log, and Forgejo's rebuildable search indexers, its queues and its sessions. `dovecot-uidlist` and `dovecot-keywords` SHALL NOT be excluded, since losing them makes clients re-download every message and loses message keywords.

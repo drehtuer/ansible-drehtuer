@@ -292,7 +292,7 @@ The ordering is the part that will cost time under pressure if it is not written
 
 This order was followed end to end on the lab: a full stack with test data was backed up on one guest and restored onto an empty second one. <<rehearsal,What that showed>> is below.
 
-. **Provision from the repository at the recorded commit**, with the playbooks in the order `.claude/skills/testlab/lab.sh` carries in its `PLAYBOOKS` array. The array omits `nsd`, `fail2ban_ui`, `valheim` and `backup`. Stop before `http`, `cloud`, `spam` and `forgejo` for the steps below. The deploy stamp is under `/var/lib/ansible/deployed/`, which is *not* in the backup: if the old host's disk is gone, take the last commit on `main` before the snapshot's date.
+. **Provision from the repository at the recorded commit**, with the playbooks in the order `.claude/skills/testlab/lab.sh` carries in its `PLAYBOOKS` array. The array omits `nsd`, `fail2ban_ui`, `valheim` and `backup`. Stop before `http`, `cloud`, `spam` and `forgejo` for the steps below. The deploy stamps say which commit that was, one per playbook: `restic dump latest /var/lib/ansible/deployed/cloud.commit` reads one, from any machine that has the repository and its password. A snapshot from before the stamps were backed up does not hold them; take the last commit on `main` before its date.
 . **Install restic by hand and put the old repository in place**, before anything else is restored. `backup.yml` would install restic, but it also initialises an empty repository when it finds none.
 +
 ----
