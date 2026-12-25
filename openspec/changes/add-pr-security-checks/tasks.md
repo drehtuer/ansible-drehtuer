@@ -3,11 +3,11 @@
 ## 1. Tools in the build image (BuildContainers repository)
 
 - [x] 1.1 Add Opengrep, OSV-Scanner and reviewdog to the `ansible` image at pinned versions verified against their published sha256, with Renovate pins (drehtuer/BuildContainers#32). Verified: 2.2.0, 2.8.1 and 0.21.3 answer in a container of the new image.
-- [ ] 1.2 (digest moved; the Dev Container is still to be recreated) Move the image digest in `.devcontainer/Dockerfile` and every workflow `container:`. Verify: after recreating the Dev Container, the three commands resolve inside it.
+- [x] 1.2 Move the image digest in `.devcontainer/Dockerfile` and every workflow `container:` (drehtuer/ansible-drehtuer#350). Verified: the three commands resolve in a Dev Container built from it. One created before has to be recreated.
 
 ## 2. Python rule sets
 
-- [ ] 2.1 (the code passes both rule sets with `--extend-select S,C90`; the setting is still to do) Add `"S"` and `"C90"` to `[lint] select` in `ruff.toml`, through this repository's settings in ansible-github. Verify: `invoke lint-python` passes, and every `# noqa: S…` line carries a reason.
+- [ ] 2.1 (set in drehtuer/ansible-github#83; its pull request here, drehtuer/ansible-drehtuer#352, is still to be merged) Add `"S"` and `"C90"` to `[lint] select` in `ruff.toml`, through this repository's settings in ansible-github. Verify: `invoke lint-python` passes, and every `# noqa: S…` line carries a reason.
 - [x] 2.2 Decide on Checkov. Left out, see `design.md`.
 
 ## 3. Opengrep rules (this repository)
@@ -25,9 +25,9 @@
 
 ## 5. CI (this repository, then ansible-github)
 
-- [ ] 5.1 Add the *Security* job to `.github/workflows/lint.yml`: the rule tests and Opengrep over the whole repository. Verify: `invoke lint-workflows` passes, and the job is green on a pull request.
-- [ ] 5.2 Add the *Security review* job: `tests/review-security.sh` with reviewdog commenting on the pull request, then `check-deps`. Verify: `invoke lint-workflows` passes, and the job is green on a pull request without findings.
-- [ ] 5.3 In ansible-github, make both jobs required status checks on `main`, once they are on `main`. Verify: the branch protection on GitHub lists the two checks.
+- [x] 5.1 Add the *Security* job to `.github/workflows/lint.yml`: the rule tests and Opengrep over the whole repository. Verified: `invoke lint-workflows` passes, and the job is green on drehtuer/ansible-drehtuer#350.
+- [x] 5.2 Add the *Security review* job: `tests/review-security.sh` with reviewdog commenting on the pull request, then `check-deps`. Verified: `invoke lint-workflows` passes, and the job is green on drehtuer/ansible-drehtuer#350, which has no findings.
+- [ ] 5.3 (set in drehtuer/ansible-github#83, not applied yet) In ansible-github, make both jobs required status checks on `main`, once they are on `main`. Verify: the branch protection on GitHub lists the two checks.
 
 ## 6. Verification on a pull request
 
@@ -35,7 +35,7 @@
 - [ ] 6.2 Push to the same pull request a change that only touches a line next to an existing suppressed finding. Verify: the check passes.
 - [ ] 6.3 Add `mode: "0644"` without the marker, then with it. Verify: fails, then passes.
 - [ ] 6.4 Pin a package in `uv.lock` to a version with a known advisory. Verify: the dependency check fails and names it; revert and close the test pull request.
-- [ ] 6.5 Run `invoke lint` and `invoke test-static` in the Dev Container on the final branch. Verify: both pass.
+- [x] 6.5 Run `invoke lint` and `invoke test-static` in the Dev Container on the final branch. Verified: both pass, and so does ruff with the `S` and `C90` rule sets.
 
 ## Workflow follow-up
 
