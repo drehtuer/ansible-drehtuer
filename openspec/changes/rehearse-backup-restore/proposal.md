@@ -6,14 +6,16 @@ The backup/restore procedure in `doc/BACKUP.adoc` ("Restore order") has never be
 
 ## What Changes
 
-- Follow `doc/BACKUP.adoc`'s restore order on a pristine lab guest (`yuggoth`, reset with `vm.sh reset`), restoring from a repository written by `roles/backup` on the lab:
-  1. Provision from this repository at the commit recorded by the deploy stamp (`/var/lib/ansible/deployed/`), running the playbooks in the order `.claude/skills/testlab/lab.sh` carries in `PLAYBOOKS`.
-  2. Restore `/etc/letsencrypt/` before `playbooks/http.yml` — otherwise certbot issues a new certificate (rate limits, and only once DNS points at the new host). On the lab, the certificate is seeded by `lab.sh seed-certs` instead; note what differs.
-  3. Restore `/var/lib/rspamd/dkim` before `playbooks/spam.yml` — the role's key generation skips an existing key and creates a missing one, silently rotating keys under a published selector. Check owner `_rspamd:_rspamd` and mode `0600`, which RSpamd requires.
-  4. Restore `/var/www/nextcloud/config/config.php` before `playbooks/cloud.yml` — the role runs `occ maintenance:install` when it is missing, giving a fresh instance whose `instanceid` and `secret` do not match the restored database.
-  5. Restore the databases (the dumps are `mariadb-dump --databases`, so importing one runs `USE <db>` and overwrites that database), then Nextcloud's data directory, then `occ` repair as needed.
-  6. Retrain RSpamd from the restored mail with `rspamd-train-bulk`, once.
-  7. DNS last (not applicable on the lab).
+- Restore a repository written by `roles/backup` on one lab guest onto a second, pristine one. Both are `yuggoth`, each with its own disk (`LAB_VM_STATE`), so the first can still be compared with. The order to test, where it differs from `doc/BACKUP.adoc` today:
+  1. Provision from this repository at the commit recorded by the deploy stamp (`/var/lib/ansible/deployed/`), in the order `.claude/skills/testlab/lab.sh` carries in `PLAYBOOKS`, pausing before `http`, `cloud`, `spam` and `forgejo`.
+  2. Install restic by hand before the first restore. `playbooks/backup.yml` installs it, is not in `PLAYBOOKS`, and initialises an empty repository when it finds none, so the old repository has to be in place before it runs.
+  3. Restore `/home` after `playbooks/users.yml`, so the accounts own it.
+  4. Restore `/etc/letsencrypt/` before `playbooks/http.yml` - otherwise certbot issues a new certificate (rate limits, and only once DNS points at the new host). On the lab the certificate comes from a lab CA; note what differs.
+  5. After `playbooks/database.yml` and before `playbooks/cloud.yml`: PostgreSQL's globals, then the `nextcloud` dump with `pg_restore --create`, then Nextcloud's `config` and `data`. `cloud.yml` creates an empty database if there is none, which `pg_restore --create` then refuses to replace, and it runs `occ`, which needs database, `config.php` and data directory together. With no `config.php` it installs a fresh instance whose `instanceid` and `secret` do not match the database.
+  6. Restore `/var/lib/rspamd/dkim` before `playbooks/spam.yml` - the role's key generation skips an existing key and creates a missing one, silently rotating keys under a published selector. RSpamd requires owner `_rspamd:_rspamd` and mode `0600`; that account does not exist before the package is installed, and restic restores numeric ids.
+  7. Restore Forgejo's dump, then `/var/lib/forgejo`, then run `playbooks/forgejo.yml` and `forgejo doctor`. The numeric-id question of step 6 applies to its `git` account too.
+  8. Retrain RSpamd from the restored mail with `rspamd-train-bulk`, once.
+  9. DNS last (not applicable on the lab).
 - Correct `doc/BACKUP.adoc` wherever the rehearsal shows the written order or commands to be wrong, and record the time each step took.
 - Record the result as the backup capability's restore evidence.
 
