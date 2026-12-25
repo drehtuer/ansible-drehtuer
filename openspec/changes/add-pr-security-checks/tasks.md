@@ -2,36 +2,36 @@
 
 ## 1. Tools in the build image (BuildContainers repository)
 
-- [ ] 1.1 In the BuildContainers repository, add Opengrep, OSV-Scanner and reviewdog to the `ansible` image at pinned versions verified against their published sha256, with Renovate pins. Verify: `opengrep --version`, `osv-scanner --version` and `reviewdog -version` print the pinned versions in a container of the new image.
-- [ ] 1.2 Here, let Renovate (or a manual bump) move the image digest in `.devcontainer/Dockerfile` and every workflow `container:`. Verify: after rebuilding the Dev Container, the three commands resolve inside it, and `invoke lint` is unchanged.
+- [x] 1.1 Add Opengrep, OSV-Scanner and reviewdog to the `ansible` image at pinned versions verified against their published sha256, with Renovate pins (drehtuer/BuildContainers#32). Verified: 2.2.0, 2.8.1 and 0.21.3 answer in a container of the new image.
+- [ ] 1.2 (digest moved; the Dev Container is still to be recreated) Move the image digest in `.devcontainer/Dockerfile` and every workflow `container:`. Verify: after recreating the Dev Container, the three commands resolve inside it.
 
-## 2. Python rule sets and Checkov (this repository)
+## 2. Python rule sets
 
-- [ ] 2.1 Add `"S"` and `"C90"` to `[lint] select` in `ruff.toml`, through this repository's settings in ansible-github, fixing findings or suppressing them inline with a reason. Verify: `invoke lint-python` passes, and every `# noqa: S…` line carries a reason.
-- [ ] 2.2 Add `checkov` to `pyproject.toml` and refresh `uv.lock`. Verify: `uv sync --frozen --no-build` installs it from wheels; if a dependency has no wheel, stop and ask before adding a `no-binary-package` exception.
+- [ ] 2.1 (the code passes both rule sets with `--extend-select S,C90`; the setting is still to do) Add `"S"` and `"C90"` to `[lint] select` in `ruff.toml`, through this repository's settings in ansible-github. Verify: `invoke lint-python` passes, and every `# noqa: S…` line carries a reason.
+- [x] 2.2 Decide on Checkov. Left out, see `design.md`.
 
 ## 3. Opengrep rules (this repository)
 
-- [ ] 3.1 Create `tests/opengrep/registry/` with the curated copy of Semgrep registry rules and a README naming source, licence and refresh date. Verify: `opengrep scan --config tests/opengrep/registry --error .` runs offline.
-- [ ] 3.2 Create `tests/opengrep/local/` with the rule for `mode: "0644"`/`"0755"` without `# NOSONAR` and the rule for suppressions without a reason, each with a test file showing it fire on a bad example and stay quiet on a good one (`opengrep scan --test`). Verify: both tests pass, and each rule fails on a deliberately broken input.
+- [x] 3.1 Create `tests/opengrep/registry/` with the curated copy of public rules and a README naming source, licence and refresh date. Verified: the scan passes in a container without a network.
+- [x] 3.2 Create `tests/opengrep/local/` with the rules `design.md` names, each with a test. Verified: `opengrep test` passes, and a role written to break all five rules is reported by each.
 
 ## 4. invoke and the hook (this repository)
 
-- [ ] 4.1 Add `security_lint_cmds()` and a `lint-security` task to `tasks.py` running Checkov (`--framework ansible`, repository paths) and Opengrep (`tests/opengrep/registry`, `tests/opengrep/local`), and include it in `lint`. Verify: `invoke lint-security` passes on the cleaned repository and fails on a scratch branch with an insecure `get_url` task.
-- [ ] 4.2 Clean the baseline: fix every Checkov and Opengrep finding or suppress it with a reason. Verify: `invoke lint` passes in the Dev Container.
-- [ ] 4.3 Run Checkov and Opengrep on staged role, playbook and Python files in `.githooks/pre-commit`; time it on a typical commit and record the result in `design.md`. Verify: committing a staged task with a known finding is rejected, both on the host and in the Dev Container.
-- [ ] 4.4 Add `check-deps` to `tasks.py`: OSV-Scanner on `uv.lock` and `package-lock.json` at the merge base and at `HEAD`, reporting only advisories new at `HEAD`. Verify: it passes on `main`, and fails on a scratch commit that pins a package to a version with a known advisory.
-- [ ] 4.5 Update `doc/TESTING.adoc` or `doc/environment-setup.adoc` (wherever the lint tasks are documented) with `lint-security`, `check-deps` and the suppression syntax. Verify: `invoke lint-docs` passes.
+- [x] 4.1 Add a `lint-security` task to `tasks.py` and include it in `lint`. Verified: it passes on the repository and fails on a role with an insecure `get_url` task.
+- [x] 4.2 Clean the baseline: fix every finding or suppress it with a reason.
+- [x] 4.3 Run Opengrep on staged files in `.githooks/pre-commit`. Verified by running the hook in a container of the new image: it rejects a staged task with a finding, and passes clean files.
+- [x] 4.4 Add `check-deps`: OSV-Scanner on `uv.lock` and `package-lock.json` at the merge base and now, reporting only what is new. Verified: it passes on this branch, and fails when Jinja2 is pinned to 2.11.0.
+- [x] 4.5 Document `lint-security`, `check-deps` and the suppression syntax in `doc/TESTING.adoc`.
 
 ## 5. CI (this repository, then ansible-github)
 
-- [ ] 5.1 Add a security job to `.github/workflows/lint.yml` running `invoke lint-security` over the whole repository, in the same image and with the same hardening as the other jobs. Verify: `invoke lint-workflows` passes, and the job runs green on a pull request.
-- [ ] 5.2 Add the pull request job: run ruff, Checkov and Opengrep, pipe their output through reviewdog (`-filter-mode=added`, `-fail-level=any`, GitHub pull request review reporter), and fail on what remains. When the pull request changes a security tool's pin or `tests/opengrep/`, also gate on the whole-repository result. Run `check-deps` in the same job. Verify: `invoke lint-workflows` passes.
-- [ ] 5.3 In ansible-github, make the pull request job a required status check on `main` and remove the managed `dependency-review.yml` in the same run. Verify: the branch protection on GitHub lists the new check, and `dependency-review.yml` is gone from this repository's `main`.
+- [ ] 5.1 Add the *Security* job to `.github/workflows/lint.yml`: the rule tests and Opengrep over the whole repository. Verify: `invoke lint-workflows` passes, and the job is green on a pull request.
+- [ ] 5.2 Add the *Security review* job: `tests/review-security.sh` with reviewdog commenting on the pull request, then `check-deps`. Verify: `invoke lint-workflows` passes, and the job is green on a pull request without findings.
+- [ ] 5.3 In ansible-github, make both jobs required status checks on `main`, once they are on `main`. Verify: the branch protection on GitHub lists the two checks.
 
 ## 6. Verification on a pull request
 
-- [ ] 6.1 Open a test pull request that adds a Checkov finding in a role task. Verify: the check fails, a review comment sits on the added line, and merging is blocked.
+- [ ] 6.1 Open a test pull request that adds an Opengrep finding in a role task. Verify: the check fails, a review comment sits on the added line, and merging is blocked.
 - [ ] 6.2 Push to the same pull request a change that only touches a line next to an existing suppressed finding. Verify: the check passes.
 - [ ] 6.3 Add `mode: "0644"` without the marker, then with it. Verify: fails, then passes.
 - [ ] 6.4 Pin a package in `uv.lock` to a version with a known advisory. Verify: the dependency check fails and names it; revert and close the test pull request.

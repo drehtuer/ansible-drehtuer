@@ -1,0 +1,12 @@
+bad:
+  # ruleid: plain-http-to-another-host
+  - url: http://example.org/file
+  # ruleid: plain-http-to-another-host
+  - url: "http://10.0.0.1/api"
+good:
+  # ok: plain-http-to-another-host
+  - url: https://example.org/file
+  # ok: plain-http-to-another-host
+  - url: "http://127.0.0.1:9090/api"
+  # ok: plain-http-to-another-host
+  - url: "http://{{ app.listen_address }}:{{ app.port }}/"

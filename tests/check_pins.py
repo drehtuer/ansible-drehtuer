@@ -50,8 +50,14 @@ SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 def fetch(url: str) -> str:
     """Return the body of a URL as text."""
-    request = urllib.request.Request(url, headers={"User-Agent": "check-pins"})
-    with urllib.request.urlopen(request, timeout=60) as response:
+    if not url.startswith("https://"):
+        raise ValueError(f"not an https URL: {url}")
+    request = urllib.request.Request(  # noqa: S310 - https only
+        url, headers={"User-Agent": "check-pins"}
+    )
+    with urllib.request.urlopen(  # noqa: S310 - https only
+        request, timeout=60
+    ) as response:
         return response.read().decode()
 
 

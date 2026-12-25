@@ -15,7 +15,7 @@
     group: root
     mode: "{{ item.mode }}"
   loop:
-    - {path: "{{ valheim.compose_dir }}", mode: "0755"}
+    - {path: "{{ valheim.compose_dir }}", mode: "0755"}  # NOSONAR
     # The container's /config. Not world-readable: it holds the world
     # saves, the backups of them, and the admin list.
     - {path: "{{ valheim.config_dir }}", mode: "0700"}
@@ -30,9 +30,12 @@
     # anything else is a change every run reports and every start
     # undoes. Nothing is exposed by it: config_dir above is 0700, and
     # nobody reaches these except through it.
-    - {path: "{{ valheim.config_dir }}/bepinex", mode: "0755"}
-    - {path: "{{ valheim.config_dir }}/bepinex/plugins", mode: "0755"}
-    - {path: "{{ valheim.config_dir }}/bepinex/patchers", mode: "0755"}
+    - path: "{{ valheim.config_dir }}/bepinex"
+      mode: "0755"  # NOSONAR
+    - path: "{{ valheim.config_dir }}/bepinex/plugins"
+      mode: "0755"  # NOSONAR
+    - path: "{{ valheim.config_dir }}/bepinex/patchers"
+      mode: "0755"  # NOSONAR
     # What library/thunderstore_package.py staged, one file per
     # package. Beside bepinex/ rather than in it, so the bootstrap
     # never syncs it anywhere.

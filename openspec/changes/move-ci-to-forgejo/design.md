@@ -4,7 +4,7 @@
 
 See `proposal.md` for why. Today:
 - The checks are `.github/workflows/{lint,test,security,sonar,docs}.yml`, all running in the shared `ansible` image pinned by digest. They share a local composite action, `.github/actions/toolchain`.
-- `claude-review.yml` and `dependency-review.yml` are written by ansible-github. `add-pr-security-checks` replaces `dependency-review.yml` before this change.
+- `claude-review.yml` and `dependency-review.yml` are written by ansible-github. `dependency-review.yml` cannot run on Forgejo and goes with this change; the OSV-Scanner check from `add-pr-security-checks` stays.
 - `tasks.py` (`workflow_lint_cmds()`) runs `actionlint` and `zizmor --offline .` without paths. `.githooks/pre-commit` triggers them on `.github/workflows/*`, `.github/actions/*`, `.github/actionlint.yaml` and `.pre-commit-config.yaml`. `.github/actionlint.yaml` declares the one extra runner label, `ubuntu-26.04`.
 - Renovate moves the build image digest in `.devcontainer/Dockerfile` and in every workflow's `container:` in one pull request.
 

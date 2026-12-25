@@ -11,7 +11,7 @@
     group: root
     mode: "{{ item.mode }}"
   loop:
-    - {path: "{{ fail2ban_ui.compose_dir }}", mode: "0755"}
+    - {path: "{{ fail2ban_ui.compose_dir }}", mode: "0755"}  # NOSONAR
     # The container writes its database here and runs as root, so this
     # is not world-readable: it holds session state for an interface
     # that can change the firewall.

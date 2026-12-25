@@ -269,13 +269,11 @@ mv vault/secret.txt vault/old.txt && mv vault/new.txt vault/secret.txt
 [#ssh-host-keys]
 == Replace the server's SSH host keys
 
-. Remove old plaintext copies first. `generate_keys.sh` re-uses a key it finds there, so *without this step it encrypts the old key again* and nothing changes:
+. Create the new keys. Without `--new` the script refuses, because the server already has some:
 +
 [source, bash]
 ----
-mkdir -p roles/sshd/keys
-rm -f roles/sshd/keys/ssh_carcosa_*
-roles/sshd/scripts/generate_keys.sh carcosa
+roles/sshd/scripts/generate_keys.sh --new carcosa
 ssh-keygen -lf roles/sshd/keys/ssh_carcosa_ed25519_key.pub
 ----
 +
@@ -384,14 +382,12 @@ dig +short DS drehtuer.de
 Old and new key are used side by side for a while. The signer does that by itself with every key it finds.
 
 . `dnssec-keygen` is not in the Dev Container: `sudo apt-get update && sudo apt-get install bind9-utils`.
-. Create the keys. In a fresh checkout `generate_dnssec_keys.sh` *always creates a new KSK and a new ZSK*, because it only looks for plaintext keys in `roles/nsd/keys/`. Delete the half you do not want before committing:
+. Create the new key, `zsk` or `ksk`. It is added beside the old one, which stays as it is:
 +
 [source, bash]
 ----
-rm -rf roles/nsd/keys
-roles/nsd/scripts/generate_dnssec_keys.sh drehtuer.net
-# prints "KSK: generated K<zone>.+013+<tag>" and the same for the ZSK
-rm roles/nsd/files/dnssec/Kdrehtuer.net.+013+<unwanted tag>.*
+roles/nsd/scripts/generate_dnssec_keys.sh --new zsk drehtuer.net
+# prints "ZSK: generated K<zone>.+013+<new tag>"
 ----
 . Raise the zone's `serial` and run `playbooks/nsd.yml`. Without a changed zone the role copies the keys but does not sign with them.
 . *Check* that every secondary serves the old and the new key:

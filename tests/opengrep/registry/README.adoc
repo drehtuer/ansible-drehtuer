@@ -1,0 +1,11 @@
+= Opengrep registry rules
+
+Copied from https://github.com/opengrep/opengrep-rules, commit `f1d2b562b414783763fd02a6ed2736eaed622efa` (2025-01-26), on 2026-12-25.
+One JSON file per rule folder, written by `tests/opengrep/refresh_registry.py`, which also names the folders and the rules left out.
+The rules are unchanged except for their ids, which are prefixed with the folder so that they are unique.
+
+*Licence:* LGPL 2.1 with the Commons Clause (`LICENSE`, `LGPL-2.1.txt`), not the MIT licence of the rest of this repository.
+
+*Do not copy from https://github.com/semgrep/semgrep-rules.*
+Its current licence, the Semgrep Rules License, allows internal use only, and this repository is public.
+The Opengrep copy is from before that change.

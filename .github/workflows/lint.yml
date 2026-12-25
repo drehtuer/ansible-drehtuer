@@ -196,6 +196,66 @@ jobs:
       - name: zizmor
         run: zizmor --offline .
 
+  security:
+    name: Security
+    runs-on: ubuntu-26.04
+    container:
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:419967f44df0f0bf61044596826c7c7d454f656f5e9466d6597c127f301677e8
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The same invocations as `invoke lint-security`
+      # (security_lint_cmds() in tasks.py), over the whole repository:
+      # an update to opengrep or its rules has to pass here with the
+      # code that is there already. opengrep comes with the image.
+      - name: Test this repository's rules
+        run: opengrep test tests/opengrep/local/
+
+      - name: opengrep
+        run: tests/lint-opengrep.sh
+
+  security-review:
+    name: Security review
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      # reviewdog comments on the lines it reports.
+      pull-requests: write
+    container:
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:419967f44df0f0bf61044596826c7c7d454f656f5e9466d6597c127f301677e8
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The branch itself, not its merge with main: comments go by
+          # its line numbers. The history is for the dependency check.
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Toolchain
+        # Not `$/`: actionlint cannot parse it (rhysd/actionlint#711).
+        uses: ./.github/actions/toolchain  # zizmor: ignore[self-repository]
+
+      - name: Findings on added lines
+        env:
+          REVIEWDOG_REPORTER: github-pr-review
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+        run: tests/review-security.sh
+
+      # Also when the step above failed, so one run reports both.
+      - name: Vulnerabilities added to the lock files
+        if: ${{ !cancelled() }}
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: python3 tests/check_deps.py "${BASE}"
+
   specs:
     name: OpenSpec
     runs-on: ubuntu-26.04

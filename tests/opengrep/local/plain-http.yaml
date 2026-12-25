@@ -1,0 +1,12 @@
+rules:
+  - id: plain-http-to-another-host
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      Plain HTTP to another host can be read and changed on the way. Use
+      https. Only loopback addresses may go without.
+    # An address from a variable cannot be judged here and passes.
+    pattern-regex: >-
+      (?m)^(?!\s*#).*\b(url|uri|baseurl|repo|src)\s*[:=]\s*["']?http://(?!127\.|localhost\b|\[::1\]|\{\{).*$
+    paths:
+      include: ["*.yml", "*.yaml", "/tests/opengrep/"]
