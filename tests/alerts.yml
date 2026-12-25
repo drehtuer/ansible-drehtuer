@@ -1,0 +1,259 @@
+# Checks Prometheus' alert rules with Prometheus' own promtool, before
+# any host sees them. Three checks:
+#
+#   1. `promtool check rules` on every rendered rule file.
+#   2. `promtool check config` on the rendered prometheus.yml, with
+#      those rules where its rule_files glob expects them.
+#   3. `promtool test rules` on tests/alerts/*.test.yml. A rule can be
+#      valid and still never fire, which nothing else notices; these
+#      feed it made-up metrics and check that it fires on the fault and
+#      stays quiet otherwise.
+#
+# Everything is rendered twice, with every optional part on and off,
+# since inventories/test covers only one side of each condition. The
+# unit tests run against the first. promtool reads the rendered files,
+# never the .j2: Go templates and Jinja share their delimiters.
+#
+# promtool comes from the release monitoring.prometheus pins, so it is
+# the version the host runs. It is downloaded once and kept in
+# ~/.cache. That needs the network, which is why this is not part of
+# tests/static.yml.
+#
+# Run with `invoke test-alerts`.
+- name: Alert rules
+  hosts: testhost
+  gather_facts: false
+  # As in tests/static.yml: nothing here needs root.
+  become: false
+  vars:
+    repo: "{{ playbook_dir | dirname }}"
+    rendered: "{{ workdir.path }}"
+    arch_map:
+      x86_64: amd64
+      aarch64: arm64
+    arch: "{{ arch_map[lookup('ansible.builtin.pipe', 'uname -m')] }}"
+    pin: "{{ monitoring.prometheus }}"
+    release: "prometheus-{{ pin.version }}.linux-{{ arch }}"
+    cache: >-
+      {{ lookup('ansible.builtin.env', 'HOME') }}/.cache/ansible-promtool
+    promtool: "{{ cache }}/{{ release }}/promtool"
+    rule_templates: >-
+      {{ query('ansible.builtin.fileglob',
+               repo ~ '/roles/monitoring/templates/rules/*.rules.yml.j2')
+         | sort }}
+    unit_tests: >-
+      {{ query('ansible.builtin.fileglob',
+               repo ~ '/tests/alerts/*.test.yml') | sort }}
+    # Every condition in the rule and configuration templates, both
+    # ways. Applied on top of the inventory.
+    switches:
+      "on": true
+      "off": false
+    exporters: >-
+      {{ monitoring.exporters | dict2items
+         | selectattr('value', 'mapping') | map(attribute='key') }}
+    # What each switch adds, so that a renamed one is noticed.
+    optional:
+      - {file: zones.rules.yml, text: NsdSignaturesExpiringSoon}
+      - {file: services.rules.yml, text: WireGuardDown}
+      - {file: backup.rules.yml, text: BackupOffsiteStale}
+      - {file: prometheus.yml, text: "job_name: probe_https"}
+      - {file: prometheus.yml, text: "job_name: forgejo"}
+  tasks:
+    - name: Fail if there is nothing to check
+      # A path typo would otherwise pass by checking nothing.
+      ansible.builtin.assert:
+        that:
+          - rule_templates | length > 0
+          - unit_tests | length > 0
+        fail_msg: No rule templates or no tests/alerts/*.test.yml found.
+
+    - name: Create the promtool cache
+      ansible.builtin.file:
+        path: "{{ cache }}"
+        state: directory
+        mode: "0700"
+
+    - name: Check for the pinned promtool
+      ansible.builtin.stat:
+        path: "{{ promtool }}"
+      register: cached
+
+    - name: Download the pinned promtool
+      when: not cached.stat.exists
+      block:
+        - name: Download the prometheus release
+          ansible.builtin.get_url:
+            url: >-
+              https://github.com/prometheus/prometheus/releases/download/v{{
+              pin.version }}/{{ release }}.tar.gz
+            dest: "{{ cache }}/{{ release }}.tar.gz"
+            checksum: "sha256:{{ pin.checksums[arch] }}"
+            mode: "0600"
+          register: download
+          until: download is succeeded
+          retries: 3
+          delay: 5
+
+        - name: Unpack promtool alone
+          ansible.builtin.unarchive:
+            src: "{{ cache }}/{{ release }}.tar.gz"
+            dest: "{{ cache }}"
+            remote_src: true
+            include:
+              - "{{ release }}/promtool"
+
+        - name: Remove the archive
+          ansible.builtin.file:
+            path: "{{ cache }}/{{ release }}.tar.gz"
+            state: absent
+
+    - name: Ask promtool for its version
+      ansible.builtin.command:
+        cmd: "{{ promtool }} --version"
+      register: promtool_version
+      changed_when: false
+      failed_when: >-
+        promtool_version.rc != 0
+        or ('version ' ~ pin.version ~ ' ') not in promtool_version.stdout
+
+    - name: Render, check and test
+      block:
+        - name: Create the render directory
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: ansible-alerts-
+          register: workdir
+
+        - name: Create a directory for each variant
+          ansible.builtin.file:
+            path: "{{ rendered }}/{{ item }}"
+            state: directory
+            mode: "0700"
+          loop: "{{ switches | list }}"
+
+        - name: Note both variants
+          # A fact, because a variable called `monitoring` cannot be
+          # defined in terms of itself.
+          ansible.builtin.set_fact:
+            variants: >-
+              {{ (variants | default({})) | combine({item.key: {
+                'monitoring': monitoring | combine({
+                  'textfile': {'wireguard': {'enabled': item.value}},
+                  'blackbox': {'enabled': item.value,
+                    'dns': {
+                      'authoritative': {'enabled': item.value},
+                      'recursive': {'enabled': item.value}}},
+                  'exporters': dict(exporters | zip(
+                    [{'enabled': item.value}] * (exporters | length))),
+                  'prometheus': {'rules_dir': rendered ~ '/' ~ item.key}
+                }, recursive=true)
+                | combine({'exporters': {'forgejo': {
+                    'token_file': rendered ~ '/forgejo.token'}}},
+                  recursive=true),
+                'nsd': nsd | combine(
+                  {'dnssec': {'enabled': item.value}}, recursive=true),
+                'backup': backup | combine(
+                  {'offsite': {'enabled': item.value}}, recursive=true)
+              }}) }}
+          loop: "{{ switches | dict2items }}"
+          no_log: true
+
+        - name: Provide the token file prometheus.yml names
+          # `promtool check config` refuses one that does not exist.
+          ansible.builtin.copy:
+            content: not-a-token
+            dest: "{{ rendered }}/forgejo.token"
+            mode: "0600"
+
+        - name: Render the rules
+          vars:
+            monitoring: "{{ variants[item.0].monitoring }}"
+            nsd: "{{ variants[item.0].nsd }}"
+            backup: "{{ variants[item.0].backup }}"
+          ansible.builtin.template:
+            src: "{{ item.1 }}"
+            dest: >-
+              {{ rendered }}/{{ item.0 }}/{{ item.1 | basename
+              | regex_replace('\.j2$', '') }}
+            mode: "0600"
+          loop: "{{ switches | list | product(rule_templates) }}"
+          loop_control:
+            label: "{{ item.0 }}: {{ item.1 | basename }}"
+
+        - name: Render prometheus.yml
+          vars:
+            monitoring: "{{ variants[item].monitoring }}"
+          ansible.builtin.template:
+            src: "{{ repo }}/roles/monitoring/templates/prometheus.yml.j2"
+            dest: "{{ rendered }}/{{ item }}/prometheus.yml"
+            mode: "0600"
+          loop: "{{ switches | list }}"
+
+        - name: The variants must differ
+          # Otherwise a renamed switch would leave one side unchecked.
+          vars:
+            read: >-
+              {{ lookup('ansible.builtin.file',
+                        rendered ~ '/' ~ item.variant ~ '/' ~ item.file) }}
+          ansible.builtin.assert:
+            that:
+              - (item.text in read) == switches[item.variant]
+            fail_msg: >-
+              "{{ item.text }}" in {{ item.file }}, optional parts
+              {{ item.variant }}: expected {{ switches[item.variant] }}.
+            quiet: true
+          loop: >-
+            {{ (optional | map('combine', {'variant': 'on'}) | list)
+               + (optional | map('combine', {'variant': 'off'}) | list) }}
+          loop_control:
+            label: "{{ item.variant }}: {{ item.text }}"
+
+        - name: Check every rule file
+          ansible.builtin.command:
+            argv: >-
+              {{ [promtool, 'check', 'rules', '--lint=all', '--lint-fatal']
+                 + (rule_templates | map('basename')
+                    | map('regex_replace', '\.j2$', '') | list) }}
+            chdir: "{{ rendered }}/{{ item }}"
+          loop: "{{ switches | list }}"
+          changed_when: false
+
+        - name: Check prometheus.yml
+          ansible.builtin.command:
+            cmd: "{{ promtool }} check config prometheus.yml"
+            chdir: "{{ rendered }}/{{ item }}"
+          loop: "{{ switches | list }}"
+          changed_when: false
+
+        - name: Copy the unit tests next to the rules
+          # rule_files in a test is relative to the test file.
+          ansible.builtin.copy:
+            src: "{{ item }}"
+            dest: "{{ rendered }}/on/"
+            mode: "0600"
+          loop: "{{ unit_tests }}"
+          loop_control:
+            label: "{{ item | basename }}"
+
+        - name: Run the unit tests
+          ansible.builtin.command:
+            argv: >-
+              {{ [promtool, 'test', 'rules']
+                 + (unit_tests | map('basename') | list) }}
+            chdir: "{{ rendered }}/on"
+          changed_when: false
+
+      always:
+        - name: Remove the render directory
+          ansible.builtin.file:
+            path: "{{ rendered }}"
+            state: absent
+          when: workdir.path is defined
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: >-
+          {{ rule_templates | length }} rule files checked,
+          {{ unit_tests | length }} test files passed,
+          promtool {{ pin.version }}

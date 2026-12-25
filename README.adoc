@@ -142,9 +142,11 @@ Beyond linting there are static tests (argument specs and template rendering, no
 ----
 # Static tests only: quick, no container needed
 invoke test-static
+# Prometheus alert rules, needs network the first time
+invoke test-alerts
 # Molecule scenarios, needs Docker
 invoke test-molecule
-# Both
+# All three
 invoke test
 # Pinned release checksums against upstream, needs network
 invoke check-pins

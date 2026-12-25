@@ -1,0 +1,86 @@
+# See tests/alerts.yml. `ALERTS` is the series Prometheus itself writes
+# for every active alert; asking for it checks the expression and the
+# `for:` without repeating the annotations here.
+rule_files:
+  - zones.rules.yml
+evaluation_interval: 1m
+
+tests:
+  - name: One secondary has an old serial, another zone is fine
+    interval: 1m
+    input_series:
+      - series: nsd_zone_serial{zone="a.test"}
+        values: 2026010102x120
+      - series: nsd_zone_secondary_serial{zone="a.test",server="ns1"}
+        values: 2026010102x120
+      - series: nsd_zone_secondary_serial{zone="a.test",server="ns2"}
+        values: 2026010101x120
+      - series: nsd_zone_serial{zone="b.test"}
+        values: 7x120
+      - series: nsd_zone_secondary_serial{zone="b.test",server="ns1"}
+        values: 7x120
+    promql_expr_test:
+      # Within the hour a transfer may take.
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 59m
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 61m
+        exp_samples:
+          - labels: >-
+              ALERTS{alertname="NsdZoneNotPropagated",alertstate="firing",
+              severity="warning",zone="a.test",server="ns2"}
+            value: 1
+
+  - name: The secondary catches up in time
+    interval: 1m
+    input_series:
+      - series: nsd_zone_serial{zone="a.test"}
+        values: 2x120
+      - series: nsd_zone_secondary_serial{zone="a.test",server="ns1"}
+        values: 1x30 2x90
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 120m
+        exp_samples: []
+
+  # An unreachable secondary reports no serial, so only its own alert
+  # may fire.
+  - name: A secondary does not answer
+    interval: 1m
+    input_series:
+      - series: nsd_zone_serial{zone="a.test"}
+        values: 2x120
+      - series: nsd_zone_secondary_up{zone="a.test",server="ns1"}
+        values: 0x120
+      - series: nsd_zone_secondary_up{zone="a.test",server="ns2"}
+        values: 1x120
+      - series: nsd_zone_secondary_serial{zone="a.test",server="ns2"}
+        values: 2x120
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 61m
+        exp_samples:
+          - labels: >-
+              ALERTS{alertname="NsdSecondaryUnreachable",
+              alertstate="firing",severity="warning",zone="a.test",
+              server="ns1"}
+            value: 1
+
+  # inventories/test warns below 7 days. Times are Unix seconds, and a
+  # test starts at 0.
+  - name: Signatures of one zone run out
+    interval: 1m
+    input_series:
+      - series: nsd_zone_rrsig_expiry_seconds{zone="a.test"}
+        values: 518400x120
+      - series: nsd_zone_rrsig_expiry_seconds{zone="b.test"}
+        values: 864000x120
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 61m
+        exp_samples:
+          - labels: >-
+              ALERTS{alertname="NsdSignaturesExpiringSoon",
+              alertstate="firing",severity="warning",zone="a.test"}
+            value: 1
