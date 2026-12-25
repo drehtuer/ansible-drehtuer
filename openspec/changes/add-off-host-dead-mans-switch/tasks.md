@@ -10,9 +10,11 @@
 - [x] 2.1 Add the webhook receiver and route to `alertmanager.yml.j2`, rendered only when a ping URL is set
 - [x] 2.2 Add the setting to role defaults, `meta/argument_specs.yml`, and every inventory copy of `monitoring`; the real URL as `!vault` in `inventories/group_vars/production/`
 - [x] 2.3 `invoke lint` and `invoke test` pass (`amtool check-config` validates the rendered file)
+- [x] 2.4 Stop the daily mail from skipping days: `group_interval` 5m instead of 24h on its route
 
 ## 3. Verify
 
-- [ ] 3.1 Deploy to `carcosa`; the service's own ping log shows them arriving every 5 minutes (it answers 200 for an unknown check, so the host cannot tell)
-- [ ] 3.2 Stop `prometheus-alertmanager` (or block the outbound call) past the grace period and confirm the off-host notification arrives; restore and confirm it clears
-- [ ] 3.3 Confirm the daily Watchdog mail still arrives
+- [x] 3.1 Deploy to `carcosa`; Alertmanager pings every 5 minutes, and the service answers `OK` rather than the `OK (not found)` of an unknown check
+- [x] 3.2 Stop `prometheus-alertmanager` (or block the outbound call) past the grace period and confirm the off-host notification arrives
+- [ ] 3.3 Confirm the check shows as up again after the restart
+- [ ] 3.4 Deploy 2.4 to `carcosa` and confirm a Watchdog mail on several days in a row

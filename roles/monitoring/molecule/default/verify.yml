@@ -209,8 +209,8 @@
       # the obvious choice and is wrong here: Alertmanager retries a
       # failing notification for the whole of the route's
       # group_interval and only counts it failed once it gives up, so
-      # on the Watchdog route - group_interval 24h - it stays at zero
-      # for a day while delivery is plainly failing. Measured, not
+      # on the Watchdog route - group_interval 5m - it stays at zero
+      # for minutes while delivery is plainly failing. Measured, not
       # assumed: 13 attempts recorded against 0 failures. That is the
       # same class of mistake as a rule selecting a metric that never
       # appears, and it is why this file exists.

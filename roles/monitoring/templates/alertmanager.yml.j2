@@ -47,11 +47,16 @@ route:
     # its own interval. One mail a day, and a day without one is the
     # only evidence available here that the whole path - scrape, rule
     # evaluation, routing, SMTP - has stopped.
+    #
+    # group_interval is how often repeat_interval is looked at, so it
+    # stays short. With both at 24h a mail was skipped whenever the
+    # last one was a moment too young, and a restart began the 24h
+    # anew (measured with 0.28.1).
     - receiver: watchdog
       matchers:
         - alertname = "Watchdog"
       group_wait: 0s
-      group_interval: {{ a.watchdog_interval }}
+      group_interval: {{ a.group_interval }}
       repeat_interval: {{ a.watchdog_interval }}
 
 receivers:

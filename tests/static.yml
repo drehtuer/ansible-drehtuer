@@ -489,6 +489,8 @@
             routes | map(attribute='receiver') | list
             == ['watchdog-ping', 'watchdog']
           - routes[0].continue
+          # Equal intervals skip mails; see alertmanager.yml.j2.
+          - routes[1].group_interval != routes[1].repeat_interval
           - monitoring.alertmanager.watchdog_ping_url_file in text_on
           - monitoring_watchdog_ping_url not in text_on
           - routes_off | map(attribute='receiver') | list == ['watchdog']
