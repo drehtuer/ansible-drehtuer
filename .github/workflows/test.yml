@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: >-
-        ghcr.io/drehtuer/ansible:latest@sha256:419967f44df0f0bf61044596826c7c7d454f656f5e9466d6597c127f301677e8
+        ghcr.io/drehtuer/ansible:latest@sha256:89c68c5e941320a5082c12b1ad88dfe2f7877aca1e4102bc87b8737f39865e3c
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
