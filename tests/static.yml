@@ -467,6 +467,14 @@
           tunnel addresses only, without bind, and the catch-all must be the
           default there.
 
+    - name: The checksum writer changes checksums and nothing else
+      # What Renovate runs after moving a pin; upstream is faked, so
+      # this needs no network.
+      ansible.builtin.command:
+        cmd: "{{ ansible_playbook_python }} -m unittest discover -s tests"
+        chdir: "{{ repo }}"
+      changed_when: false
+
     - name: Report
       ansible.builtin.debug:
         msg: >-
