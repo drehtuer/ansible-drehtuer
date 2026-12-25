@@ -173,8 +173,14 @@ restic backup \
 # Only this script's own snapshots: grouped by host alone, one taken by
 # hand of a single path could otherwise be kept as that day's snapshot
 # in place of the full one.
+# A run or an off-site copy cut off by a reboot leaves its lock here,
+# and pruning would wait for it in vain. `unlock` removes stale locks
+# only, never one a running restic holds.
+restic unlock
+
 log "restic: applying retention"
 restic forget \
+  --retry-lock {{ backup_retry_lock }} \
   --prune \
   --group-by host \
   --tag scheduled \

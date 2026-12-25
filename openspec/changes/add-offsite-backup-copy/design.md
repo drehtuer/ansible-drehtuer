@@ -1,43 +1,31 @@
-# Design: off-site copy of the small backup tier
+# Design: off-site copy of the backup
 
 ## Context
 
-The local restic repository (`/var/backups/restic`) holds everything in `backup.paths`, Nextcloud's data included. The off-site tier is meant to hold only what cannot be rebuilt from this repository or re-synced from clients: database dumps, `/home`, the host-generated secrets and the deploy stamps. restic encrypts client-side, so the storage being third-party does not matter for confidentiality. The tier grows with mail.
+The local restic repository (`/var/backups/restic`) holds everything in `backup.paths`, about 336 GB. It was planned to copy only what the sync clients do not hold, to fit a free quota. A 1 TB storage box removes that limit.
 
 ## Goals / Non-Goals
 
-**Goals:**
+**Goals:** survive the loss of `carcosa`, Nextcloud's versions and unsynced files included; make a copy that stops running visible.
 
-- Survive loss of `carcosa` for the small tier.
-- Keep the off-site copy within a free or cheap quota, with an automatic warning before it outgrows it.
-- Make a copy that stops running visible, the same way the local backup is.
-
-**Non-Goals:**
-
-- An off-site copy of Nextcloud's `data/` (the sync clients are that copy, by decision in `doc/BACKUP.adoc`).
-- Protection against an attacker on the host deleting the off-site copy, unless the chosen target makes it cheap.
+**Non-Goals:** surviving the loss of the Hetzner account; a guarantee against an attacker on `carcosa` deleting the copy; a standby host.
 
 ## Decisions
 
-- **Target (open).** Options, from `doc/BACKUP.adoc`:
-  - Google Drive, 15 GB free, through restic's `rclone:` backend. Needs an OAuth token that can delete the copy and that must not be from an unpublished app (seven-day expiry).
-  - OneDrive, 5 GB free, also via rclone; probably too tight to plan around.
-  - Hetzner Storage Box (~4 EUR/month), SFTP natively; also supports borg.
-  - Backblaze B2 (~6 USD/TB/month), native in restic; an application key without `deleteFiles` gives append-only.
-  - `nyarlathotep` pulling over SSH with a forced command: free and keeps the delete credential off `carcosa`, but it is a reset-prone lab host; only as a third copy.
-  Review trigger: at ~10 GB paid object storage becomes cheaper than re-scoping.
-- **Second repository, not a moved one.** The local repository stays as the fast-restore tier. The off-site one is a separate restic repository with its own password (also kept outside host and repository) and its own `paths`.
-- **Run after the local backup succeeds**, from the same script or a unit ordered after it, so the off-site snapshot reads the same night's dumps.
-- **Own retention**, shorter than the local one, so the quota holds.
+- **Target: a Hetzner Storage Box, `celaeno`.** In Germany, SFTP natively, fixed price. Google Drive and OneDrive are too small and need an OAuth token that expires unnoticed; Backblaze B2 can deny deletion but is billed by size.
+- **`restic copy`, not a second backup, borg or rsync.** Same snapshots, nothing read twice, blobs verified. borg would add a second format and restore procedure; rsync would carry damage and deletion over.
+- **The same retention on both sides.** `copy` transfers every snapshot the destination lacks, so a shorter one there would copy and forget the same snapshots every night.
+- **A unit of its own, started by `OnSuccess=`.** The copy can outlast the backup by hours and must not delay or fail it; a timer could run without a new snapshot.
+- **Initialise only on restic's exit code 10** (no repository). Any other failure stops the role, so an unreachable box is never mistaken for an empty one. The code needs restic 0.17 or newer.
+- **Everything about the connection in `/etc/restic/offsite-ssh-config`**, read through `sftp.command`, with the host key pinned and `BatchMode` on.
+- **Account name and host vault-encrypted**: password login on a Storage Box cannot be switched off.
 
 ## Risks / Trade-offs
 
-- A host credential that can write can usually delete → prefer a target with append-only keys, or document the gap as `doc/BACKUP.adoc` already does.
-- The tier is about 9 GB today, 5.7 GB of it `/home/drehtuer/satisfactory-server`: just below the 10 GB alert before any history is kept. Without that directory it is about 3.3 GB → decide first whether it belongs in the off-site copy.
-- rclone token expiry is silent → the staleness alert on the off-site copy is what catches it.
-- The tier grows with mail → the size metric and 10 GB alert.
+- `carcosa`'s key can delete the repository → the box's automatic snapshots, which are not writable over SSH.
+- Server and box share a provider and an account → accepted.
+- The box's snapshots use the same 1 TB → `BackupOffsiteLarge` warns at 800 GB.
 
 ## Open Questions
 
-- Which target.
-- Whether the off-site run shares `backup.service` or gets its own unit and timer.
+- Whether to give `carcosa` a sub-account confined to its directory instead of the main account.

@@ -44,6 +44,7 @@ vm.sh status | stop | start | destroy
 
 lab.sh check           # reachable? sudo? is our key in the inventory?
 lab.sh seed-certs      # self-signed cert so the http role skips certbot
+lab.sh seed-offsite    # SFTP account for the backup role's off-site copy
 lab.sh deploy          # every playbook, dependency order
 lab.sh verify          # units, sockets, config validators, firewall, TLS
 ```

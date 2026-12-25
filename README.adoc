@@ -160,7 +160,7 @@ See link:{url-doc-testing} for what each layer catches, what it does not, and ho
 
 :url-doc-backup: doc/BACKUP.adoc[Backup]
 
-`roles/backup` takes a nightly `restic` snapshot of the state a playbook run cannot produce - the database dumps, the home directories and mail, the secrets generated on the host that this repository does not hold - and verifies the repository weekly. It reports its own outcome to Prometheus, so a backup that stops running is visible rather than merely absent.
+`roles/backup` takes a nightly `restic` snapshot of the state a playbook run cannot produce - the database dumps, the home directories and mail, the secrets generated on the host that this repository does not hold - and verifies the repository weekly. Each snapshot can also be copied to a repository on a storage box off the host. It reports its own outcome to Prometheus, so a backup that stops running is visible rather than merely absent.
 
 [source, bash]
 ----

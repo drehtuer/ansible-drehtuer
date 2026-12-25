@@ -390,6 +390,10 @@ monitoring:  # noqa: var-naming[no-role-prefix] - one dict per role
       # `restic check` is weekly, so this is a missed run plus
       # margin rather than a tight bound.
       unverified_days: 10
+      # The off-site copy's rules are deployed where
+      # backup.offsite.enabled is on. It holds 1 TB, which the
+      # storage's own snapshots share.
+      offsite_max_gb: 800
     # Per-service thresholds. Both are deliberately generous: these
     # exist to catch a state that persists, not to report a busy
     # hour.

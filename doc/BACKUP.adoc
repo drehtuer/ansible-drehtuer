@@ -5,7 +5,7 @@ What is backed up, what deliberately is not, and why — plus the restore order,
 
 **The local tier is implemented and running on `carcosa` since 2026-08-22.** `roles/backup` does what <<local-tier,the local snapshot tier>> below describes. The first production backup read 201913 files and 103.4 GiB in 29 minutes into a 95.8 GiB repository, holding Nextcloud's maintenance mode for 8 seconds of that; the repository verifies clean and a restore has been performed from it. `doc/TESTING.adoc` records what the lab run did and did not establish beforehand.
 
-One part of this page is still design only: any off-site copy at all. What exists today is one repository on `carcosa`'s own disk. <<deploy-stamp,The deploy stamp>> is built.
+**The off-site tier is implemented and proven on the lab, but not yet switched on for `carcosa`** (`backup.offsite.enabled`): what exists there today is one repository on its own disk. `openspec/changes/add-offsite-backup-copy/` tracks the rest.
 
 == The framing: this repo is already half the backup
 
@@ -35,7 +35,7 @@ Four failure modes, because they need different answers and a design that confla
 | The same local snapshots — and specifically *not* the Nextcloud sync clients, which replicate a deletion faithfully.
 
 | Loss of the host
-| An off-site copy of the small tier, plus the sync clients for Nextcloud's file content, plus this repo for everything the playbooks build.
+| The off-site copy, plus this repo for everything the playbooks build.
 
 | Compromise
 | Partially covered, and honestly so — see <<not-covered,What this deliberately does not cover>>.
@@ -64,8 +64,8 @@ Four failure modes, because they need different answers and a design that confla
 | Which state of this repository the host was actually running. See <<deploy-stamp,The deploy stamp>>.
 
 | `/var/www/nextcloud/data` (334 GB in December 2026)
-| local only
-| Bad-upgrade protection. The off-site copy is the sync clients.
+| local + off-site
+| The sync clients hold the current files as well, but no versions, no trash and nothing a user does not sync.
 
 | Forgejo's data directory (`/var/lib/forgejo`)
 | local + off-site
@@ -123,9 +123,9 @@ These are the things that exist only on `carcosa` — generated there by a role,
 Each of these narrows the scope, and each is a trade rather than a free win. They are written out so that a future reader meets a decision rather than a gap.
 
 [#nextcloud-clients]
-=== Nextcloud is restored from the clients, not from a backup
+=== Nextcloud's files are in the off-site copy, although the clients hold them
 
-The desktop clients hold a current copy of the synced files, so Nextcloud's data directory does not need an off-site home. That is what makes this whole design fit inside free storage.
+They used not to be: the desktop clients hold a current copy of the synced files, and leaving 334 GB out was what let an off-site tier fit into free storage. A 1 TB storage box costs a few euros a month and removes the reason. The clients remain a second source, and the limits of that source are why it was never a full answer.
 
 **What that covers and what it does not** is the part worth being precise about, because "the clients have it" is true of the file *content* and of almost nothing else:
 
@@ -238,15 +238,37 @@ Rejected, with reasons, so this is not researched twice:
 * **`rclone crypt` alone** — encrypts, but gives no dedup, no snapshots and no atomic restore point. It is the right transport *under* restic, not a backup tool.
 * **Nextcloud's Drive/OneDrive external storage** — mounts the remote *into* Nextcloud. That is replication, and it propagates deletions, which is the failure this is meant to insure against.
 
+[#offsite]
 == Where it goes
 
 **Tier 1 — a local repository on `carcosa`.** Everything in scope, nightly. Covers bad upgrades and deletions, restores fast, costs disk that is already there.
 
-**Tier 2 — the small tier, off-site.** Database dumps, `/home/*`, the host-generated secrets, the deploy stamps. Encrypted by restic before it leaves, so the storage being third-party and public-facing is not a property that matters. Google Drive's 15 GB is the target; OneDrive's 5 GB is a fallback and probably too tight to plan around.
+**Tier 2 — `celaeno`, a Hetzner Storage Box with 1 TB.** Every scheduled snapshot of tier 1, Nextcloud's data included, copied over SFTP after each successful backup by `backup-offsite.service`. The box sees only what restic has encrypted.
+
+* **`restic copy`, not a second `restic backup`.** The snapshots are the same ones, nothing on `carcosa` is read twice, and each blob is verified on the way. An rsync of the repository would carry over its damage or its deletion as well.
+* **A repository of its own**, with its own password, created with the local one's chunker parameters (`--copy-chunker-params`), so data deduplicates across both.
+* **The same retention, necessarily.** `restic copy` transfers every snapshot the destination lacks. One forgotten there but kept locally would be copied again every night.
+* **A unit of its own**, started by `OnSuccess=` of `backup.service`. A slow or failed copy neither delays nor fails the local backup, and a failed backup copies nothing.
+* **A key of its own**, used by nothing else, and the box's host key pinned from the inventory.
+
+The first copy moves everything and takes hours. An interruption, the 04:00 reboot for one, costs little: the next run continues with what is missing and removes the lock the last one left.
+
+Rejected: Google Drive (15 GB) and OneDrive (5 GB), too small and reached through an OAuth token that expires unnoticed; Backblaze B2, whose keys can be denied deletion and which would be outside Hetzner, for being billed by size and outside Germany. That `carcosa` and `celaeno` are both at Hetzner is the price: a problem with the account reaches both.
 
 **GitHub is not a candidate** and was ruled out on three independent grounds: their Acceptable Use Policy forbids using it as file storage or a backup service, files above 100 MB are refused outright, and this repository is public.
 
-**Set a review trigger rather than discovering the ceiling.** The off-site tier grows with mail, and at about 9 GB in December 2026 it starts just below the trigger; without the game server's directory in `/home` it is about 3.3 GB. When it passes roughly 10 GB, the free tier is no longer the right answer and paid object storage (a Hetzner Storage Box at ~€4/month, or Backblaze B2 at ~$6/TB/month, which restic addresses natively without rclone) becomes the cheaper option than re-scoping. That threshold belongs in the monitoring below, not in someone's memory.
+**The ceiling is watched, not remembered.** `BackupOffsiteLarge` warns at 800 GB (`monitoring.alerts.backup.offsite_max_gb`), below the 1 TB because the box's own snapshots use the same space.
+
+=== Setting up the storage box
+
+. In the Hetzner console enable *SSH support* for the box, and its *automatic snapshots*. The snapshots cannot be written to over SSH, so they are what is left if someone on `carcosa` deletes the repository.
+. Install the public half of `backup.offsite.private_key` on the box. It adds to the keys already there:
++
+----
+echo '<public key>' | ssh -p 23 <user>@<host> install-ssh-key
+----
+. Set `backup.offsite.enabled` to `true` in `inventories/group_vars/production/backup.yml`, and run `backup.yml` and `monitoring.yml`.
+. Start the first copy in the morning, so that it has the day: `systemctl start --no-block backup-offsite.service`.
 
 === `nyarlathotep` as a third copy — considered, not chosen
 
@@ -272,8 +294,8 @@ No credential is involved. The dumps run as the system user `postgres` over the 
 
 * `restic forget --prune` runs **after** a successful backup, never before, so a failed run cannot prune the last good snapshot.
 * Retention counts all scheduled snapshots of the host together (`--group-by host --tag scheduled`). restic's default counts each distinct set of paths separately, so every change to `backup.paths` would leave the older snapshots behind for good. A snapshot taken by hand does not carry the tag and stays until it is removed by hand.
-* Retention differs by tier: the local tier can afford a long tail on 2.7 TB of free disk; the off-site tier is bounded by 15 GB and needs a policy that keeps it there.
-* `restic check` weekly, and `restic check --read-data-subset` on a slower cycle. **Bit rot on storage you do not own is silent by construction**, and a repository that fails only at restore time is the worst possible time to find out.
+* Both tiers keep the same snapshots, see <<offsite,Where it goes>>. A shorter retention off-site needs a shorter one here too.
+* `restic check --read-data-subset 5%` weekly, on both repositories. For the off-site one that downloads the sample. **Bit rot on storage you do not own is silent by construction**, and a repository that fails only at restore time is the worst possible time to find out.
 
 [#proving]
 == Proving it worked
@@ -281,8 +303,8 @@ No credential is involved. The dumps run as the system user `postgres` over the 
 The repository's own doctrine applies here more sharply than anywhere else: *scheduling a job proves it started, and nothing more.* The same reasoning that put a serial check in `roles/nsd` and a `Watchdog` alert in `roles/monitoring` applies to a backup, which is the one system whose failure is invisible until the day it matters.
 
 * **A systemd timer with `Persistent=true`**, not cron — this host reboots at 04:00 for unattended upgrades and cron silently skips a run whose moment passed while it was down. Same reasoning as `nsd-resign.timer`.
-* **A textfile collector**, reusing the pattern in `roles/monitoring/templates/textfile/`: `backup_last_success_timestamp_seconds`, `backup_duration_seconds`, `backup_repo_bytes`, `backup_snapshot_count`, and a separate `backup_check_last_success_timestamp_seconds` for the integrity run. The off-site repository size is what makes the 10 GB review trigger above automatic rather than remembered.
-* **An alert on staleness rather than on failure.** A run that fails loudly is the easy case; a run that never happens emits nothing at all, which is the `nyarlathotep` risk and the powered-off-host gap in one. `BackupStale` at >36 h covers both, because it is keyed on the *absence* of a success rather than the presence of an error.
+* **A textfile collector**, reusing the pattern in `roles/monitoring/templates/textfile/`: `backup_last_success_timestamp_seconds`, `backup_duration_seconds`, `backup_repo_bytes`, `backup_snapshot_count`, and a separate `backup_check_last_success_timestamp_seconds` for the integrity run. The off-site copy reports the same under `backup_offsite_`.
+* **An alert on staleness rather than on failure.** A run that fails loudly is the easy case; a run that never happens emits nothing at all, which is the `nyarlathotep` risk and the powered-off-host gap in one. `BackupStale` at >36 h covers both, because it is keyed on the *absence* of a success rather than the presence of an error. `BackupOffsiteStale` does the same for the copy.
 * Note the collector caveat: node_exporter reads a textfile whatever its age, so a stopped collector leaves its last values in place looking current. `node_textfile_mtime_seconds` is what gives that away.
 
 [#restore-order]
@@ -303,6 +325,17 @@ install -d -m 700 /etc/restic /var/backups/restic
 export RESTIC_REPOSITORY=/var/backups/restic
 export RESTIC_PASSWORD_FILE=/etc/restic/password
 restic snapshots
+----
++
+If `carcosa`'s disk is gone, the repository comes from `celaeno`. Any machine with restic, a key the box accepts and `backup.offsite.password` can read it, and `restic copy` brings it back as the new host's local repository:
++
+----
+# the off-site password (backup.offsite.password) in ./offsite-password
+restic init --from-repo sftp:<user>@<host>:restic \
+  --from-password-file offsite-password --copy-chunker-params \
+  -o sftp.args='-p 23'
+restic copy --from-repo sftp:<user>@<host>:restic \
+  --from-password-file offsite-password -o sftp.args='-p 23'
 ----
 +
 Every restore below is `restic restore latest --target / --include <path>`. Once a new backup has run on this host, name the snapshot instead of `latest`.
@@ -352,12 +385,12 @@ Compared between the two guests, and identical: Nextcloud's `instanceid`, `secre
 
 **The vault password is the single point of failure for the entire design**, and it is not a technical problem. `vault/secret.txt` is gitignored and exists only on the workstation. Lose that machine and what remains is a public repository that cannot be decrypted and a backup that cannot be opened. It needs at least two copies that are not on that machine and not inside the backup — a password manager, or paper. The same is true of the restic password itself: **a credential stored only inside the thing it unlocks is not stored.**
 
-**The rclone OAuth token** for Drive or OneDrive lives in `rclone.conf` on the host and is a credential that can *delete* the off-site copy. Vault it, `0600` it, and know that Google expires refresh tokens for an unpublished OAuth application after seven days — so it needs rclone's own client ID or a published app, or it works for a week and then stops without saying so.
+**The off-site repository has a password of its own**, `backup.offsite.password`. After the loss of `carcosa` it is the one that matters, so it belongs in KeePass before the first copy (`invoke keepass-sync --apply`). The key that reaches the box can be replaced through Hetzner's console; the password cannot.
 
 [#not-covered]
 == What this deliberately does not cover
 
-* **Compromise with propagation.** An attacker on `carcosa` holds the credentials that reach the off-site copy, and a deletion or encryption of Nextcloud's data propagates to every sync client by design. The local snapshots are on the same machine. Closing this needs either append-only remote storage (a B2 application key without `deleteFiles`, or object lock) or the pull model described under `nyarlathotep` — neither is chosen here, and the gap is real.
-* **Nextcloud's data has no off-site copy** other than the sync clients, which is a deliberate decision and not an accident. Its limits are set out under <<nextcloud-clients,the Nextcloud decision above>>; the ones that matter are versions, trash, and any folder a user does not fully sync.
+* **Compromise with propagation.** An attacker on `carcosa` holds the key to `celaeno` and can delete the repository there, as the local one. What limits it is the box's automatic snapshots, which that key cannot write to; whether it could still remove them, Hetzner's documentation does not say. A deletion of Nextcloud's data also propagates to every sync client by design.
+* **The loss of the Hetzner account**, which holds the server and the box.
 * **No restore at `carcosa`'s size has been performed.** The order is <<rehearsal,rehearsed on the lab>> with little data.
 * **The host prerequisites are still undocumented** — base image, disk layout, and the bootstrap access needed before Ansible can connect. That gap is already recorded as the `document-production-host-prerequisites` change, and a restore runs straight into it.
