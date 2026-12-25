@@ -160,9 +160,19 @@ restic backup \
 
 # --- retention ---------------------------------------------------
 # Reached only when the backup above succeeded, because of `set -e`.
+#
+# By default restic applies the policy to each distinct set of paths
+# separately. A path added to or removed from `backup.paths` then
+# starts a new group, and the snapshots of the old one never expire.
+#
+# Only this script's own snapshots: grouped by host alone, one taken by
+# hand of a single path could otherwise be kept as that day's snapshot
+# in place of the full one.
 log "restic: applying retention"
 restic forget \
   --prune \
+  --group-by host \
+  --tag scheduled \
   --keep-daily {{ backup.retention.daily }} \
   --keep-weekly {{ backup.retention.weekly }} \
   --keep-monthly {{ backup.retention.monthly }} \

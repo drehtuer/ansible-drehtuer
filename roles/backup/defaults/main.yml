@@ -87,7 +87,9 @@ backup:  # noqa: var-naming[no-role-prefix] - one dict per role
 
   # Applied by `restic forget --prune` after a successful backup, never
   # before one: a failed run must not be able to prune the last good
-  # snapshot.
+  # snapshot. Counted over all scheduled snapshots of the host,
+  # whichever paths each of them holds. Snapshots taken by hand are not
+  # touched.
   retention:
     daily: 14
     weekly: 8
