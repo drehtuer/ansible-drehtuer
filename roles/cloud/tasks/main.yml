@@ -511,6 +511,17 @@
     mode: "0640"
     validate: php -l %s
 
+- name: Nextcloud trash retention
+  # Unset, Nextcloud never empties the trash while there is space; see
+  # the template.
+  ansible.builtin.template:
+    src: templates/trashbin.config.php.j2
+    dest: "{{ cloud.nextcloud.path }}/config/trashbin.config.php"
+    owner: www-data
+    group: www-data
+    mode: "0640"
+    validate: php -l %s
+
 - name: Nextcloud scheduled integrity check
   # Off while the nightly job hangs on this host; see the template.
   ansible.builtin.template:

@@ -1,0 +1,18 @@
+<?php
+{{ ansible_managed | comment }}
+# An additional config file, not config.php - same mechanism as the
+# cache, domains and logging drop-ins beside it.
+#
+# How long deleted files stay in the trash. Nextcloud's default is
+# `auto`: it deletes old items only when space runs short, which on a
+# large disk and without a quota is never. On carcosa the trash had
+# reached 20 GB, with items over a year old, all of it in every backup.
+#
+# The first value is how long an item is kept for certain, the second
+# when it is deleted at the latest. `auto` first lets Nextcloud delete
+# items earlier if an account runs out of space, as it always could.
+#
+# The ExpireTrash background job applies this to every account.
+$CONFIG = [
+    'trashbin_retention_obligation' => 'auto, {{ cloud.nextcloud.trash_max_age_days | int }}',
+];

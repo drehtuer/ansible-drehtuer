@@ -32,6 +32,11 @@ cloud:  # noqa: var-naming[no-role-prefix] - one dict per role
     # 95 MB a year here, so two generations is roughly two years of
     # history for 200 MB of disk.
     log_rotate_size: 104857600
+    # Days before a deleted file is removed from the trash for good,
+    # for every account. Unset, Nextcloud keeps it until space runs
+    # short; see templates/trashbin.config.php.j2. 0 empties the trash
+    # at the next background job.
+    trash_max_age_days: 30
     # Nextcloud's nightly code integrity check (CheckCodeIntegrityJob,
     # templates/integrity.config.php.j2). Off: in 35.0.3 on PHP 8.5 the
     # job hangs every night at 100 % of a core and never finishes.

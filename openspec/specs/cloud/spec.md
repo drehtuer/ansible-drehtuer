@@ -171,7 +171,7 @@ PHP tuning (`memory_limit`, opcache, `apc.enable_cli = 1`) SHALL be a `conf.d/99
 - **THEN** APCu is enabled in that process
 
 ### Requirement: Role-owned settings live in config drop-ins
-Every Nextcloud setting the role owns SHALL be written to its own `config/*.config.php` file (`cache`, `domains`, `proxy`, `logging`, `integrity`, `smtp`), owned by `www-data`, mode 0640 and validated with `php -l`. The role SHALL NOT write `config.php`. A drop-in overrides the same key in `config.php`, so a value changed there with `occ config:system:set` or the web form does not last.
+Every Nextcloud setting the role owns SHALL be written to its own `config/*.config.php` file (`cache`, `domains`, `proxy`, `logging`, `trashbin`, `integrity`, `smtp`), owned by `www-data`, mode 0640 and validated with `php -l`. The role SHALL NOT write `config.php`. A drop-in overrides the same key in `config.php`, so a value changed there with `occ config:system:set` or the web form does not last.
 
 #### Scenario: Setting changed in the web form
 - **GIVEN** a key the role manages through a drop-in
@@ -198,6 +198,19 @@ Every Nextcloud setting the role owns SHALL be written to its own `config/*.conf
 #### Scenario: Log exceeds the threshold
 - **WHEN** `nextcloud.log` exceeds the threshold and a new line is logged
 - **THEN** it is renamed to `nextcloud.log.1` and a fresh log is started
+
+### Requirement: Deleted files leave the trash after a fixed time
+`trashbin.config.php` SHALL set `trashbin_retention_obligation` to `auto, <cloud.nextcloud.trash_max_age_days>` (30), so Nextcloud's background job removes items older than that from every account's trash. Unset, Nextcloud removes them only when space runs short.
+
+#### Scenario: Item older than the limit
+- **GIVEN** a file was deleted more than `cloud.nextcloud.trash_max_age_days` days ago
+- **WHEN** the trash background job runs
+- **THEN** the file is gone from the trash
+
+#### Scenario: Item within the limit
+- **GIVEN** a file was deleted fewer days ago than the limit
+- **WHEN** the trash background job runs
+- **THEN** it can still be restored from the trash
 
 ### Requirement: Scheduled integrity check is configurable
 `integrity.config.php` SHALL set `integrity.check.scheduled` from `cloud.nextcloud.integrity_check_scheduled`, which is `false` because the nightly `CheckCodeIntegrityJob` hangs at 100 % of a core and accumulates one stuck process per night. The integrity check SHALL remain available on demand from the admin overview and `occ integrity:check-core` / `integrity:check-app`.
