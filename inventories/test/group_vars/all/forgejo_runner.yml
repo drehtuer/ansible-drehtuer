@@ -27,7 +27,7 @@ forgejo_runner:
     image: ghcr.io/drehtuer/ansible
     tag: latest
     digest: >-
-      sha256:89e94ead673cb4bd91133f7a75acd17364c1925922f984cf7842a409ecabfb4c
+      sha256:419967f44df0f0bf61044596826c7c7d454f656f5e9466d6597c127f301677e8
   capacity: 2
   limits:
     memory_max: 2G
