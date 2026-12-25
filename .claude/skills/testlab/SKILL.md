@@ -43,7 +43,7 @@ vm.sh console          # serial console; ctrl-o exits
 vm.sh status | stop | start | destroy
 
 lab.sh check           # reachable? sudo? is our key in the inventory?
-lab.sh seed-certs      # self-signed cert so the http role skips certbot
+lab.sh seed-certs      # lab-CA cert so the http role skips certbot
 lab.sh seed-offsite    # SFTP account for the backup role's off-site copy
 lab.sh deploy          # every playbook, dependency order
 lab.sh verify          # units, sockets, config validators, firewall, TLS
@@ -73,9 +73,11 @@ LAB_TARGET=metal lab.sh reset         # merge the snapshot, reboot, re-arm
 
 ## Why certbot never runs on either
 
-The domain (`lab.lan`) resolves nowhere and neither host is reachable from the internet, so Let's Encrypt can never complete an HTTP-01 challenge. `lab.sh seed-certs` writes a self-signed certificate to `/etc/letsencrypt/live/<fqdn>/` carrying **exactly** the names the `http` role computes.
+The domain (`lab.lan`) resolves nowhere and neither host is reachable from the internet, so Let's Encrypt can never complete an HTTP-01 challenge. `lab.sh seed-certs` writes a certificate to `/etc/letsencrypt/live/<fqdn>/` carrying **exactly** the names the `http` role computes.
 
-That is what makes it work rather than a hack: the role decides whether to call certbot by comparing the certificate's SANs against the set the inventory asks for, so a matching seed leaves nothing to do. Re-run `seed-certs` after changing `http.domains` or `http.letsencrypt.subdomains`. The certificate is self-signed, so `verify` only asserts that a handshake completes.
+That is what makes it work rather than a hack: the role decides whether to call certbot by comparing the certificate's SANs against the set the inventory asks for, so a matching seed leaves nothing to do. Re-run `seed-certs` after changing `http.domains` or `http.letsencrypt.subdomains`.
+
+The certificate is signed by a throwaway CA, which `seed-certs` generates on the guest and adds to the guest's own trust store; the CA's key is deleted once it has signed. Clients *on the guest* therefore verify TLS without `-k`, which Nextcloud's push daemon needs: `cloud` fails the run when the daemon's self-test does. `verify` checks the chain and the name too. A guest seeded before this has a self-signed certificate and fails that check: run `seed-certs` again and reload nginx, postfix and dovecot.
 
 ## Locking yourself out
 

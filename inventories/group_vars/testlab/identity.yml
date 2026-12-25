@@ -1,7 +1,7 @@
 # Shared by every host in the testlab group.
 #
 # Fictional and resolving nowhere, so Let's Encrypt can never issue
-# for it - `lab.sh seed-certs` installs a self-signed certificate with
+# for it - `lab.sh seed-certs` installs one signed by a lab CA, with
 # exactly the names the http role expects instead, which makes that
 # role's SAN comparison skip certbot entirely.
 #

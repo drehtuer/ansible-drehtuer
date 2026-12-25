@@ -246,6 +246,8 @@ Deploying a whole guest is one command now:
 invoke run-playbook --playbook=playbooks/site.yml --hosts=yuggoth
 ----
 
+This is proven end to end. On 2026-12-25 a pristine 26.04 guest went through `site.yml` in one unattended run of 13 minutes with `failed=0`, and `lab.sh verify` passed, also after a reboot, once it stopped looking for MariaDB's port. Nextcloud's push self-test passed, no unit had failed, and a second run took under five minutes and reported `changed=0`.
+
 `vm.sh reset` builds `yuggoth` from the cloud image of the release production runs, 26.04, so this rehearses what `carcosa` will do. `hastur`, the guest for the release upgrade, is on 26.04 too until Ubuntu offers the next LTS to upgrade to; select it with `LAB_VM_HOST=hastur`.
 
 `nyarlathotep` is a LAN-only physical machine in the inventory's `testlab` group. It is what molecule and the static tests cannot be: real hardware, real systemd, real services talking to each other, with every role applied in order rather than one at a time. It is disposable — nothing on it is backed up, and it is rolled back between runs.
@@ -268,7 +270,7 @@ LAB_TARGET=metal .claude/skills/testlab/lab.sh reset
 
 Two things make this work at all:
 
-*Certbot is never reached.* The machine has no public DNS and no inbound internet, so Let's Encrypt cannot validate it. `lab.sh seed-certs` installs a self-signed certificate carrying exactly the names the `http` role computes, and the role's SAN comparison then finds nothing to do. This is the *reason* that role compares names rather than checking whether a certificate merely exists.
+*Certbot is never reached.* The machine has no public DNS and no inbound internet, so Let's Encrypt cannot validate it. `lab.sh seed-certs` installs a certificate carrying exactly the names the `http` role computes, and the role's SAN comparison then finds nothing to do. It is signed by a throwaway CA that the guest itself trusts, so clients on the guest verify it; Nextcloud's push daemon refuses a self-signed one. This is the *reason* that role compares names rather than checking whether a certificate merely exists.
 
 *The rollback is an LVM snapshot.* Root is a logical volume with ~829 GB free in the volume group, so a snapshot the size of the whole origin costs nothing and can never overflow. `reset` merges it and reboots; the merge completes during boot, and the baseline is re-taken afterwards because merging consumes it. `/boot` is a separate partition outside the snapshot, so it is archived and restored alongside — not as a backup, but so root and `/boot` never disagree about which kernel is installed.
 
@@ -313,7 +315,7 @@ Other version jumps that came through without a change to the roles: MariaDB 10.
 Three findings that have nothing to do with the upgrade came out of the from-scratch deploy:
 
 * fail2ban does not start on a host that is new from scratch. The `nginx-http-auth` jail requires nginx's log file, and `playbooks/fail2ban.yml` runs before `playbooks/http.yml` creates it. A restart once nginx is there fixes it, but nothing in the repo does that restart.
-* `occ notify_push:setup` fails with `500 ... Redis(Incompatible type - "Response type not string compatible." (value was nil))` on 24.04 and on 26.04 alike. This is a different error from the certificate trust problem in the `sign-lab-certificates-with-local-ca` change, and its cause is not yet known.
+* `occ notify_push:setup` fails with `500 ... Redis(Incompatible type - "Response type not string compatible." (value was nil))` on 24.04 and on 26.04 alike. This is a different error from the certificate trust problem in the `sign-lab-certificates-with-local-ca` change. Its cause was the daemon reading another Redis database than Nextcloud; both are fixed since 2026-12-25.
 * `hastur` has no host keys under `roles/sshd/files/`, so `sshd` fails at its first copy, as described above.
 
 The run also surfaced a real defect, since fixed: the role read `ansible_distribution`/`ansible_distribution_version` as bare top-level variables, which ansible-core 2.24 deprecates in favour of `ansible_facts[...]`. Worth noting as the kind of thing only a real run finds — the deprecation is a run-time warning, so no linter and no static test could have reported it.

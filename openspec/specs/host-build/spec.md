@@ -149,8 +149,12 @@ A role that adds a new name to the certificate (such as `analytics` with `weblog
 - **THEN** `weblog.drehtuer.net` and `weblog.drehtuer.de` resolve before `http.yml` runs, and `analytics.yml` runs last
 
 ### Requirement: Lab hosts get seeded certificates before the web stage
-On a host the internet cannot reach, a certificate covering exactly the names the `http` role computes SHALL be installed (`lab.sh seed-certs`) before `site-web.yml` runs, so the role's name comparison finds nothing to do and certbot is never contacted.
+On a host the internet cannot reach, a certificate covering exactly the names the `http` role computes SHALL be installed (`lab.sh seed-certs`) before `site-web.yml` runs, so the role's name comparison finds nothing to do and certbot is never contacted. It SHALL be signed by a CA the host itself trusts, because Nextcloud's push daemon refuses a self-signed one.
 
 #### Scenario: Building a lab guest
 - **WHEN** a pristine lab guest is built with `site.yml`
 - **THEN** `seed-certs` has run first and `http` does not attempt a Let's Encrypt request
+
+#### Scenario: Client Push on a lab guest
+- **WHEN** `cloud` runs on a guest whose certificate came from `seed-certs`
+- **THEN** the push self-test verifies the certificate and passes
