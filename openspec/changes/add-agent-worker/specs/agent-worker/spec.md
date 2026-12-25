@@ -55,6 +55,17 @@ Accepting a delivery SHALL do nothing but write one job file, named after the re
 - **WHEN** a delivery for an issue is accepted while a job for that issue is queued or running
 - **THEN** no second job file is written
 
+### Requirement: One assignment is one job
+The worker SHALL start at most one job per assignment of `agent` to an issue, as recorded in the issue's timeline. A queued job whose assignment already had one SHALL be dropped without booting a guest.
+
+#### Scenario: Another assignee is added after the job
+- **WHEN** a job for an issue has ended, `agent` is still assigned, and an allowed sender assigns a second account
+- **THEN** no guest is started
+
+#### Scenario: Running an issue again
+- **WHEN** an allowed sender removes `agent` from the issue and assigns it again
+- **THEN** a new job starts
+
 ### Requirement: Disposable guest, one at a time
 The role's guest launcher SHALL boot each job's guest from a new qcow2 overlay on the golden image, SHALL refuse to start a second guest while one runs, and SHALL delete the overlay when the guest stops, whether the job succeeded, failed or was killed.
 

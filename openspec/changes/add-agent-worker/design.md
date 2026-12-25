@@ -37,7 +37,7 @@ The role depends on exactly this, and the application repository documents it as
 - **Release asset:** `agent-worker-<version>.pyz` on the repository's releases, a zipapp that needs only the standard library on the host. In the guest it also imports `claude-agent-sdk`, installed there separately. Pinned here as `agent_worker.app.version` + `sha256`, and bumped by Renovate (datasource `forgejo-releases`, or `github-releases` if the releases are published on the mirror). The role installs it to `/opt/agent-worker/<version>/` behind an `/opt/agent-worker/current` symlink, like Prometheus.
 - **Entry points** (subcommands):
   - `enqueue`: the webhook daemon's command
-  - `dispatch`: `agent-worker.service`
+  - `dispatch`: `agent-worker.service`; runs one job per assignment of `agent` (see the trigger below)
   - `attach`: the `agent-attach` forced command
   - `session-server`: run in the guest
 - **Configuration:** `/etc/agent-worker/config.toml`, rendered by the role. It holds the repository keys with their `instructions`, Forgejo's URL, `idle_timeout`, paths, and the launcher's path. Secrets are referenced by path, never inlined.
@@ -55,13 +55,18 @@ Assigning an issue to the account `agent` starts a job. Forgejo posts a signed w
 
 - **A label cannot be the trigger.** Every label change sends `label_updated` with the issue's current labels and no hint which one changed. On an issue that carries the trigger label, any later label change looks the same as adding it and would start the agent again.
 - Assigning sends `assigned` with the account in `issue.assignee`. Renaming the issue, labelling it and unassigning it send other actions. `issue.assignee` is the first assignee, so an issue assigned to someone else first does not start a job: assign it to `agent` alone.
-- Adding a second assignee sends `assigned` once more, with `agent` still first. So the spool file is named after repository and issue, not after the delivery, and `enqueue` does nothing while a job for that issue is queued or running.
+- Adding a second assignee sends `assigned` once more, with `agent` still first. While a job for the issue is queued or running, that changes nothing: the spool file is named after repository and issue, not after the delivery. After the job it would start another one, and the payload cannot tell the two apart.
+- The issue's timeline can (`GET /repos/{owner}/{repo}/issues/{index}/timeline`): each `assignees` entry names the account that was assigned or removed, and when. The token of `agent` can read it. So before it starts a guest, the dispatcher looks up when `agent` was last assigned and drops the job if it has already run one for that assignment. **One assignment is one job.** The hook file still decides who may start a job; this check can only drop one.
 - The signature is in `X-Forgejo-Signature` and, prefixed with `sha256=`, in `X-Hub-Signature-256`. Both verify against the raw body.
 - `agent` has read access only and cannot assign an issue, so it cannot start itself.
 
-At the end the application cannot unassign itself either. To run an issue again, the owner removes the assignment and sets it again.
+At the end the application cannot unassign itself either. To run an issue again, the owner removes `agent` and assigns it again, which is a new entry in the timeline.
 
-**The delivery never leaves the host.** By default Forgejo refuses to call a private address ("webhook can only call allowed HTTP servers"). The role `forgejo` gets the setting for it (`[webhook] ALLOWED_HOST_LIST`). Allowing all of loopback would let anyone who can create a webhook reach Prometheus and every other service on `127.0.0.1` through Forgejo, and read the answers in the delivery log. `agent` administers its own fork, so its token can create one. Therefore the daemon listens on `127.0.0.9:9000`, an address nothing else uses, and Forgejo may call `127.0.0.9/32` and nothing else. A service that listens on every address would still answer there; `ss -ltn` in the verification looks for one.
+**The delivery never leaves the host.** By default Forgejo refuses to call a private address ("webhook can only call allowed HTTP servers"). The role `forgejo` gets the setting for it (`[webhook] ALLOWED_HOST_LIST`). Allowing all of loopback would let anyone who can create a webhook reach Prometheus and every other service on `127.0.0.1` through Forgejo, and read the answers in the delivery log. `agent` administers its own fork, so its token can create one. Therefore the daemon listens on `127.0.0.9:9000`, an address nothing else is bound to, and Forgejo may call `127.0.0.9/32` only.
+
+That keeps Forgejo away from everything bound to `127.0.0.1`: PostgreSQL, Redis, Prometheus, Grafana, Artifact Keeper, Forgejo itself. Services that listen on every address answer on `127.0.0.9` as well: nginx, Postfix, Dovecot and sshd. Those are reachable from the internet anyway, so a webhook gains nothing there, and nginx's catch-all server refuses a request that names no vhost. The one that is not public is the job cache of the Forgejo runner (`add-forgejo-runners`), which offers no setting for its address. Every job on the runner can reach it already, so a webhook adds nothing new. A webhook that does name one, for example `status.<domain>`, still resolves to an address that is not on the list. The rule to keep is that no other service meant for the host alone listens on every address.
+
+The setting replaces Forgejo's default (`external`), so webhooks to public hosts are refused as well. That is intended: nothing here uses one. If one is needed later, the value becomes `external,127.0.0.9/32`.
 
 Alternatives considered:
 - *A label*, see above.

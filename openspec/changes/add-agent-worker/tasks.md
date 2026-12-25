@@ -78,10 +78,11 @@
 - [ ] 8.1 Deploy to the lab with `accel: tcg` and a scratch repository on the lab Forgejo. Assign an issue whose prompt forces a question to `agent`, answer it from a phone SSH client through `agent-attach`, and let the agent finish. Done when:
   - a pull request from the fork appears, and its workflow run waits for approval
   - the issue carries the application's comments
-  - labelling and renaming the issue started no second job
+  - labelling and renaming the issue started no second job, and neither did adding a second assignee after the job ended
+  - removing `agent` and assigning it again did start one
   - the guest's overlay is gone
   - the squid log shows only allowed hosts
-- [ ] 8.2 Deploy to `carcosa`. Check that an unsigned `curl` to the daemon is rejected and that `ss -ltn` shows no other service answering on `127.0.0.9`. Run one real issue end to end on a listed repository. Done when the pull request exists, its CI waits for approval, `SystemdUnitFailed` stays quiet, and no production load alert fired during the job.
+- [ ] 8.2 Deploy to `carcosa`. Check that an unsigned `curl` to the daemon is rejected, that only the daemon is bound to `127.0.0.9` in `ss -ltn`, and that the only services listening on every address are nginx, Postfix, Dovecot, sshd and the runner's job cache. Run one real issue end to end on a listed repository. Done when the pull request exists, its CI waits for approval, `SystemdUnitFailed` stays quiet, and no production load alert fired during the job.
 - [ ] 8.3 Run `invoke lint`, `invoke test-static` and `invoke test` on the final state.
 
 ## Workflow follow-up

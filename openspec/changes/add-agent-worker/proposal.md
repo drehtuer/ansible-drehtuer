@@ -37,7 +37,7 @@ The worker's application lives in its own repository, `agent-worker`, because th
   Files are shared through default ACLs, not group membership.
 - **The agent works from a fork.** The Forgejo account `agent` has read access to a listed repository and pushes to its own fork. Its pull request therefore starts no CI until the owner approves the run, and an approved run gets no secret. The account cannot push to the repository, merge or assign issues there.
 - **Credentials:** the webhook secret, the Forgejo token of `agent` and the initial Claude subscription token are vault-encrypted per environment and deployed `0600`. The Forgejo token is limited to the listed repositories and their forks, and stays on the host. The Claude token is seeded only (`force: false`), so a renewal from the phone survives later deploys. Nothing secret goes into the golden image. A pinned Claude Code on the host serves the application's `renew-token`.
-- **Forgejo may send webhooks to that one address** and to nothing else on the host. By default it refuses private addresses.
+- **Forgejo may send webhooks to that one address only.** By default it refuses private addresses and allows public ones; afterwards it refuses public ones too, which nothing here uses.
 
 ## Capabilities
 
