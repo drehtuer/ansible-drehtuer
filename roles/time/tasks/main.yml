@@ -53,4 +53,4 @@
   ansible.builtin.file:
     path: /tmp/security-gate-test
     state: touch
-    mode: "0644"  # NOSONAR
+    mode: "0644"
