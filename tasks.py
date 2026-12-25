@@ -1039,6 +1039,7 @@ def antora_nav(
         "specs.adoc",
         "changes.adoc",
         "HOST-SETUP.adoc",
+        "RUNBOOK.adoc",
         "BACKUP.adoc",
         "DATABASE.adoc",
         "FORGEJO.adoc",
