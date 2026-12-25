@@ -51,6 +51,29 @@
     home: "{{ artifact_keeper.data_dir }}"
     create_home: false
 
+- name: Check which release is installed
+  # The binary has no --version, so the link names it.
+  ansible.builtin.stat:
+    path: "{{ artifact_keeper.install_dir }}/current"
+  register: artifact_keeper_current
+
+- name: Note the installed release
+  ansible.builtin.set_fact:
+    artifact_keeper_installed: >-
+      {{ (artifact_keeper_current.stat.lnk_source | default('')) | basename }}
+
+- name: Refuse to downgrade Artifact Keeper
+  # Its migrations only go forward.
+  ansible.builtin.assert:
+    that:
+      - artifact_keeper.version is version(artifact_keeper_installed, '>=')
+    fail_msg: >-
+      Artifact Keeper {{ artifact_keeper_installed }} is installed,
+      newer than the pinned {{ artifact_keeper.version }}. The database
+      cannot go back. Nothing was changed.
+    quiet: true
+  when: artifact_keeper_installed | length > 0
+
 - name: Create the Artifact Keeper directories
   ansible.builtin.file:
     path: "{{ item.path }}"
@@ -92,29 +115,6 @@
       {{ artifact_keeper_arch_map[ansible_facts['architecture']] }}
     artifact_keeper_release_dir: >-
       {{ artifact_keeper.install_dir }}/{{ artifact_keeper.version }}
-
-- name: Check which release is installed
-  # The binary has no --version, so the link names it.
-  ansible.builtin.stat:
-    path: "{{ artifact_keeper.install_dir }}/current"
-  register: artifact_keeper_current
-
-- name: Note the installed release
-  ansible.builtin.set_fact:
-    artifact_keeper_installed: >-
-      {{ (artifact_keeper_current.stat.lnk_source | default('')) | basename }}
-
-- name: Refuse to downgrade Artifact Keeper
-  # Its migrations only go forward.
-  ansible.builtin.assert:
-    that:
-      - artifact_keeper.version is version(artifact_keeper_installed, '>=')
-    fail_msg: >-
-      Artifact Keeper {{ artifact_keeper_installed }} is installed,
-      newer than the pinned {{ artifact_keeper.version }}. The database
-      cannot go back. Nothing was changed.
-    quiet: true
-  when: artifact_keeper_installed | length > 0
 
 - name: Check whether this release is already unpacked
   ansible.builtin.stat:

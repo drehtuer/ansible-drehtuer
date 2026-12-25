@@ -5,8 +5,9 @@ artifact_keeper_arch_map:
   x86_64: amd64
   aarch64: arm64
 
-artifact_keeper_api: >-
-  http://{{ artifact_keeper.listen_address }}:{{ artifact_keeper.port }}/api/v1
+# Always loopback, whatever listen_address says: the role sends the
+# administrator's password here without TLS.
+artifact_keeper_api: "http://127.0.0.1:{{ artifact_keeper.port }}/api/v1"
 
 # The repositories, the same on every host. Not in the inventory: the
 # clients' settings and roles/backup know these names.

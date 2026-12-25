@@ -11,7 +11,7 @@
 - [x] 2.1 Create `roles/artifact_keeper` (`defaults/main.yml`, `meta/argument_specs.yml`, `tasks/main.yml`, `handlers/main.yml`, `templates/`). Pin `artifact_keeper.version` with a `# renovate:` comment and per-architecture `checksums`, in the role defaults and in every inventory copy (`group_vars/production`, `group_vars/testlab`, `inventories/test`). Verify `invoke lint` passes.
 - [x] 2.2 Add the Artifact Keeper entry to `UPSTREAM` in `tests/check_pins.py`, reading the release's `.sha256` files. Verify `invoke check-pins` passes for the pin and fails for a deliberately wrong checksum.
 - [x] 2.3 Download and verify the tarball, install the binary, and create the service user and `/var/lib/artifact-keeper`. Verify that a wrong checksum fails the run before the installed binary changes (`invoke run-playbook --playbook=playbooks/artifact_keeper.yml --hosts=testlab_vm`).
-- [ ] 2.4 Template the systemd unit and a `0600` environment file written by a `no_log` task:
+- [x] 2.4 Template the systemd unit and a `0600` environment file written by a `no_log` task:
   - `BIND_ADDRESS`, `GRPC_BIND_IP` and `METRICS_BIND_IP` on `127.0.0.1`, with `METRICS_PORT` set and ports clear of 8080, 3000 and the monitoring ports;
   - `DATABASE_URL`, `JWT_SECRET` and the admin password from the vault;
   - no `OPENSEARCH_URL`.
@@ -39,9 +39,9 @@
 ## 4. Repositories, lifecycle, backup and monitoring
 
 - [x] 4.1 Create the remote, hosted and virtual repositories through the REST API, idempotently, as listed in `design.md`. Verify that a second run reports no change.
-- [ ] 4.2 Assign a `no_downloads_days` policy of `artifact_keeper.cache.max_idle_days` (180) to each remote repository by name. Fail the run if any global policy exists, or any policy is assigned to a hosted repository. Verify with the lifecycle preview that only remote entries match.
+- [x] 4.2 Assign a `no_downloads_days` policy of `artifact_keeper.cache.max_idle_days` (180) to each remote repository by name. Fail the run if any global policy exists, or any policy is assigned to a hosted repository. Verify with the lifecycle preview that only remote entries match.
 - [x] 4.3 Add the hosted storage to `backup.paths` and the remote storage to `backup.excludes`, using the layout from task 1.1, in every inventory copy. Verify on `yuggoth`: a snapshot contains a hosted package and no cached one.
-- [ ] 4.4 Add the opt-in `artifact_keeper` scrape job to `roles/monitoring`. Verify the target is up, and that `ServiceExporterDown` fires when the service is stopped for more than 10 minutes on the lab.
+- [x] 4.4 Add the opt-in `artifact_keeper` scrape job to `roles/monitoring`. Verify the target is up, and that `ServiceExporterDown` fires when the service is stopped for more than 10 minutes on the lab.
 - [x] 4.5 Document the service, its names, the restore of a hosted package and the upgrade procedure in `doc/` (AsciiDoc). Verify `invoke docs` renders it without warnings.
 
 ## 5. Clients
