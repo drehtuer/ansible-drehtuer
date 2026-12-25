@@ -33,6 +33,7 @@ The local restic repository (`/var/backups/restic`) holds everything in `backup.
 ## Risks / Trade-offs
 
 - A host credential that can write can usually delete → prefer a target with append-only keys, or document the gap as `doc/BACKUP.adoc` already does.
+- The tier is about 9 GB today, 5.7 GB of it `/home/drehtuer/satisfactory-server`: just below the 10 GB alert before any history is kept. Without that directory it is about 3.3 GB → decide first whether it belongs in the off-site copy.
 - rclone token expiry is silent → the staleness alert on the off-site copy is what catches it.
 - The tier grows with mail → the size metric and 10 GB alert.
 

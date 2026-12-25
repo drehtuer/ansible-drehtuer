@@ -2,7 +2,7 @@
 
 ## Why
 
-`roles/backup` keeps one restic repository on `carcosa`'s own disk. That answers a bad upgrade and a mistaken deletion, but not loss of the host: the repository goes with the disk. Nextcloud's ~104 GB is deliberately left to the sync clients, but the small tier — the database dumps, `/home` (the Maildirs), and the secrets generated on the host that this repository does not hold (DKIM keys, `/etc/letsencrypt`, Nextcloud's `config/`) — has no copy anywhere else, and was always meant to have one. The deploy stamp that once shared this item is done (`roles/deploy_stamp`); only the off-site copy remains.
+`roles/backup` keeps one restic repository on `carcosa`'s own disk. That answers a bad upgrade and a mistaken deletion, but not loss of the host: the repository goes with the disk. Nextcloud's data directory (334 GB) is deliberately left to the sync clients, but the small tier — the database dumps, `/home` (the Maildirs), and the secrets generated on the host that this repository does not hold (DKIM keys, `/etc/letsencrypt`, Nextcloud's `config/`) — has no copy anywhere else, and was always meant to have one. The deploy stamp that once shared this item is done (`roles/deploy_stamp`); only the off-site copy remains.
 
 ## What Changes
 

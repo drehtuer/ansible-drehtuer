@@ -53,7 +53,7 @@ Four failure modes, because they need different answers and a design that confla
 
 | `/home/*` — including the Maildirs at `~/.mail`
 | local + off-site
-| User data, and mail as a side effect of where mail lives. Small today; that is not a reason to exclude it.
+| User data, and mail as a side effect of where mail lives. 8.8 GB in December 2026: 5.7 GB a game server's directory, 3.1 GB mail.
 
 | Host-generated secrets the repo does not hold
 | local + off-site
@@ -63,7 +63,7 @@ Four failure modes, because they need different answers and a design that confla
 | local + off-site
 | Which state of this repository the host was actually running. See <<deploy-stamp,The deploy stamp>>.
 
-| `/var/www/nextcloud/data` (104 GB)
+| `/var/www/nextcloud/data` (334 GB in December 2026)
 | local only
 | Bad-upgrade protection. The off-site copy is the sync clients.
 
@@ -125,7 +125,7 @@ Each of these narrows the scope, and each is a trade rather than a free win. The
 [#nextcloud-clients]
 === Nextcloud is restored from the clients, not from a backup
 
-The desktop clients hold a current copy of the synced files, so the 104 GB does not need an off-site home. That is what makes this whole design fit inside free storage.
+The desktop clients hold a current copy of the synced files, so Nextcloud's data directory does not need an off-site home. That is what makes this whole design fit inside free storage.
 
 **What that covers and what it does not** is the part worth being precise about, because "the clients have it" is true of the file *content* and of almost nothing else:
 
@@ -177,7 +177,7 @@ RSpamd's log is a separate small note: it keeps four daily generations, and the 
 
 === Mail is backed up, although the clients hold it too
 
-The reasoning that excuses Nextcloud's 104 GB does not transfer, for two reasons. Mail is small enough that the argument is not needed — it fits in the off-site tier with room to spare. And an IMAP client's local store is a cache whose completeness nobody has verified, where a Nextcloud sync client's folder is a stated invariant.
+The reasoning that excuses Nextcloud's files does not transfer, for two reasons. Mail is small enough that the argument is not needed — at 3.1 GB it fits in the off-site tier. And an IMAP client's local store is a cache whose completeness nobody has verified, where a Nextcloud sync client's folder is a stated invariant.
 
 It also falls out of backing up `/home/*` at all, since `imap.conf.maildir` is `~/.mail`. Excluding it would take deliberate effort and buy nothing.
 
@@ -246,7 +246,7 @@ Rejected, with reasons, so this is not researched twice:
 
 **GitHub is not a candidate** and was ruled out on three independent grounds: their Acceptable Use Policy forbids using it as file storage or a backup service, files above 100 MB are refused outright, and this repository is public.
 
-**Set a review trigger rather than discovering the ceiling.** The off-site tier grows with mail. When it passes roughly 10 GB, the free tier is no longer the right answer and paid object storage (a Hetzner Storage Box at ~€4/month, or Backblaze B2 at ~$6/TB/month, which restic addresses natively without rclone) becomes the cheaper option than re-scoping. That threshold belongs in the monitoring below, not in someone's memory.
+**Set a review trigger rather than discovering the ceiling.** The off-site tier grows with mail, and at about 9 GB in December 2026 it starts just below the trigger; without the game server's directory in `/home` it is about 3.3 GB. When it passes roughly 10 GB, the free tier is no longer the right answer and paid object storage (a Hetzner Storage Box at ~€4/month, or Backblaze B2 at ~$6/TB/month, which restic addresses natively without rclone) becomes the cheaper option than re-scoping. That threshold belongs in the monitoring below, not in someone's memory.
 
 === `nyarlathotep` as a third copy — considered, not chosen
 
@@ -272,7 +272,7 @@ No credential is involved. The dumps run as the system user `postgres` over the 
 
 * `restic forget --prune` runs **after** a successful backup, never before, so a failed run cannot prune the last good snapshot.
 * Retention counts all scheduled snapshots of the host together (`--group-by host --tag scheduled`). restic's default counts each distinct set of paths separately, so every change to `backup.paths` would leave the older snapshots behind for good. A snapshot taken by hand does not carry the tag and stays until it is removed by hand.
-* Retention differs by tier: the local tier can afford a long tail on 3.4 TB of free disk; the off-site tier is bounded by 15 GB and needs a policy that keeps it there.
+* Retention differs by tier: the local tier can afford a long tail on 2.7 TB of free disk; the off-site tier is bounded by 15 GB and needs a policy that keeps it there.
 * `restic check` weekly, and `restic check --read-data-subset` on a slower cycle. **Bit rot on storage you do not own is silent by construction**, and a repository that fails only at restore time is the worst possible time to find out.
 
 [#proving]
@@ -343,7 +343,7 @@ Compared between the two guests, and identical: Nextcloud's `instanceid`, `secre
 
 **Time.** The playbooks took 10 minutes on the first guest and 25 on the second. The difference is `/etc/nginx/dhparam.pem`: generating it took about one minute once and over ten the other time, since the search is random. Restoring one path or one database took at most three seconds.
 
-**What it does not show.** The lab held 140 MiB, so the time for `carcosa`'s 100 GB is unknown. The lab's certificate came from a CA of its own, which had to be trusted again by hand; a real host has no such step. DNS, the Valheim world and a host under a different name were not part of it.
+**What it does not show.** The lab held 140 MiB, so the time for `carcosa`'s 336 GiB is unknown. The lab's certificate came from a CA of its own, which had to be trusted again by hand; a real host has no such step. DNS, the Valheim world and a host under a different name were not part of it.
 
 [#key-management]
 == Key management
@@ -358,6 +358,6 @@ Compared between the two guests, and identical: Nextcloud's `instanceid`, `secre
 == What this deliberately does not cover
 
 * **Compromise with propagation.** An attacker on `carcosa` holds the credentials that reach the off-site copy, and a deletion or encryption of Nextcloud's data propagates to every sync client by design. The local snapshots are on the same machine. Closing this needs either append-only remote storage (a B2 application key without `deleteFiles`, or object lock) or the pull model described under `nyarlathotep` — neither is chosen here, and the gap is real.
-* **The 104 GB has no off-site copy** other than the sync clients, which is a deliberate decision and not an accident. Its limits are set out under <<nextcloud-clients,the Nextcloud decision above>>; the ones that matter are versions, trash, and any folder a user does not fully sync.
+* **Nextcloud's data has no off-site copy** other than the sync clients, which is a deliberate decision and not an accident. Its limits are set out under <<nextcloud-clients,the Nextcloud decision above>>; the ones that matter are versions, trash, and any folder a user does not fully sync.
 * **No restore at `carcosa`'s size has been performed.** The order is <<rehearsal,rehearsed on the lab>> with little data.
 * **The host prerequisites are still undocumented** — base image, disk layout, and the bootstrap access needed before Ansible can connect. That gap is already recorded as the `document-production-host-prerequisites` change, and a restore runs straight into it.

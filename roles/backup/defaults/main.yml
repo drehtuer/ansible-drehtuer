@@ -38,14 +38,14 @@ backup:  # noqa: var-naming[no-role-prefix] - one dict per role
 
   nextcloud:
     # Maintenance mode is held around the database dump and nothing
-    # else. Holding it across a walk of 104 GB would take the instance
-    # off the air for the length of the backup, and the file data does
+    # else. Holding it across a walk of all the files would take the
+    # instance off the air for the length of the backup, and the file data does
     # not need it: Nextcloud writes uploads to a temporary name and
     # moves them into place.
     enabled: true
     path: /var/www/nextcloud
 
-  # What goes into the snapshot. The 104 GB data directory is here
+  # What goes into the snapshot. Nextcloud's data directory is here
   # deliberately - this tier is what makes a bad upgrade recoverable -
   # while its off-site copy is the sync clients rather than storage
   # this role writes to.
