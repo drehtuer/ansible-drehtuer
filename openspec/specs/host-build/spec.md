@@ -93,7 +93,7 @@ Each individual playbook with an ordering prerequisite SHALL state it in its hea
 - **THEN** unbound is already answering on loopback
 
 ### Requirement: The database precedes Nextcloud and the backup
-`database` SHALL run before `cloud`, because Nextcloud's file locking uses the shared Redis and an unreachable Redis makes Nextcloud return errors rather than degrade, and before `backup`, which dumps what MariaDB holds.
+`database` SHALL run before `cloud`, because Nextcloud's file locking uses the shared Redis and an unreachable Redis makes Nextcloud return errors rather than degrade, and because Nextcloud's database lives in the shared PostgreSQL; and before `backup`, which dumps what PostgreSQL holds.
 
 #### Scenario: Ordering in site.yml
 - **WHEN** `site.yml` runs

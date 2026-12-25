@@ -8,7 +8,7 @@ PostgreSQL (5432) and Redis (6379) SHALL NOT be reachable from any other host. E
 - **THEN** the connection does not reach the service
 
 #### Scenario: MariaDB gone
-- **WHEN** the role has converged after this change
+- **WHEN** the role has converged
 - **THEN** no `mariadb-server` package is installed and nothing listens on port 3306
 
 ## ADDED Requirements
