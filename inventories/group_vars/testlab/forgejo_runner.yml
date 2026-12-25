@@ -1,0 +1,47 @@
+# The Forgejo runner on the lab guests, vaulted with a secret of its
+# own. `insecure` because the lab's certificate is self-signed
+# (lab.sh seed-certs). The dict repeats every key of
+# roles/forgejo_runner's defaults because an inventory dict replaces the
+# role default whole (openspec/specs/inventory/spec.md).
+forgejo_runner:
+  # renovate: datasource=gitea-releases depName=forgejo/runner
+  version: "13.3.0"
+  checksums:
+    amd64: 29c95bf65db9444abdd08851c46c26fd81fc6849033d2b055cadcedb1014c5de
+    arm64: ab81eb1bf3e473b7c18be44810e1ff4d73467f93d181754dcab20bd495152a6d
+  binary: /usr/local/bin/forgejo-runner
+  user: runner
+  group: runner
+  home: /var/lib/forgejo-runner
+  config_dir: /etc/forgejo-runner
+  subids:
+    start: 1000000
+    count: 65536
+  url: "https://{{ forgejo.subdomain }}.{{ domain }}/"
+  insecure: true
+  name: "{{ inventory_hostname }}"
+  secret: !vault |
+    $ANSIBLE_VAULT;1.1;AES256
+    62366637393363626333303937643838353761376630663833333934613164383262343166366530
+    3733326366613561353432633962663536396163313935350a393666633933633435346430623532
+    35353631326238303666333663656265656161326161613261326162366662363036343537643862
+    3839613564353961630a333637366634396361636130316337613933366339613033333631636166
+    62373333346337353330393036383239306239656236356231383566653631323662623338613430
+    6133336431633435393061343637643934623231306537643063
+  labels:
+    - build
+    - claude
+  job_image:
+    image: ghcr.io/drehtuer/ansible
+    tag: latest
+    digest: >-
+      sha256:89e94ead673cb4bd91133f7a75acd17364c1925922f984cf7842a409ecabfb4c
+  capacity: 2
+  limits:
+    memory_max: 2G
+    memory_swap_max: "0"
+    cpu_quota: 300%
+  cache:
+    host: "{{ wireguard.server.ip4 }}"
+    port: 8098
+    proxy_port: 8099

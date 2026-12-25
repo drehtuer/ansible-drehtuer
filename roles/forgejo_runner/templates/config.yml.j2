@@ -1,0 +1,49 @@
+{{ ansible_managed | comment }}
+log:
+  level: info
+  job_level: info
+
+runner:
+  capacity: {{ forgejo_runner.capacity }}
+  timeout: 3h
+  # How long a stop waits for running jobs. Kept below the two minutes
+  # systemd gives the whole user manager at shutdown.
+  shutdown_timeout: 60s
+  insecure: {{ forgejo_runner.insecure | bool | lower }}
+  # Every label runs its jobs in a container. None maps to `host`.
+  labels:
+{% for label in forgejo_runner.labels %}
+    - "{{ label }}:docker://{{ forgejo_runner.job_image.image }}@{{ forgejo_runner.job_image.digest }}"
+{% endfor %}
+
+cache:
+  enabled: true
+  port: {{ forgejo_runner.cache.port }}
+  proxy_port: {{ forgejo_runner.cache.proxy_port }}
+  # The address jobs are told, not the one bound: both ports listen on
+  # every address, and the firewall keeps everyone but local jobs out.
+  host: "{{ forgejo_runner.cache.host }}"
+
+container:
+  # One network per job.
+  network: ""
+  enable_ipv6: true
+  privileged: false
+  # Podman's own default, spelled out. A job that sets
+  # `container.options` makes the runner send a limit of 0, which Docker
+  # takes as "none" and Podman as "no processes at all": every command
+  # in the job then fails to fork.
+  options: --pids-limit=2048
+  # No host path may be mounted, whatever a workflow asks for.
+  valid_volumes: []
+  # "-" means: use DOCKER_HOST from the unit, and give jobs no engine
+  # socket. Naming the socket here instead would mount it into every
+  # job.
+  docker_host: "-"
+
+server:
+  connections:
+    forgejo:
+      url: {{ forgejo_runner.url }}
+      uuid: {{ forgejo_runner_uuid }}
+      token_url: file:{{ forgejo_runner.config_dir }}/token
