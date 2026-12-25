@@ -335,7 +335,7 @@
         checksum: "sha256:{{ cloud.nextcloud.checksum }}"
         owner: root
         group: root
-        mode: "0644"
+        mode: "0644"  # NOSONAR
 
     - name: Extract the new release over the old one
       # Over the top, removing nothing. The tarball contains no `data/`

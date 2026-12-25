@@ -1,0 +1,34 @@
+- name: Bad download
+  ansible.builtin.get_url:
+    url: https://example.org/file
+    # ruleid: certificate-check-off
+    validate_certs: false
+- name: Bad request, with the other spelling
+  ansible.builtin.uri:
+    url: https://example.org/file
+    # ruleid: certificate-check-off
+    validate_certs: no  # yamllint disable-line rule:truthy
+- name: Good download
+  ansible.builtin.get_url:
+    url: https://example.org/file
+    # ok: certificate-check-off
+    validate_certs: true
+- name: Bad packages
+  ansible.builtin.apt:
+    name: example
+    # ruleid: unsigned-package-allowed
+    allow_unauthenticated: true
+- name: Bad packages, by force
+  ansible.builtin.apt:
+    name: example
+    # ruleid: unsigned-package-allowed
+    force: true
+- name: Good packages
+  ansible.builtin.apt:
+    name: example
+    # ok: unsigned-package-allowed
+    install_recommends: false
+- name: Another module's force
+  ansible.builtin.copy:
+    # ok: unsigned-package-allowed
+    force: true

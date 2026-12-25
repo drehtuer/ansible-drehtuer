@@ -106,7 +106,7 @@ The same checks, the security checks of `lint-security` included, SHALL run thro
 - **THEN** the hook re-executes itself in the Dev Container and lints the staged files there
 
 #### Scenario: Staged role task with a finding
-- **WHEN** a staged role task contains a Checkov or Opengrep finding
+- **WHEN** a staged role task contains an Opengrep finding
 - **THEN** the hook rejects the commit, as CI would reject the pull request
 
 ### Requirement: Shell script selection

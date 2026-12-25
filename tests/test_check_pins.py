@@ -35,7 +35,8 @@ other: {OLD}
 
 def fake(version: str) -> tuple[str, dict[str, str]]:
     """Stand in for an upstream checksum file."""
-    assert version == "2.0.0"
+    if version != "2.0.0":
+        raise AssertionError(f"unexpected version {version}")
     return "https://example.invalid", {"checksums.amd64": NEW_A, "checksums.arm64": NEW_B}
 
 

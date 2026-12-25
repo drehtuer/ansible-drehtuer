@@ -144,6 +144,13 @@ for file in "${staged[@]}"; do
   [[ -f ${file} ]] && present+=("${file}")
 done
 if ((${#present[@]})); then
+  # opengrep is in the Dev Container's image, not in uv.lock.
+  if command -v opengrep > /dev/null; then
+    run_linter tests/lint-opengrep.sh "${present[@]}"
+  else
+    printf 'pre-commit: opengrep not found, recreate the Dev Container\n' >&2
+    status=1
+  fi
   run_linter prek run --files "${present[@]}"
 fi
 

@@ -1,0 +1,14 @@
+bad:
+  # ruleid: world-accessible-mode-not-reviewed
+  - mode: "0644"
+  # ruleid: world-accessible-mode-not-reviewed
+  - {path: /srv, mode: "0755"}
+  # ruleid: world-accessible-mode-not-reviewed
+  - mode: "0777"
+good:
+  # ok: world-accessible-mode-not-reviewed
+  - mode: "0644"  # NOSONAR
+  # ok: world-accessible-mode-not-reviewed
+  - mode: "0640"
+  # ok: world-accessible-mode-not-reviewed
+  - mode: "{{ item.mode }}"

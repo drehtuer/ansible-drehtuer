@@ -31,7 +31,7 @@
     dest: /etc/hosts
     owner: root
     group: root
-    mode: "0644"
+    mode: "0644"  # NOSONAR
   tags:
     - hosts
 - name: Generate locales

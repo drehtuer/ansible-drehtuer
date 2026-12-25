@@ -1,0 +1,12 @@
+rules:
+  - id: world-accessible-mode-not-reviewed
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      This mode lets every user on the host at the file. Check that it
+      holds no credential, then mark the line with `# NOSONAR`.
+    # The last octal digit is not 0. Commented-out tasks are left alone.
+    pattern-regex: >-
+      (?m)^(?!\s*#)(?!.*NOSONAR).*\bmode:\s*["']?[0-7]?[0-7]{2}[1-7]\b.*$
+    paths:
+      include: ["*.yml", "*.yaml", "/tests/opengrep/"]

@@ -1,0 +1,28 @@
+rules:
+  - id: certificate-check-off
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      Without the certificate check, anyone on the way can answer for
+      the server.
+    pattern-either:
+      - pattern: "validate_certs: false"
+      - pattern: "sslverify: false"
+
+  - id: unsigned-package-allowed
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      apt would install packages whose signature is missing or wrong.
+      `force` turns the signature check off as well.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              ansible.builtin.apt:
+                ...
+          - pattern-inside: |
+              apt:
+                ...
+      - pattern-either:
+          - pattern: "allow_unauthenticated: true"
+          - pattern: "force: true"
