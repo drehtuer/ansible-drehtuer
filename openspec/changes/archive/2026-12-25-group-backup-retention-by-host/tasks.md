@@ -13,5 +13,7 @@
   - The old script left 23 scheduled snapshots, 18 of them in the frozen group, and a second run removed none. The first run of the new one brought them to 20, as its dry run had said.
   - The path set was changed by moving `/etc/letsencrypt` away for the second run, not by adding a path. Afterwards the dry run reported one group and nothing to remove.
   - Both untagged snapshots were kept, and `restic check` found no error.
-- [ ] 2.2 On `carcosa`, repeat the dry run and have the owner agree to the list of snapshots it removes
-- [ ] 2.3 Deploy `playbooks/backup.yml` to `carcosa` (`--hosts=production`) and run `backup.service`: it succeeds, `restic snapshots` shows exactly the snapshots the dry run kept plus the new one, less any the new one displaces, and `restic check` finds no error
+- [x] 2.2 On `carcosa`, repeat the dry run and have the owner agree to the list of snapshots it removes
+- [x] 2.3 Deploy `playbooks/backup.yml` to `carcosa` (`--hosts=production`) and run `backup.service`: it succeeds, `restic snapshots` shows exactly the snapshots the dry run kept plus the new one, less any the new one displaces, and `restic check` finds no error
+  - Verified 2026-12-25: the dry run right before the deploy listed the 22 snapshots the owner had agreed to. The run removed those and that day's earlier snapshot, which the new one replaced, and kept 24. `restic check` found no error, and `invoke check-drift` reports no change.
+  - Pruning freed 9.5 MiB, not the 0.7 GiB estimated from the dry run: restic leaves some unused data in packs that are otherwise in use.
