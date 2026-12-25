@@ -1,6 +1,6 @@
 ## Purpose
 
-Deploys and confines the agent worker on the host. The worker is an application maintained in its own repository: it turns a labelled GitHub issue into a Claude Code session, steered from a phone, whose result returns as a pull request. This capability covers what the host guarantees around it: the trigger, the disposable guest and its egress, the accounts and credentials, and the GitHub-side guards.
+Deploys and confines the agent worker on the host. The worker is an application maintained in its own repository: it turns a Forgejo issue assigned to the account `agent` into a Claude Code session, steered from a phone, whose result returns as a pull request. This capability covers what the host guarantees around it: the trigger, the disposable guest and its egress, the accounts and credentials, and what the agent's Forgejo account can reach.
 
 ## ADDED Requirements
 
@@ -15,20 +15,12 @@ The role SHALL install the agent worker application from the release named by `a
 - **WHEN** the downloaded release does not match `sha256`
 - **THEN** the run fails before anything is installed
 
-### Requirement: Webhook endpoint per served domain
-The role SHALL install an nginx vhost answering `<agent_worker.subdomain>.<domain>` for every entry in `http.domains` on HTTPS (IPv4 and IPv6), proxying only `agent_worker.webhook.path` to the webhook daemon on `127.0.0.1` and answering 404 for every other path. The subdomain SHALL also be listed in `http.letsencrypt.subdomains`.
-
-#### Scenario: Delivery path
-- **WHEN** GitHub posts to `https://agent.<domain>/<webhook.path>`
-- **THEN** the request reaches the loopback webhook daemon
-
-#### Scenario: Any other path
-- **WHEN** a client requests `/` or any other path on the vhost
-- **THEN** nginx answers 404 without contacting the daemon
+### Requirement: The trigger stays on the host
+The webhook daemon SHALL listen only on `agent_worker.webhook.listen_address`, a loopback address no other service is bound to. The role SHALL install no nginx vhost, DNS name or firewall rule for it.
 
 #### Scenario: Daemon not exposed
 - **WHEN** `ss -ltn` runs on the host
-- **THEN** the webhook daemon's port is bound to `127.0.0.1` only and `roles/firewall` opens no port for it
+- **THEN** the daemon's port is bound to that loopback address only
 
 ### Requirement: Signature checked first
 A delivery SHALL be acted on only when its `X-Hub-Signature-256` header is a valid HMAC-SHA256 of the raw body under the vault-encrypted webhook secret. A delivery with a missing or wrong signature SHALL be rejected without queueing anything and without its payload being logged.
@@ -38,26 +30,41 @@ A delivery SHALL be acted on only when its `X-Hub-Signature-256` header is a val
 - **THEN** it is rejected and no job file is written
 
 ### Requirement: Only allowed senders on listed repositories start a job
-A signed delivery SHALL queue a job only when it is an `issues` event with action `labeled`, the label is `agent_worker.trigger_label`, `sender.login` is in `agent_worker.allowed_senders`, and the repository is in `agent_worker.repositories`. Every other signed delivery SHALL be acknowledged and dropped.
+A signed delivery SHALL queue a job only when it is an `issues` event with action `assigned`, `issue.assignee.login` is `agent_worker.forgejo_user`, `sender.login` is in `agent_worker.allowed_senders`, and the repository is in `agent_worker.repositories`. Every other signed delivery SHALL be acknowledged and dropped.
 
-#### Scenario: Owner labels an issue
-- **WHEN** an allowed sender adds the trigger label to an issue in a listed repository
+#### Scenario: Owner assigns an issue to the agent
+- **WHEN** an allowed sender assigns an issue in a listed repository to `agent`
 - **THEN** one job file is written for that issue
 
-#### Scenario: Someone else labels an issue
-- **WHEN** a user not in `allowed_senders` adds the trigger label
+#### Scenario: Someone else assigns it
+- **WHEN** an account not in `allowed_senders` assigns an issue to `agent`
 - **THEN** no job file is written
 
-#### Scenario: Other events
-- **WHEN** a signed `issue_comment`, `pull_request` or `push` delivery arrives
+#### Scenario: Assigned to someone else
+- **WHEN** an allowed sender assigns an issue to another account
+- **THEN** no job file is written
+
+#### Scenario: Other changes to the issue
+- **WHEN** an issue already assigned to `agent` is renamed, labelled, commented on or unassigned
 - **THEN** no job file is written
 
 ### Requirement: The webhook only queues
-Accepting a delivery SHALL do nothing but write one job file named after the delivery id to the spool directory. The webhook daemon SHALL run as its own unprivileged account with no access to the GitHub App key, the Claude token, `/dev/kvm` or the run directories.
+Accepting a delivery SHALL do nothing but write one job file, named after the repository and the issue number, to the spool directory. The file SHALL stay until the job has ended. The webhook daemon SHALL run as its own unprivileged account with no access to the Forgejo token, the Claude token, `/dev/kvm` or the run directories.
 
-#### Scenario: Redelivery
-- **WHEN** GitHub redelivers a delivery that is already spooled
+#### Scenario: Second delivery for the same issue
+- **WHEN** a delivery for an issue is accepted while a job for that issue is queued or running
 - **THEN** no second job file is written
+
+### Requirement: One assignment is one job
+The worker SHALL start at most one job per assignment of `agent` to an issue, as recorded in the issue's timeline. A queued job whose assignment already had one SHALL be dropped without booting a guest.
+
+#### Scenario: Another assignee is added after the job
+- **WHEN** a job for an issue has ended, `agent` is still assigned, and an allowed sender assigns a second account
+- **THEN** no guest is started
+
+#### Scenario: Running an issue again
+- **WHEN** an allowed sender removes `agent` from the issue and assigns it again
+- **THEN** a new job starts
 
 ### Requirement: Disposable guest, one at a time
 The role's guest launcher SHALL boot each job's guest from a new qcow2 overlay on the golden image, SHALL refuse to start a second guest while one runs, and SHALL delete the overlay when the guest stops, whether the job succeeded, failed or was killed.
@@ -119,7 +126,7 @@ The role SHALL build the golden image from the Ubuntu cloud image pinned by URL 
 - **THEN** the second run builds no image
 
 #### Scenario: No secret in the image
-- **WHEN** the golden image is searched for the Claude token, the App key and the webhook secret
+- **WHEN** the golden image is searched for the Claude token, the Forgejo token and the webhook secret
 - **THEN** none is found
 
 ### Requirement: Clients connect through a restricted account
@@ -133,23 +140,27 @@ Clients SHALL reach sessions only by SSH to the host's WireGuard address as `age
 - **WHEN** a connection with the `agent-attach` key comes from an address outside the WireGuard ranges
 - **THEN** the key is not accepted
 
-### Requirement: No GitHub credential reaches the guest
-The GitHub App key SHALL be readable only by `agent-worker` on the host. The role SHALL place no GitHub credential in the golden image, the guest's seed or anything the guest can mount.
+### Requirement: No Forgejo credential reaches the guest
+The Forgejo token of `agent` SHALL be readable only by `agent-worker` on the host. The role SHALL place no Forgejo credential in the golden image, the guest's seed or anything the guest can mount.
 
 #### Scenario: Credentials inside a guest
 - **WHEN** the guest's filesystem and environment are searched during a job
-- **THEN** no GitHub App key or GitHub token is present
+- **THEN** no Forgejo token is present
 
-### Requirement: Default branch and CI secrets guarded
-The GitHub App SHALL NOT hold the `workflows` permission and SHALL NOT be a bypass actor of any ruleset. In every listed repository, each CI job that reads a secret SHALL run, for pull requests authored by the App, only after a human approves it through a protected environment.
+### Requirement: The agent works from a fork
+The Forgejo account `agent` SHALL have read access only to each listed repository and SHALL propose changes from its own fork. Its token SHALL be limited to the listed repositories and those forks, with the scopes `write:repository` and `write:issue`.
 
-#### Scenario: Agent edits a workflow
-- **WHEN** a push from the App modifies a file under `.github/workflows/`
-- **THEN** GitHub rejects it
+#### Scenario: Push to the repository
+- **WHEN** `agent` pushes any branch to a listed repository, or tries to merge a pull request there
+- **THEN** Forgejo refuses it
 
-#### Scenario: Agent PR runs CI
-- **WHEN** a pull request opened by the App triggers a workflow whose job reads a repository secret
-- **THEN** that job waits for approval, while jobs without secrets run unattended
+#### Scenario: Agent changes a workflow
+- **WHEN** a pull request from the fork adds or changes a file under `.forgejo/workflows/`
+- **THEN** its run waits until the owner approves it, and an approved run has no secret of the repository
+
+#### Scenario: Repository that is not listed
+- **WHEN** the token is used on a private repository that is not in the list
+- **THEN** Forgejo answers 404
 
 ### Requirement: Infrastructure failures surface as failed units
 A failure of the worker's infrastructure (the golden image cannot be built, a guest does not boot, the application's dispatcher exits with an error) SHALL leave a systemd unit in the `failed` state, so the existing `SystemdUnitFailed` alert of `monitoring` reports it.
@@ -159,7 +170,7 @@ A failure of the worker's infrastructure (the golden image cannot be built, a gu
 - **THEN** a unit of the worker ends `failed` and `SystemdUnitFailed` fires
 
 ### Requirement: Credentials vault-encrypted and per environment
-The webhook secret, the GitHub App private key and the initial Claude Code token (`claude setup-token`) SHALL be vault-encrypted in `group_vars/production/` and `group_vars/testlab/` (lab values distinct from production), deployed `0600` to the account that uses each, and written by tasks with `no_log: true`.
+The webhook secret, the Forgejo token of `agent` and the initial Claude Code token (`claude setup-token`) SHALL be vault-encrypted in `group_vars/production/` and `group_vars/testlab/` (lab values distinct from production), deployed `0600` to the account that uses each, and written by tasks with `no_log: true`.
 
 #### Scenario: Lab deploy
 - **WHEN** the role is deployed to a `testlab` host
