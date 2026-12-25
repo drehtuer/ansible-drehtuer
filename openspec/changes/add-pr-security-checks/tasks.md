@@ -27,14 +27,14 @@
 
 - [x] 5.1 Add the *Security* job to `.github/workflows/lint.yml`: the rule tests and Opengrep over the whole repository. Verified: `invoke lint-workflows` passes, and the job is green on drehtuer/ansible-drehtuer#350.
 - [x] 5.2 Add the *Security review* job: `tests/review-security.sh` with reviewdog commenting on the pull request, then `check-deps`. Verified: `invoke lint-workflows` passes, and the job is green on drehtuer/ansible-drehtuer#350, which has no findings.
-- [ ] 5.3 (set in drehtuer/ansible-github#83, not applied yet) In ansible-github, make both jobs required status checks on `main`, once they are on `main`. Verify: the branch protection on GitHub lists the two checks.
+- [x] 5.3 In ansible-github, make both jobs required status checks on `main`, once they are on `main` (drehtuer/ansible-github#83). Verified: the active ruleset `main` on GitHub requires *Security*, *Security review* and `dependency-review`.
 
 ## 6. Verification on a pull request
 
-- [ ] 6.1 Open a test pull request that adds an Opengrep finding in a role task. Verify: the check fails, a review comment sits on the added line, and merging is blocked.
-- [ ] 6.2 Push to the same pull request a change that only touches a line next to an existing suppressed finding. Verify: the check passes.
-- [ ] 6.3 Add `mode: "0644"` without the marker, then with it. Verify: fails, then passes.
-- [ ] 6.4 Pin a package in `uv.lock` to a version with a known advisory. Verify: the dependency check fails and names it; revert and close the test pull request.
+- [x] 6.1 Open a test pull request that adds an Opengrep finding in a role task. Verified on drehtuer/ansible-drehtuer#353: the check fails, a review comment sits on the added line, and merging is blocked by *Security* and *Security review* alone.
+- [x] 6.2 Push to the same pull request a change that only touches a line next to an existing suppressed finding. Verified: the check passes.
+- [x] 6.3 Add `mode: "0644"` without the marker, then with it. Verified: fails, then passes.
+- [x] 6.4 Pin a package in `uv.lock` to a version with a known advisory. Verified on drehtuer/ansible-drehtuer#353: the dependency check fails and names the four advisories of Jinja2 3.1.3.
 - [x] 6.5 Run `invoke lint` and `invoke test-static` in the Dev Container on the final branch. Verified: both pass, and so does ruff with the `S` and `C90` rule sets.
 
 ## Workflow follow-up
