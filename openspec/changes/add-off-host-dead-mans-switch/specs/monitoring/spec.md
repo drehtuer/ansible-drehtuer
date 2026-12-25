@@ -25,11 +25,15 @@ Where `monitoring_watchdog_ping_url` is set, Alertmanager SHALL also deliver the
 ## MODIFIED Requirements
 
 ### Requirement: An always-firing Watchdog proves the pipeline works
-A `Watchdog` alert (`vector(1)`, severity `watchdog`) SHALL fire permanently and be routed to its own receiver with `group_wait` 0s and group and repeat intervals of `watchdog_interval` (24h), never sending a resolved mail, so that a day without a Watchdog mail means scraping, rule evaluation, routing or SMTP has stopped.
+A `Watchdog` alert (`vector(1)`, severity `watchdog`) SHALL fire permanently and be routed to its own receiver with `group_wait` 0s, `group_interval` 5m and a `repeat_interval` of `watchdog_interval` (24h), never sending a resolved mail, so that a day without a Watchdog mail means scraping, rule evaluation, routing or SMTP has stopped.
 
 #### Scenario: Healthy host
 - **WHEN** nothing is wrong
 - **THEN** `Watchdog` is the only firing alert and one Watchdog mail arrives per day
+
+#### Scenario: Alertmanager is restarted or reloaded
+- **WHEN** Alertmanager restarts or reloads between two Watchdog mails
+- **THEN** no extra mail is sent, and the next one still arrives 24h after the last, give or take `group_interval`
 
 #### Scenario: What it cannot cover
 - **WHEN** the host is powered off or off the network
