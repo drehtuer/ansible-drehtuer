@@ -73,6 +73,10 @@ Four failure modes, because they need different answers and a design that confla
 | local + off-site
 | Repositories, LFS objects, attachments and the Actions token-signing key. Its database is in the PostgreSQL dump; its search indexers, queues and web sessions are excluded, since Forgejo rebuilds or drops them. See xref:FORGEJO.adoc[Forgejo].
 
+| Artifact Keeper's packages (`/var/lib/artifact-keeper/artifacts`)
+| local + off-site
+| Our own packages. Its database is in the PostgreSQL dump; the cache of upstream packages is excluded and fills again. See xref:ARTIFACT_KEEPER.adoc[Artifact Keeper].
+
 | The Valheim world (`/srv/valheim/config/worlds_local`)
 | local + off-site
 | The one thing under that container no playbook can reproduce. See <<valheim-world,the Valheim decision below>>.
@@ -317,7 +321,7 @@ The ordering is the part that will cost time under pressure if it is not written
 This order was followed end to end on the lab: a full stack with test data was backed up on one guest and restored onto an empty second one. <<rehearsal,What that showed>> is below.
 
 . **Prepare the host** as link:{url-doc-host-setup} describes, up to its first run.
-. **Provision from the repository at the recorded commit**, with the playbooks in the order `.claude/skills/testlab/lab.sh` carries in its `PLAYBOOKS` array. The array omits `nsd`, `fail2ban_ui`, `valheim` and `backup`. Stop before `http`, `cloud`, `spam` and `forgejo` for the steps below. The deploy stamps say which commit that was, one per playbook: `restic dump latest /var/lib/ansible/deployed/cloud.commit` reads one, from any machine that has the repository and its password. A snapshot from before the stamps were backed up does not hold them; take the last commit on `main` before its date.
+. **Provision from the repository at the recorded commit**, with the playbooks in the order `.claude/skills/testlab/lab.sh` carries in its `PLAYBOOKS` array. The array omits `nsd`, `fail2ban_ui`, `valheim` and `backup`. Stop before `http`, `cloud`, `spam`, `forgejo` and `artifact_keeper` for the steps below. The deploy stamps say which commit that was, one per playbook: `restic dump latest /var/lib/ansible/deployed/cloud.commit` reads one, from any machine that has the repository and its password. A snapshot from before the stamps were backed up does not hold them; take the last commit on `main` before its date.
 . **Install restic by hand and put the old repository in place**, before anything else is restored. `backup.yml` would install restic, but it also initialises an empty repository when it finds none.
 +
 ----
@@ -349,13 +353,13 @@ Every restore below is `restic restore latest --target / --include <path>`. Once
 ----
 cd /var/backups/postgresql
 sudo -u postgres psql < globals.sql
-for db in nextcloud forgejo; do
+for db in nextcloud forgejo artifact_keeper; do
   sudo -u postgres pg_restore --create --exit-on-error \
     --dbname=postgres < $db.dump
 done
 ----
 +
-The files are read through stdin because the directory is `0700` and owned by root: `psql -f` as `postgres` ends in "Permission denied". `globals.sql` reports that the role `postgres` already exists, which is harmless. `cloud.yml` and `forgejo.yml` create an empty database where there is none, and `CREATE DATABASE` then fails; if that has happened, `dropdb` the empty one first. The custom format restores into the same or a newer major.
+The files are read through stdin because the directory is `0700` and owned by root: `psql -f` as `postgres` ends in "Permission denied". `globals.sql` reports that the role `postgres` already exists, which is harmless. `cloud.yml`, `forgejo.yml` and `artifact_keeper.yml` create an empty database where there is none, and `CREATE DATABASE` then fails; if that has happened, `dropdb` the empty one first. The custom format restores into the same or a newer major.
 . **Restore `/var/www/nextcloud/config` and `/var/www/nextcloud/data` before `cloud.yml`** as well. The role runs `occ maintenance:install` on a host with no `config.php`. That gives a *fresh instance*, and restoring the file afterwards is too late — the `instanceid` and `secret` will not match the database. With both in place the role unpacks the release around them and skips the installer. If the data comes from the clients instead, see <<nextcloud-clients,the decision above>>. On a host with another name, `occ notify_push:setup https://cloud.<domain>/push` is needed too, because the push server's address is in the database.
 . **Restore `/var/lib/rspamd/dkim` before `spam.yml`.** `dkim_keygen.sh` skips a key that exists and generates one that does not — so running the role first silently rotates the keys under a published selector, and mail signs against records that no longer match. The files come back with the old host's numeric ids; the role corrects them.
 . **Create Forgejo's account, then restore `/var/lib/forgejo`, before `forgejo.yml`.** The files come back with the old host's numeric ids here too, and this role corrects only the top directories. Without the `chown`, Forgejo cannot read its keys, restarts in a loop, and the playbook fails after waiting five minutes for the port.
@@ -368,6 +372,7 @@ chown -R git:git /var/lib/forgejo
 ----
 +
 After the playbook, run `sudo -u git forgejo doctor check --all --config /etc/forgejo/app.ini --work-path /var/lib/forgejo`. The dump is taken before the file snapshot, so a repository created in between is on disk without a database row, and `doctor` is what reports it. It also reports a missing `authorized_keys`, on the original host as well: git is served over HTTPS only.
+. **Create Artifact Keeper's account, then restore `/var/lib/artifact-keeper/artifacts`, before `artifact_keeper.yml`**, in the same way; the commands are in xref:ARTIFACT_KEEPER.adoc[Artifact Keeper].
 . **Run `backup.yml`**, then `systemctl start backup.service`. The old snapshots stay and the new one joins them.
 . **Retrain RSpamd** from the restored mail with `rspamd-train-bulk`, once and not twice. It skips messages below 256 bytes.
 . **DNS last.** The zone is a hidden primary with hand-managed serials; bump them, and remember that a DS in the parent (once published) makes a key mismatch *bogus* rather than unsigned.

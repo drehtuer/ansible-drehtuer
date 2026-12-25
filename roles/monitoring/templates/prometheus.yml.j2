@@ -140,6 +140,13 @@ scrape_configs:
       - targets:
           - 127.0.0.1:{{ e.forgejo.port }}
 {% endif %}
+{% if e.artifact_keeper.enabled %}
+
+  - job_name: artifact_keeper
+    static_configs:
+      - targets:
+          - 127.0.0.1:{{ e.artifact_keeper.port }}
+{% endif %}
 {% if monitoring.blackbox.enabled %}
 {% set b = monitoring.blackbox %}
 {#

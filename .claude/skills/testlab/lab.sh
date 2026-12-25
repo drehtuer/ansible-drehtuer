@@ -61,6 +61,8 @@ PLAYBOOKS=(
   # Needs nginx and the seeded certificate (`git` is on it), PostgreSQL
   # from `database`, and the unbound override from `dns`.
   forgejo
+  # The same, plus Docker for its web interface and Forgejo itself.
+  artifact_keeper
   # Registers with that Forgejo. Its jobs reach the forge at the tunnel
   # address, which exists once `wireguard` has run.
   forgejo_runner

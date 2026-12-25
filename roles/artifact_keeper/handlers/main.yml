@@ -1,0 +1,17 @@
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+# A new release or environment file only takes effect on restart; the
+# backend migrates its database as it starts.
+- name: Restart artifact-keeper
+  ansible.builtin.systemd_service:
+    name: artifact-keeper
+    state: restarted
+    enabled: true
+
+- name: Reload nginx
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: reloaded
+    enabled: true

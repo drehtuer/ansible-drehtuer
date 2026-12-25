@@ -1,0 +1,114 @@
+= Artifact Keeper
+include::.attributes-page.adoc[]
+
+`roles/artifact_keeper` runs Artifact Keeper: a cache for the packages CI jobs download, and the registry for our own packages. It is reachable only through the WireGuard tunnel and from the host itself, at `artifacts.<domain>`, the way xref:FORGEJO.adoc[Forgejo] is. The requirements are in `openspec/specs/artifact-keeper/spec.md`.
+
+== What runs
+
+* The backend, a systemd service from the pinned release tarball, on `127.0.0.1:8085`, with gRPC on `9190` and metrics on `9191`. Its own defaults would be every interface.
+* The web interface, a container with its own release, on `127.0.0.1:3002`.
+* A PostgreSQL database `artifact_keeper`, the way xref:DATABASE.adoc[Databases] describes. Search uses PostgreSQL, and no vulnerability scanner is configured: the backend logs once at start that `grype` is not installed.
+* An nginx vhost on the tunnel addresses. Package files share an origin with the signed-in web interface, so nginx sends them as downloads (`attachment`, `sandbox`, `nosniff`), and a cached HTML or SVG file never runs as a page.
+
+The account `admin` has the vaulted `artifact_keeper.secrets.admin_password`. The role signs in with it, so change it in the inventory and in the web interface together.
+
+== Repositories
+
+[cols="1,2,2"]
+|===
+| Clients use | Own packages | Cached from
+
+| `maven/maven`
+| `maven-internal`
+| `maven-central`, `google-maven`, `gradle-plugins`
+
+| `pypi/pypi/simple`
+| `pypi-internal`
+| `pypi-org`
+
+| `npm/npm`
+| `npm-internal`
+| `npmjs`
+
+| `cargo/cargo`
+| `cargo-internal`
+| `crates-io`
+
+| `oci/<image>`
+| `oci-internal`
+| `docker-hub`, `ghcr`
+|===
+
+Images can also be pulled through one upstream, for example `artifacts.<domain>/docker-hub/library/alpine`.
+
+The role creates what is missing and deletes nothing. Everything can be read without signing in, by whoever is on the tunnel. If own packages needed a login, an anonymous build would be offered an upstream package of the same name instead, without an error.
+
+A cached file nobody downloaded for 180 days is removed (`artifact_keeper.cache.max_idle_days`), by one policy per cache. *Never create a policy for all repositories:* it matches our own packages too. The role stops if it finds one, or any policy on a hosted repository.
+
+== Publishing
+
+A job on `main` publishes with the OIDC token Forgejo gives it, so no secret is stored. List the project:
+
+[source, yaml]
+----
+artifact_keeper:
+  publishers:
+    - repository: owner/name
+      hosted: [maven-internal]
+      tags: false
+----
+
+The workflow sets `enable-openid-connect: true` and exchanges its token for one that is valid for 15 minutes:
+
+[source, bash]
+----
+URL=https://artifacts.drehtuer.net
+ID=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$URL" | jq -r .value)
+curl -sSf -X POST -H "Authorization: Bearer $ID" $URL/api/v1/auth/ci/token
+----
+
+The answer holds `username` and `access_token`, to be used as name and password.
+
+`tags: true` lets a job on a tag publish as well. Set it only for a project whose tag protection in Forgejo covers every tag (`*`). Forgejo's token says `ref_protected: "false"` even for a protected tag, so Artifact Keeper cannot tell them apart.
+
+A version that exists cannot be uploaded again, not even after it was deleted. Container tags are the exception: they can be moved, so refer to our own images by digest.
+
+Removing a project from the list does not take its access away. Delete its mappings and its group in the web interface.
+
+== Upgrading
+
+Renovate proposes the backend and the web interface together. The database cannot go back to an older version, so the role
+
+. refuses a pin older than the installed release;
+. stops the service and dumps the database to `/var/backups/artifact-keeper/artifact-keeper-<old>-to-<new>.dump`;
+. switches `/opt/artifact-keeper/current` to the new release and starts it.
+
+To go back, stop the service, recreate the database from the dump, link `current` to the old directory and restore the old pin. Old releases and dumps stay until someone removes them.
+
+== Backup and restore
+
+`/var/lib/artifact-keeper/artifacts` is in the snapshot without `proxy-cache`, `proxy-cache-staging` and `.incoming`; the database is in the PostgreSQL dump. If a hosted file is lost, restore that file and nothing else:
+
+[source, bash]
+----
+restic restore latest --target / \
+  --include /var/lib/artifact-keeper/artifacts/maven-internal/maven/<path>
+----
+
+On a new host, restore the PostgreSQL globals and the `artifact_keeper` dump, then the files, and run `playbooks/artifact_keeper.yml` last (see xref:BACKUP.adoc[Backup]). The files come back with the old host's numeric ids, so they need a `chown`:
+
+[source, bash]
+----
+useradd --system --user-group --home-dir /var/lib/artifact-keeper \
+  --shell /usr/sbin/nologin artifact-keeper
+restic restore latest --target / \
+  --include /var/lib/artifact-keeper/artifacts
+chown -R artifact-keeper:artifact-keeper /var/lib/artifact-keeper
+----
+
+The cache fills again on the next build.
+
+== Monitoring
+
+Prometheus scrapes the metrics listener as the job `artifact_keeper`, and `ServiceExporterDown` covers it.

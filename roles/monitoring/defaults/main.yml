@@ -184,6 +184,11 @@ monitoring:  # noqa: var-naming[no-role-prefix] - one dict per role
       port: 3001
       token: ""
       token_file: /etc/prometheus/forgejo-metrics.token
+    # Artifact Keeper's metrics listener (roles/artifact_keeper), on
+    # loopback and without a token.
+    artifact_keeper:
+      enabled: false
+      port: 9191
   # End-to-end probes, via the packaged blackbox exporter. Everything
   # else in this role measures a service from the inside - a process
   # that is running, a counter that moves - and none of that says the

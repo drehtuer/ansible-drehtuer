@@ -1,0 +1,160 @@
+# Repositories, eviction and who may publish, through the REST API.
+# Creates what is missing and corrects the eviction policies; nothing
+# is ever deleted here.
+- name: Wait for Artifact Keeper to answer
+  # It migrates the database first, which takes a while on a first
+  # start or after a release bump.
+  ansible.builtin.uri:
+    url: "{{ artifact_keeper_api | regex_replace('/api/v1$', '') }}/readyz"
+  register: artifact_keeper_ready
+  until: artifact_keeper_ready.status == 200
+  retries: 60
+  delay: 5
+  check_mode: false
+
+- name: Sign in to Artifact Keeper
+  ansible.builtin.uri:
+    url: "{{ artifact_keeper_api }}/auth/login"
+    method: POST
+    body_format: json
+    body:
+      username: admin
+      password: "{{ artifact_keeper.secrets.admin_password }}"
+  register: artifact_keeper_login
+  check_mode: false
+  changed_when: false
+  no_log: true
+
+- name: Work through the API
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        Authorization: "Bearer {{ artifact_keeper_login.json.access_token }}"
+      body_format: json
+  block:
+    - name: List the repositories
+      ansible.builtin.uri:
+        url: "{{ artifact_keeper_api }}/repositories?per_page=100"
+      register: artifact_keeper_before
+      check_mode: false
+
+    - name: Create the missing repositories
+      # Remote and hosted before virtual, which refers to them.
+      vars:
+        artifact_keeper_keys: >-
+          {{ artifact_keeper_before.json['items'] | map(attribute='key') }}
+        artifact_keeper_body:
+          key: "{{ item.key }}"
+          name: "{{ item.key }}"
+          format: "{{ item.format }}"
+          visibility: public
+          repo_type: >-
+            {{ 'remote' if item.upstream is defined else
+               'virtual' if item.members is defined else 'local' }}
+        artifact_keeper_members: >-
+          {%- set members = [] -%}
+          {%- for m in item.members | default([]) -%}
+          {%- set _ = members.append(
+                {'repo_key': m, 'priority': loop.index}) -%}
+          {%- endfor -%}
+          {{ members }}
+      ansible.builtin.uri:
+        url: "{{ artifact_keeper_api }}/repositories"
+        method: POST
+        body: >-
+          {{ artifact_keeper_body
+             | combine({'upstream_url': item.upstream}
+                       if item.upstream is defined else {})
+             | combine({'member_repos': artifact_keeper_members}
+                       if item.members is defined else {}) }}
+        status_code: [200, 201]
+      loop: >-
+        {{ artifact_keeper_remotes + artifact_keeper_hosted
+           + artifact_keeper_virtuals }}
+      loop_control:
+        label: "{{ item.key }}"
+      when: item.key not in artifact_keeper_keys
+      changed_when: true
+
+    - name: Read the repositories back
+      ansible.builtin.uri:
+        url: "{{ artifact_keeper_api }}/repositories?per_page=100"
+      register: artifact_keeper_repos
+      check_mode: false
+
+    - name: Note the repository ids
+      ansible.builtin.set_fact:
+        artifact_keeper_ids: >-
+          {{ artifact_keeper_repos.json['items']
+             | items2dict(key_name='key', value_name='id') }}
+        artifact_keeper_local_ids: >-
+          {{ artifact_keeper_repos.json['items']
+             | selectattr('repo_type', 'in', ['local', 'staging'])
+             | map(attribute='id') }}
+
+    - name: List the lifecycle policies
+      ansible.builtin.uri:
+        url: "{{ artifact_keeper_api }}/admin/lifecycle"
+      register: artifact_keeper_policies
+      check_mode: false
+
+    - name: Refuse a policy that could delete our own packages
+      # A global policy matches hosted packages as well, enabled or
+      # not: it is one click away from running.
+      vars:
+        artifact_keeper_bad: >-
+          {%- set bad = [] -%}
+          {%- for p in artifact_keeper_policies.json
+                if p.applies_to_all or p.repository_ids
+                   | intersect(artifact_keeper_local_ids) -%}
+          {%- set _ = bad.append(p.name) -%}
+          {%- endfor -%}
+          {{ bad }}
+      ansible.builtin.assert:
+        that:
+          - artifact_keeper_bad | length == 0
+        fail_msg: >-
+          These lifecycle policies reach hosted repositories and would
+          delete our own releases: {{ artifact_keeper_bad }}. Remove
+          them in the web interface.
+        quiet: true
+
+    - name: Evict what nobody downloads from the caches
+      # One policy per remote, by name. A policy that was switched off
+      # or widened by hand is put back.
+      vars:
+        artifact_keeper_policy: >-
+          {{ artifact_keeper_policies.json
+             | selectattr('name', 'equalto', 'idle-' ~ item.key)
+             | first | default({}) }}
+        artifact_keeper_wanted:
+          enabled: true
+          config:
+            days: "{{ artifact_keeper.cache.max_idle_days | int }}"
+          repository_ids:
+            - "{{ artifact_keeper_ids[item.key] | default('') }}"
+      ansible.builtin.uri:
+        url: >-
+          {{ artifact_keeper_api }}/admin/lifecycle{{
+          '/' ~ artifact_keeper_policy.id if artifact_keeper_policy else '' }}
+        method: "{{ 'PATCH' if artifact_keeper_policy else 'POST' }}"
+        body: >-
+          {{ artifact_keeper_wanted
+             | combine({} if artifact_keeper_policy else
+                       {'name': 'idle-' ~ item.key,
+                        'policy_type': 'no_downloads_days'}) }}
+        status_code: [200, 201]
+      loop: "{{ artifact_keeper_remotes }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when: >-
+        not artifact_keeper_policy
+        or not artifact_keeper_policy.enabled
+        or artifact_keeper_policy.config != artifact_keeper_wanted.config
+        or artifact_keeper_policy.repository_ids
+           != artifact_keeper_wanted.repository_ids
+      changed_when: true
+
+    - name: Let the listed projects publish
+      ansible.builtin.include_tasks: publishers.yml
+      when: artifact_keeper.publishers | length > 0

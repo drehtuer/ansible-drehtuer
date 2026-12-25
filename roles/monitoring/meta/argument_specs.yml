@@ -373,6 +373,19 @@ argument_specs:
                     type: str
                     required: true
                     description: Controller password.
+              artifact_keeper:
+                type: dict
+                required: true
+                description: Artifact Keeper's own metrics listener.
+                options:
+                  enabled:
+                    type: bool
+                    required: true
+                    description: Whether to scrape it.
+                  port:
+                    type: int
+                    required: true
+                    description: Its loopback port.
               forgejo:
                 type: dict
                 required: true

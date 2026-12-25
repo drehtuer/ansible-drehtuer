@@ -104,6 +104,9 @@ monitoring:
       port: "{{ forgejo.http_port }}"
       token: "{{ forgejo.metrics.token }}"
       token_file: /etc/prometheus/forgejo-metrics.token
+    artifact_keeper:
+      enabled: true
+      port: "{{ artifact_keeper.metrics_port }}"
   # End-to-end probes. Everything else here measures a service from
   # the inside; this asks whether the name answers, with the right
   # certificate, from a client's side of the socket. Certificate

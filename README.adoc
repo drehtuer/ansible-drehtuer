@@ -217,6 +217,19 @@ invoke run-playbook --playbook=playbooks/forgejo_runner.yml --hosts=production
 
 See link:{url-doc-forgejo} for how the tunnel-only exposure works, what a client needs, and how to restore it.
 
+== Package cache and registry
+
+:url-doc-artifact-keeper: doc/ARTIFACT_KEEPER.adoc[Artifact Keeper]
+
+`roles/artifact_keeper` runs Artifact Keeper: it caches the Maven, PyPI, npm, Cargo and container packages CI jobs download, and holds our own. Like Forgejo it is reachable only through the WireGuard tunnel, at `artifacts.<domain>`.
+
+[source, bash]
+----
+invoke run-playbook --playbook=playbooks/artifact_keeper.yml --hosts=production
+----
+
+See link:{url-doc-artifact-keeper} for the repositories, how a project publishes, upgrades and restoring.
+
 == Game server
 
 :url-webmap: https://github.com/f00d4tehg0dz/valheim-webmap[valheim-webmap^]

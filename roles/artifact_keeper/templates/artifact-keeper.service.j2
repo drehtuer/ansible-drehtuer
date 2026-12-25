@@ -1,0 +1,39 @@
+{{ ansible_managed | comment }}
+# Wants= rather than Requires= PostgreSQL: a database restart must not
+# stop this with it, it reconnects on its own.
+[Unit]
+Description=Artifact Keeper
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User={{ artifact_keeper.user }}
+Group={{ artifact_keeper.group }}
+WorkingDirectory={{ artifact_keeper.data_dir }}
+EnvironmentFile={{ artifact_keeper.config_dir }}/artifact-keeper.env
+ExecStart={{ artifact_keeper.install_dir }}/current/artifact-keeper-linux-{{ artifact_keeper_arch }}
+Restart=always
+RestartSec=5s
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths={{ artifact_keeper.data_dir }}
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

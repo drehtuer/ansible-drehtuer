@@ -87,6 +87,16 @@ def forgejo(version: str) -> tuple[str, dict[str, str]]:
     return f"{base}<arch>.sha256", {f"checksums.{a}": v for a, v in sums.items()}
 
 
+def artifact_keeper(version: str) -> tuple[str, dict[str, str]]:
+    """Return one `checksums` entry per architecture, from GitHub."""
+    base = (
+        "https://github.com/artifact-keeper/artifact-keeper/releases/download/"
+        f"v{version}/artifact-keeper-linux-"
+    )
+    sums = {arch: fetch(f"{base}{arch}.tar.gz.sha256").split()[0] for arch in ("amd64", "arm64")}
+    return f"{base}<arch>.tar.gz.sha256", {f"checksums.{a}": v for a, v in sums.items()}
+
+
 def forgejo_runner(version: str) -> tuple[str, dict[str, str]]:
     """Return one `checksums` entry per architecture, a `.sha256` file each."""
     base = (
@@ -100,6 +110,7 @@ def forgejo_runner(version: str) -> tuple[str, dict[str, str]]:
 # depName -> how to get the published checksums for a version, keyed
 # by the path of the field they belong in.
 UPSTREAM: dict[str, Callable[[str], tuple[str, dict[str, str]]]] = {
+    "artifact-keeper/artifact-keeper": artifact_keeper,
     "forgejo/forgejo": forgejo,
     "forgejo/runner": forgejo_runner,
     "nextcloud/server": nextcloud,
