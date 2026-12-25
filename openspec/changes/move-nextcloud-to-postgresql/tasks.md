@@ -4,7 +4,7 @@
 
 - [ ] 1.1 Confirm `add-postgresql` is archived (verified on `carcosa`) and `rehearse-backup-restore` is done. Verify: `openspec list` shows neither as open, and `openspec/specs/database/spec.md` contains "PostgreSQL listens on loopback for both address families".
 
-  Note (2026-12-22): `add-postgresql` is verified on `carcosa` and is being archived separately; `rehearse-backup-restore` does not exist in the repository, open or archived. Phase 1 and 2 went ahead without it: the restore for 3.1 was done by hand from carcosa's restic repository (see 3.1).
+  Note (2026-12-22): `add-postgresql` is verified on `carcosa` and is being archived separately; `rehearse-backup-restore` is still open, with none of its tasks done. This change went ahead without it: the restore for 3.1 was done by hand from carcosa's restic repository (see 3.1), and 4.3 restored Nextcloud's database from a nightly PostgreSQL dump.
 
 ## 2. Phase 1: cloud role learns PostgreSQL, no switch yet
 
@@ -142,10 +142,19 @@
   - **Found on the way:** a changed `notify_push` unit restarted the daemon right before its self-test, which then failed with a 502. The role now waits for the port; a forced restart passed.
   - `invoke check-drift` of the four playbooks reports only the deploy stamp.
 
-- [ ] 6.2 Take a final MariaDB dump on `carcosa` and keep it outside the host, then deploy the same playbooks to `carcosa` (`--hosts=production`). Verify: the same checks as 6.1, and `invoke check-drift` reports no change afterwards.
+- [x] 6.2 Take a final MariaDB dump on `carcosa` and keep it outside the host, then deploy the same playbooks to `carcosa` (`--hosts=production`). Verify: the same checks as 6.1, and `invoke check-drift` reports no change afterwards.
   - The data directory there is `/var/lib/mysql`, because the host was upgraded from an older release. Check that it is still there after the `database` run.
   - The `database` run restarts PostgreSQL once, for a changed comment in its drop-in. `playbooks/sshd.yml` has a changed comment too.
   - `/var/backups/mysql` leaves the snapshot. Delete it and `/var/lib/mysql` by hand once the final dump is safe outside the host.
+
+  Verified 2026-12-25 on `carcosa`:
+  - **Final dump:** `mariadb-dump --all-databases`, 270 tables including `nc_pgsql_gpodder_long`, 22 MB compressed. It is kept outside the host, and its sha256 matches the original's.
+  - **MariaDB:** nothing listens on 3306, the server and client packages are gone, and `/var/lib/mysql` (741 MB) is still there.
+  - **Backup:** a run through `backup.service` dumped `forgejo`, `nextcloud`, `postgres` and the globals, left `/var/backups/mysql` alone and took the snapshot in 37 s. Maintenance mode was off afterwards.
+  - **Monitoring:** `pg_up` is 1, there is no `mysql` job and no `MysqlDown` rule, every target is up, and only `Watchdog` fires.
+  - **Nextcloud:** 35.0.4 answers on both domains, `php -m` lists `pdo_pgsql` and no MySQL driver, and `notify_push:self-test` passes, the mount check included.
+  - `invoke check-drift` of the four playbooks reports no change.
+  - **Not done:** `/var/lib/mysql`, `/var/backups/mysql` and the dump's original in `/root` are still on the host, to be deleted by hand.
 
 ## Workflow follow-up
 
