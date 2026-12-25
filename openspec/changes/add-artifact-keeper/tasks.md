@@ -52,7 +52,7 @@
 ## 6. Verification
 
 - [x] 6.1 On `yuggoth`, run the full role, publish a test package from a `main` job, delete it from storage, restore it from the latest snapshot, and fetch it again. Then run `invoke lint` and `invoke test-static`, and `invoke clean` afterwards.
-- [ ] 6.2 (deployed 2026-12-25; everything below holds except the WireGuard peer, which has not been tried yet) On `carcosa`, run `invoke run-playbook --playbook=playbooks/artifact_keeper.yml --hosts=production` (no maintenance window). Verify:
+- [x] 6.2 (from a LAN machine behind the FRITZ!Box, which is the WireGuard peer; the Pi-hole there needed the `artifacts` names first, see ansible-pihole) On `carcosa`, run `invoke run-playbook --playbook=playbooks/artifact_keeper.yml --hosts=production` (no maintenance window). Verify:
   - listeners are on loopback and the tunnel only;
   - a WireGuard peer reaches the web interface;
   - a runner build fetches through the cache;
