@@ -13,6 +13,12 @@
 # here to keep in step with roles/cloud - which is the point. It reads
 # that file only at start, so after a change to the database settings it
 # has to be restarted to follow.
+#
+# --glob-config makes it read the *.config.php files beside config.php
+# too, as Nextcloud does. Redis is set in cache.config.php, with a
+# logical database of its own. Without the option the daemon listens on
+# database 0 and receives nothing, unless config.php happens to repeat
+# the settings.
 [Unit]
 Description=Nextcloud Client Push (notify_push)
 After=network.target redis-server.service postgresql.service
@@ -28,7 +34,7 @@ Environment=PORT={{ cloud.push.port }}
 # for it to listen there in the first place.
 Environment=BIND=127.0.0.1
 Environment=NEXTCLOUD_URL=https://cloud.{{ domain }}
-ExecStart={{ cloud.nextcloud.path }}/apps/notify_push/bin/{{ cloud_push_arch }}/notify_push {{ cloud.nextcloud.path }}/config/config.php
+ExecStart={{ cloud.nextcloud.path }}/apps/notify_push/bin/{{ cloud_push_arch }}/notify_push --glob-config {{ cloud.nextcloud.path }}/config/config.php
 Restart=on-failure
 RestartSec=5
 
