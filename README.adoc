@@ -196,6 +196,13 @@ See link:{url-doc-database} for who connects how, how a role adds its database, 
 invoke run-playbook --playbook=playbooks/forgejo.yml --hosts=production
 ----
 
+`roles/forgejo_runner` runs the Actions runner of this host, with the labels `build` and `claude`: jobs run in the rootless Podman of an unprivileged account, capped together, and reach neither the system Docker daemon nor the services on loopback.
+
+[source, bash]
+----
+invoke run-playbook --playbook=playbooks/forgejo_runner.yml --hosts=production
+----
+
 See link:{url-doc-forgejo} for how the tunnel-only exposure works, what a client needs, and how to restore it.
 
 == Game server

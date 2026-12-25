@@ -1,0 +1,22 @@
+# On a fresh host, run playbooks/apt.yml first - the apt role is the
+# only one that refreshes the apt cache. See
+# openspec/changes/settle-apt-cache-refresh-policy/. NOSONAR
+#
+# Needs `forgejo` to have run, which it registers the runner with, and
+# `wireguard` for the tunnel address its jobs reach the forge at.
+# gather_facts stays on: the release binary is picked by
+# ansible_facts['architecture'].
+- name: Forgejo runner role
+  hosts: all
+  roles:
+    - role: forgejo_runner
+      tags:
+        - forgejo_runner
+    # Runs after the role above, so a component that failed to
+    # deploy is never recorded as deployed. Carries the same tag,
+    # so `--tags forgejo_runner` stamps what it deployed.
+    - role: deploy_stamp
+      vars:
+        deploy_stamp_component: forgejo_runner
+      tags:
+        - forgejo_runner

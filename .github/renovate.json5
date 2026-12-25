@@ -13,8 +13,8 @@
 //     `image:` / `tag:` / `digest:` triple. Tag and digest are bumped
 //     together, so a pin stays reproducible.
 //   * Any other version carries a `# renovate: datasource=... depName=...`
-//     marker on the line above it: Nextcloud, Prometheus and Forgejo in
-//     YAML.
+//     marker on the line above it: Nextcloud, Prometheus, Forgejo and
+//     forgejo-runner in YAML.
 //   * The toolchain, natively and in one place each: the Python tools in
 //     pyproject.toml + uv.lock, Antora in package.json +
 //     package-lock.json, the collections in requirements.yml. The Dev
@@ -137,6 +137,18 @@
       ],
     },
     {
+      // forgejo-runner, from Forgejo's own forge rather than the
+      // gitea-releases datasource's default host. Tags carry a leading
+      // v. Two major lines are maintained side by side; Renovate follows
+      // the newer one.
+      matchPackageNames: ['forgejo/runner'],
+      registryUrls: ['https://code.forgejo.org'],
+      extractVersion: '^v(?<version>.+)$',
+      prBodyNotes: [
+        "**Update `checksums.amd64` and `checksums.arm64` by hand before merging**, in every file this PR touches (roles/forgejo_runner/defaults, the production, testlab and test inventories) - Renovate cannot compute them. Take them from `https://code.forgejo.org/forgejo/runner/releases/download/v{{{newVersion}}}/forgejo-runner-{{{newVersion}}}-linux-<arch>.sha256`. Without them the deploy fails at the download, before the installed binary is touched. The *Pinned checksums* check fails this PR until it is done.",
+      ],
+    },
+    {
       matchPackageNames: ['prometheus/prometheus'],
       prBodyNotes: [
         "**Update `checksums.amd64` and `checksums.arm64` by hand before merging**, in every file this PR touches - Renovate cannot compute them. Take them from upstream's `sha256sums.txt` for v{{{newVersion}}}. Without them the deploy fails at the download. The *Pinned checksums* check fails this PR until it is done.",
@@ -170,7 +182,8 @@
     },
     {
       // The shared build container, wherever it is pinned: the Dev
-      // Container's Dockerfile and every workflow's `container:`. One
+      // Container's Dockerfile, every workflow's `container:` and
+      // forgejo_runner.job_image. One
       // PR, so they cannot drift apart, and without waiting: it is our
       // own image, rebuilt weekly for its security updates.
       groupName: 'build container',
