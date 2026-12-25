@@ -1,6 +1,8 @@
 = Backup
 include::.attributes-page.adoc[]
 
+:url-doc-host-setup: HOST-SETUP.adoc[Host Setup]
+
 What is backed up, what deliberately is not, and why — plus the restore order, which is the part that decides whether any of it was worth doing.
 
 **The local tier is implemented and running on `carcosa` since 2026-08-22.** `roles/backup` does what <<local-tier,the local snapshot tier>> below describes. The first production backup read 201913 files and 103.4 GiB in 29 minutes into a 95.8 GiB repository, holding Nextcloud's maintenance mode for 8 seconds of that; the repository verifies clean and a restore has been performed from it. `doc/TESTING.adoc` records what the lab run did and did not establish beforehand.
@@ -314,6 +316,7 @@ The ordering is the part that will cost time under pressure if it is not written
 
 This order was followed end to end on the lab: a full stack with test data was backed up on one guest and restored onto an empty second one. <<rehearsal,What that showed>> is below.
 
+. **Prepare the host** as link:{url-doc-host-setup} describes, up to its first run.
 . **Provision from the repository at the recorded commit**, with the playbooks in the order `.claude/skills/testlab/lab.sh` carries in its `PLAYBOOKS` array. The array omits `nsd`, `fail2ban_ui`, `valheim` and `backup`. Stop before `http`, `cloud`, `spam` and `forgejo` for the steps below. The deploy stamps say which commit that was, one per playbook: `restic dump latest /var/lib/ansible/deployed/cloud.commit` reads one, from any machine that has the repository and its password. A snapshot from before the stamps were backed up does not hold them; take the last commit on `main` before its date.
 . **Install restic by hand and put the old repository in place**, before anything else is restored. `backup.yml` would install restic, but it also initialises an empty repository when it finds none.
 +
@@ -393,4 +396,3 @@ Compared between the two guests, and identical: Nextcloud's `instanceid`, `secre
 * **Compromise with propagation.** An attacker on `carcosa` holds the key to `celaeno` and can delete the repository there, as the local one. What limits it is the box's automatic snapshots, which that key cannot write to; whether it could still remove them, Hetzner's documentation does not say. A deletion of Nextcloud's data also propagates to every sync client by design.
 * **The loss of the Hetzner account**, which holds the server and the box.
 * **No restore at `carcosa`'s size has been performed.** The order is <<rehearsal,rehearsed on the lab>> with little data.
-* **The host prerequisites are still undocumented** — base image, disk layout, and the bootstrap access needed before Ansible can connect. That gap is already recorded as the `document-production-host-prerequisites` change, and a restore runs straight into it.
