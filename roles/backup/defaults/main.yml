@@ -59,6 +59,9 @@ backup:  # noqa: var-naming[no-role-prefix] - one dict per role
     # Forgejo's repositories, LFS objects and attachments
     # (roles/forgejo). Its database is in the PostgreSQL dump above.
     - /var/lib/forgejo
+    # Which commit each playbook last deployed (roles/deploy_stamp).
+    # A restore starts from it, so it must not die with the host.
+    - /var/lib/ansible/deployed
 
   # Read by restic as an --exclude-file, one pattern per line.
   exclude_file: /etc/restic/excludes

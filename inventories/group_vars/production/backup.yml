@@ -34,6 +34,9 @@ backup:
     # Forgejo's repositories, LFS objects and attachments
     # (roles/forgejo). Its database is in the PostgreSQL dump above.
     - /var/lib/forgejo
+    # Which commit each playbook last deployed (roles/deploy_stamp).
+    # A restore starts from it, so it must not die with the host.
+    - /var/lib/ansible/deployed
     # The Valheim world, roles/valheim. The one thing under that
     # container that no playbook can reproduce - the image, the game
     # and the mods are all re-downloadable, and the map redraws itself

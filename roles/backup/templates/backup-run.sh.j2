@@ -152,8 +152,13 @@ if ((path_count == 0)); then
   exit 1
 fi
 
+# restic skips unchanged files by comparing with an earlier snapshot,
+# by default one of exactly the same paths. After a change to
+# `backup.paths` it would find none and read everything again. By host
+# and tag it finds this script's last one, and not one taken by hand.
 log "restic: backing up ${path_count} path(s)"
 restic backup \
+  --group-by host,tags \
   --exclude-file "${EXCLUDE_FILE}" \
   --tag scheduled \
   "${paths[@]}"
