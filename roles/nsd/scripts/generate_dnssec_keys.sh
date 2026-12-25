@@ -8,7 +8,9 @@ set -euo pipefail
 # shape as roles/sshd/scripts/generate_keys.sh, and for the same
 # reason: a rebuilt host has to come back with the *same* keys.
 #
-#   ./generate_dnssec_keys.sh drehtuer.net
+#   ./generate_dnssec_keys.sh drehtuer.net             a KSK and a ZSK
+#   ./generate_dnssec_keys.sh --new zsk drehtuer.net   one more ZSK
+#   ./generate_dnssec_keys.sh --new ksk drehtuer.net   one more KSK
 #
 # Why the keys belong in the repo at all, vault-encrypted, rather than
 # being generated on the host: the KSK is what the DS record in the
@@ -32,19 +34,44 @@ set -euo pipefail
 # back to TCP when a response will not fit, and it is universally
 # supported by validating resolvers now.
 #
-# Re-running is safe. Existing keys are left alone and simply
-# re-encrypted, so this cannot silently replace a key that a published
-# DS record depends on.
+# Re-running is safe. Once the zone has encrypted keys, this refuses
+# without --new, whether or not keys/ still holds the plaintext: a
+# fresh checkout has none. --new only ever adds a key. The old one
+# stays beside it until it is removed by hand, because a published DS
+# record or a resolver's cache may still depend on it - see
+# doc/RUNBOOK.adoc.
 
-if [[ "${#}" -ne "1" ]]; then
-  echo "Zone name as argument needed, e.g. ${0##*/} example.com" >&2
+usage() {
+  echo "Usage: ${0##*/} [--new ksk|zsk] <zone>" >&2
   exit 1
+}
+
+NEW=""
+if [[ "${1:-}" == "--new" ]]; then
+  NEW="${2:-}"
+  [[ "${NEW}" == "ksk" || "${NEW}" == "zsk" ]] || usage
+  shift 2
+fi
+[[ "${#}" -eq 1 && -n "${1}" && "${1}" != -* ]] || usage
+
+ROLE_DIR="$(readlink -f "$(dirname "${0}")/..")"
+KEY_DIR="${ROLE_DIR}/keys"
+FILE_DIR="${ROLE_DIR}/files/dnssec"
+ZONE="${1}"
+
+if [[ -z "${NEW}" ]]; then
+  for file in "${FILE_DIR}/K${ZONE}.+"*.aes256; do
+    [[ -e "${file}" ]] || continue
+    echo "${ZONE} already has ${file##*/}; nothing was changed." >&2
+    echo "To add a key: ${0##*/} --new ksk|zsk ${ZONE}" >&2
+    exit 1
+  done
 fi
 
-SCRIPT_DIR="$(readlink -f "$(dirname "${0}")")"
-KEY_DIR="$(readlink -f "${SCRIPT_DIR}/..")/keys"
-FILE_DIR="$(readlink -f "${SCRIPT_DIR}/..")/files/dnssec"
-ZONE="${1}"
+if ! command -v dnssec-keygen >/dev/null; then
+  echo "dnssec-keygen not found: sudo apt-get install bind9-utils" >&2
+  exit 1
+fi
 
 mkdir -p "${KEY_DIR}" "${FILE_DIR}"
 
@@ -64,7 +91,10 @@ generate() {
   local role="${1}" flag_pattern="${2}" existing
   shift 2
 
-  existing="$(find_key "${flag_pattern}")"
+  existing=""
+  if [[ -z "${NEW}" ]]; then
+    existing="$(find_key "${flag_pattern}")"
+  fi
   if [[ -n "${existing}" ]]; then
     echo "${role}: keeping existing $(basename "${existing%.key}")" >&2
   else
@@ -90,11 +120,19 @@ generate() {
 # The flag patterns distinguish the two: dnssec-keygen writes the role
 # into a comment in the .key file, and a KSK additionally carries flag
 # 257 where a ZSK carries 256.
-generate KSK 'key-signing key' -f KSK
-generate ZSK 'zone-signing key'
+if [[ "${NEW}" != "zsk" ]]; then
+  generate KSK 'key-signing key' -f KSK
+fi
+if [[ "${NEW}" != "ksk" ]]; then
+  generate ZSK 'zone-signing key'
+fi
 
 echo >&2
-echo "Next: commit files/dnssec/, deploy with playbooks/nsd.yml, and" >&2
-echo "only then publish the DS record at the registrar." >&2
+if [[ -n "${NEW}" ]]; then
+  echo "Next: follow \"Replace a DNSSEC key\" in doc/RUNBOOK.adoc." >&2
+else
+  echo "Next: commit files/dnssec/, deploy with playbooks/nsd.yml, and" >&2
+  echo "only then publish the DS record at the registrar." >&2
+fi
 
 exit 0

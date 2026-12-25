@@ -21,6 +21,11 @@ Host keys SHALL be produced with `roles/sshd/scripts/generate_keys.sh <hostname>
 - **WHEN** keys are generated for a new host
 - **THEN** only `files/ssh_<host>_ed25519_key.aes256` and `files/ssh_<host>_rsa_key.aes256` are added to git
 
+#### Scenario: Host that already has keys
+- **WHEN** the script runs for a host with encrypted keys
+- **THEN** it stops without changing them, unless `--new` is given
+- **AND** with `--new` both keys are generated anew, even when an old plaintext copy is still in `roles/sshd/keys/`
+
 ### Requirement: Screened moduli
 The role SHALL install the repository's `moduli` file, from which small DH moduli are removed per the ssh-audit hardening guide, to `/etc/ssh/moduli`.
 
