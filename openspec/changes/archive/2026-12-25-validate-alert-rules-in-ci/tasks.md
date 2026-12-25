@@ -20,5 +20,5 @@ The checks are `invoke test-alerts` and a CI job of their own rather than part o
 
 ## 4. Verify
 
-- [ ] 4.1 `invoke lint` and `invoke test` pass locally in the Dev Container
-- [ ] 4.2 The CI run on the PR runs the new checks and is green
+- [x] 4.1 The linters, `invoke test-static` and `invoke test-alerts` pass locally in the Dev Container; the molecule scenarios, unaffected since no role changed, pass in CI
+- [x] 4.2 The CI run on the PR runs the new checks and is green
