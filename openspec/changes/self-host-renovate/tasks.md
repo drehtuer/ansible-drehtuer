@@ -14,10 +14,10 @@
 ## 3. Renovate in ansible-forgejo
 
 - [ ] 3.1 In ansible-forgejo:
-  - create the `renovate` account, allowed to push only `renovate/*` and to open pull requests. A `renovate/*` rule alone does not stop it creating other branches; the catch-all rule from `move-ci-to-forgejo` does, so verify on the lab that `renovate` pushing `x/y` is rejected;
+  - create the `renovate` account, allowed to push only `renovate/*` and to open pull requests. `renovate/*` gets no rule. The catch-all rule from `move-ci-to-forgejo`, which leaves `renovate/*` out, stops the account creating other branches; verify that `renovate` pushing `x/y` is rejected;
   - add its Forgejo token and a read-only GitHub token as that repository's secrets.
 
-  - set the rules from `design.md`: the catch-all rule that leaves out `renovate/*`, the merge whitelist on `main`, the tag protection, and no other account with write access;
+  - set the rules from `design.md`: the catch-all rule that leaves out `renovate/*`, the merge whitelist on `main`, the tag protection, and write access for no account but the owner, `renovate` and `pages`;
   - create the label `dependencies` in each repository, since Renovate does not.
 
   Verify the account cannot push to `main` of this repository, merge a pull request or push a tag, and can force-push its own branch. (Done on the lab; still to do in ansible-forgejo.)
