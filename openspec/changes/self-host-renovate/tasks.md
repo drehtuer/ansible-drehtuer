@@ -3,7 +3,7 @@
 ## 1. Spikes
 
 - [x] 1.1 In the pinned Renovate image, run `python3 -c 'import yaml'`, and decide how the script gets PyYAML if it is missing. Record the choice in `design.md`. Verify `uv run --script tests/check_pins.py --help` runs inside the chosen image.
-- [ ] 1.2 (half done on the lab with Renovate from its `latest` image: it finds and accepts `.github/renovate.json5`. Without a GitHub token most lookups fail, so the list of updates is still to be compared.) Run Renovate with `platform: forgejo` and `dryRun: full` against this repository on the lab Forgejo. Verify that it reads `.github/renovate.json5` (its log names the file) and lists the same updates the hosted app proposes.
+- [ ] 1.2 (All but the last part done on the lab, see "Lab results" in `design.md`: it reads `.github/renovate.json5` and finds the same dependencies. The updates of those that need a GitHub token are still to be compared.) Run Renovate with `platform: forgejo` and `dryRun: full` against this repository on the lab Forgejo. Verify that it reads `.github/renovate.json5` (its log names the file) and lists the same updates the hosted app proposes.
 
 ## 2. Checksum write mode in this repository
 
@@ -17,18 +17,21 @@
   - create the `renovate` account, allowed to push only `renovate/*` and to open pull requests. A `renovate/*` rule alone does not stop it creating other branches; the catch-all rule from `move-ci-to-forgejo` does, so verify on the lab that `renovate` pushing `x/y` is rejected;
   - add its Forgejo token and a read-only GitHub token as that repository's secrets.
 
-  Verify the account cannot push to `main` of this repository.
+  - set the rules from `design.md`: the catch-all rule that leaves out `renovate/*`, the merge whitelist on `main`, the tag protection, and no other account with write access;
+  - create the label `dependencies` in each repository, since Renovate does not.
+
+  Verify the account cannot push to `main` of this repository, merge a pull request or push a tag, and can force-push its own branch. (Done on the lab; still to do in ansible-forgejo.)
 - [ ] 3.2 In ansible-forgejo, add the scheduled workflow with the Renovate image pinned by digest, and the global configuration:
   - `platform: forgejo`, the Forgejo API endpoint, and autodiscovery limited to the owner's repositories;
   - `allowedCommands: ['^uv run --script tests/check_pins\\.py --write$']`.
 
-  Verify a manual dispatch completes and logs the repositories it processed.
+  `design.md` has the configuration that ran on the lab. Verify a manual dispatch completes with the GitHub token and without a Python constraint, and logs the repositories it processed.
 - [ ] 3.3 Once `add-artifact-keeper` is live, set Maven `registryUrls` to the cache's `maven` virtual repository. Verify a Maven lookup in the Renovate log goes to `artifacts.<domain>`.
 
 ## 4. Switch over
 
 - [ ] 4.1 In ansible-github, remove the hosted Renovate app from the mirror repositories. Verify that no new Renovate pull request appears on GitHub for a week.
-- [ ] 4.2 Only after 4.1, in one pull request to `.github/renovate.json5`: add `postUpgradeTasks` for every pin with a checksum in this repository (`UPSTREAM` in `tests/check_pins.py` names them), and remove their "Update … by hand" `prBodyNotes`, keeping the KeeWeb note. The task runs `uv run --script tests/check_pins.py --write` with `executionMode: 'branch'` and `fileFilters` over `roles/**` and `inventories/**`. Verify `invoke lint` passes and that Renovate's config validator accepts the file.
+- [ ] 4.2 Only after 4.1, in one pull request to `.github/renovate.json5`: add `postUpgradeTasks` for every pin with a checksum in this repository (`UPSTREAM` in `tests/check_pins.py` names them), and remove their "Update … by hand" `prBodyNotes`, keeping the KeeWeb note. The task runs `uv run --script tests/check_pins.py --write` with `executionMode: 'branch'`, `fileFilters` over `roles/**` and `inventories/**`, and `installTools` for `python` and `uv` (the rule is in `design.md`). Verify `invoke lint` passes and that Renovate's config validator accepts the file.
 - [ ] 4.3 With 4.2, document in `doc/` (AsciiDoc) that Renovate runs self-hosted on Forgejo and fills in the checksums itself. Verify `invoke docs` renders without warnings.
 
 ## 5. Verification
