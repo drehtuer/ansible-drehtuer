@@ -75,10 +75,10 @@ The same checks, the security checks of `lint-security` included, SHALL run thro
 - **THEN** the hook rejects the commit, as CI would reject the pull request
 
 ### Requirement: invoke is the entry point
-`tasks.py` (python-invoke) SHALL be the documented way to run Ansible and every check, supplying the inventory, vault and become flags consistently. It SHALL provide at least `ping`, `run-playbook`, `login`, `clean`, `install-hooks`, `lint` and its `lint-*` parts, `test-static`, `test-molecule`, `test`, `check-drift`, `check-pins`, `check-deps`, `check-ssh-keys` and `docs`.
+`tasks.py` (python-invoke) SHALL be the documented way to run Ansible and every check, supplying the inventory, vault and become flags consistently. It SHALL provide at least `ping`, `run-playbook`, `login`, `clean`, `install-hooks`, `lint` and its `lint-*` parts, `test-static`, `test-alerts`, `test-molecule`, `test`, `check-drift`, `check-pins`, `check-deps`, `check-ssh-keys` and `docs`.
 
 #### Scenario: Log hygiene
-- **WHEN** `ping`, `run-playbook`, `test-static`, `test-molecule`, `test` or `check-drift` starts
+- **WHEN** `ping`, `run-playbook`, `test-static`, `test-alerts`, `test-molecule`, `test` or `check-drift` starts
 - **THEN** `clean` runs first and empties `log/*.log`
 
 ### Requirement: File modes are reviewed, not ignored
