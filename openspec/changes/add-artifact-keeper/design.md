@@ -99,7 +99,12 @@ Rollback before step 3 is removing the role. After step 3 it is reverting the jo
 
 ## Open Questions
 
-None. What the lab answered:
+Both concern the client settings (task 5.1):
+
+- **The job images are not the runners' own.** GitHub workflows and Dev Containers use the same images, and neither reaches the cache. Settings that are always on would break both, so they have to be switched on by the runner, or live in images only the runners use.
+- **uv does not follow the index setting for a locked project.** Measured in the job image on the lab: with `UV_DEFAULT_INDEX` on the cache and a `uv.lock` made against PyPI, `uv sync --frozen` still downloads from `files.pythonhosted.org`, the URL in the lock file, and `uv lock --check` fails because the index differs. npm has no such problem: `npm ci` with a public `package-lock.json` fetches through the cache.
+
+What the lab answered:
 
 - **Storage paths (task 1.1).** Hosted repositories are at `STORAGE_PATH/<key>/`, by name. Everything cached is under `STORAGE_PATH/proxy-cache/`. So `backup.paths` names `STORAGE_PATH`, and `backup.excludes` names `proxy-cache`, `proxy-cache-staging` and `.incoming`. A hosted repository added later is in the backup without a change there.
 - **OIDC and immutable versions:** under "Publishing by OIDC" and "Released versions immutable".
