@@ -16,5 +16,5 @@
 
 ## 2. Verify
 
-- [ ] 2.1 Follow at least the vault rekey and SSH host key procedures on a lab guest exactly as written, and correct the page where it was wrong.
+- [x] 2.1 Follow at least the vault rekey and SSH host key procedures on a lab guest exactly as written, and correct the page where it was wrong.
 - [x] 2.2 The page appears in the rendered site's navigation.
