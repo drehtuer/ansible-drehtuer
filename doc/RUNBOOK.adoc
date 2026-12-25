@@ -246,14 +246,12 @@ print(len(changed), "files re-encrypted")
 (umask 077; openssl rand -base64 32 > vault/new.txt)
 python3 /tmp/rekey.py vault/secret.txt vault/new.txt
 ----
-. *Check before replacing anything.* The first command must not list a file, the second must succeed:
+. *Check before replacing anything.* Run the script again with the new password on both sides. It has to decrypt every value for that, so it prints the same number as before, and it stops with `Decryption failed` if one still has the old password. Then compare with the server, which changes nothing there:
 +
 [source, bash]
 ----
+python3 /tmp/rekey.py vault/new.txt vault/new.txt
 export ANSIBLE_VAULT_PASSWORD_FILE=vault/new.txt
-for f in $(git grep -lI '^$ANSIBLE_VAULT' -- '*.yml' '*.aes256'); do
-  ansible-vault decrypt --output - "$f" > /dev/null 2>&1 || echo "$f"
-done
 invoke check-drift
 ----
 . Swap the files and forget the variable. Keep the old password until the change is merged:
@@ -283,7 +281,14 @@ ssh-keygen -lf roles/sshd/keys/ssh_carcosa_ed25519_key.pub
 +
 Note the fingerprint the last command prints.
 . *Keep a session open* and run `playbooks/sshd.yml`. Existing connections survive the restart.
-. On every device that connects: `ssh-keygen -R carcosa`, also for the addresses and names it was reached under. Log in and compare the fingerprint with the noted one before accepting it.
+. On every device that connects, forget the old key. It is stored under the *address*, not under the name `carcosa`, when that is only an alias in `~/.ssh/config`:
++
+[source, bash]
+----
+ssh-keygen -R "$(ssh -G carcosa | awk '$1 == "hostname" {print $2}')"
+----
++
+Do the same for every other name or address the device used. Log in and compare the fingerprint with the noted one before accepting it. Until this is done on the workstation, Ansible reports the server as `UNREACHABLE` too.
 . Commit the two `.aes256` files, update KeePass, and delete the plaintext: `rm roles/sshd/keys/ssh_carcosa_*`.
 
 *To go back:* restore the `.aes256` files from git and run the playbook again. Clients then need `ssh-keygen -R` once more.
@@ -461,8 +466,11 @@ sudo rspamd-train-bulk ham  /srv/import/ham
 
 [cols="2,3", options="header"]
 |===
+| Followed step by step on a lab guest, with made-up secrets
+| Vault password (without KeePass) and SSH host keys, both including the way back
+
 | Tried in December 2026, in containers with made-up data
-| Vault password script; adding and removing restic passwords; password hashes in nginx; the Grafana reset; the SSH host key script; NSD with a changed transfer key; DNSSEC with two keys side by side and after removing the old one
+| Adding and removing restic passwords; password hashes in nginx; the Grafana reset; NSD with a changed transfer key; DNSSEC with two keys side by side and after removing the old one
 
 | Done on `carcosa` before this page existed
 | DKIM and TSIG replacement, Nextcloud's database password, WireGuard keys, spam filter training
@@ -471,5 +479,5 @@ sudo rspamd-train-bulk ham  /srv/import/ham
 | Rebuild and restore
 
 | Only derived from the roles and manuals
-| Certificate revocation, anything with a published DS record, the order after a break-in
+| Certificate revocation, anything with a published DS record, the order after a break-in, the off-site backup's password and key
 |===
