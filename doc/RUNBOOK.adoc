@@ -125,6 +125,12 @@ For most of these, changing the inventory is only half of it.
 | `backup.password`
 | See <<restic-password>>. Changing only the inventory locks the backup out of its own repository.
 
+| `backup.offsite.password`
+| The off-site copy is a second repository with its own password. The same order as in <<restic-password>>, against that repository.
+
+| `backup.offsite.private_key`
+| Install the new public key on the storage box as in link:{url-doc-backup}, change the inventory, run `backup`, start one copy to check it, and only then remove the old key from the box.
+
 | `cloud.postgresql.nextcloud.password`
 | See <<nextcloud-db-password>>.
 
@@ -411,6 +417,7 @@ Everything the host could read counts as known. Rebuild it rather than clean it,
 . <<dkim,DKIM>>, without the waiting time at the end.
 . <<tsig,TSIG>> and <<dnssec,DNSSEC>>: the host holds the private halves of both.
 . WireGuard: a new server key from `roles/wireguard/scripts/generate_keys.sh`. *Every device needs a new configuration at the same moment*, because it contains the server's public key; `roles/wireguard/scripts/new-peer-local.sh` creates one, together with a new preshared key.
+. The key and password of the off-site backup, see <<service-passwords>>. The host could reach that copy too, so check that its snapshots are complete before relying on them.
 . The credentials of the outside accounts in link:{url-doc-host-setup}.
 
 The vault password is never on the server, so it does not have to change.
