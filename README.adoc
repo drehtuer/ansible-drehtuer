@@ -162,6 +162,12 @@ See link:{url-doc-testing} for what each layer catches, what it does not, and ho
 
 See link:{url-doc-host-setup} for what a new production host needs before `playbooks/site.yml` can build it: the base system, the first login, the inventory, the outside accounts and the DNS changes.
 
+== Runbook
+
+:url-doc-runbook: doc/RUNBOOK.adoc[Runbook]
+
+See link:{url-doc-runbook} for step-by-step procedures: changing passwords, SSH keys, the vault password, the certificate, DKIM, TSIG and DNSSEC keys, and what to do after a break-in or when the server has to be rebuilt.
+
 == Backup
 
 :url-doc-backup: doc/BACKUP.adoc[Backup]

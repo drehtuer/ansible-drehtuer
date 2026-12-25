@@ -1,0 +1,475 @@
+= Runbook
+include::.attributes-page.adoc[]
+
+:url-doc-backup: BACKUP.adoc[Backup]
+:url-doc-host-setup: HOST-SETUP.adoc[Host Setup]
+
+Step-by-step procedures for changing passwords, keys and certificates, and for the few other jobs where the order matters.
+
+[cols="2,3", options="header"]
+|===
+| What happened | Go to
+
+| A password became known, or somebody forgot one
+| <<passwords>>
+
+| A device with an SSH key was lost
+| <<ssh-login-key>>
+
+| The vault password became known
+| <<vault-password>>
+
+| The server's private keys may have been copied
+| <<host-compromised>>
+
+| The certificate has to be replaced or revoked
+| <<certificate>>
+
+| Mail signing keys are due for a change
+| <<dkim>>
+
+| A DNS key has to be changed
+| <<tsig>>, <<dnssec>>
+
+| The server is gone, or a second one is added
+| <<rebuild>>
+
+| The spam filter has to learn from an old mail archive
+| <<bayes>>
+|===
+
+[#rules]
+== For every procedure
+
+* Commands start in the repository, in the Dev Container. Where a block says *on the host*, log in to the server first.
+* `<file>` in `ansible-vault edit <file>` opens decrypted in the editor and is encrypted again on saving. To replace a single `!vault` value in an otherwise readable file, create the new one and paste it over the old:
++
+[source, bash]
+----
+ansible-vault encrypt_string --stdin-name password
+# type the value, then press Ctrl-D twice, without Enter
+----
+* Never put a password on a command line. It ends up in the shell's history, and through `sudo` in the journal.
+* Update KeePass in the same step: `invoke keepass-sync` lists what differs, `invoke keepass-sync --apply` writes it. Close KeePass on every device first.
+* Commit on a branch, as for any other change. Look at `git status` first: nothing under `vault/`, `roles/sshd/keys/`, `roles/nsd/keys/` or `roles/wireguard/keys/` may be in it.
+* Old encrypted values stay in git's history. That is harmless as long as the vault password is secret, see <<vault-password>>.
+
+[#passwords]
+== Change a password
+
+[#user-password]
+=== A user's login and mail password
+
+Dovecot and Postfix check the system account, so this is one password for IMAP, sending mail and `sudo`. Nextcloud and Forgejo have their own.
+
+. Create the hash. It asks for the password twice:
++
+[source, bash]
+----
+openssl passwd -6
+----
+. Put it in as that user's `password` with `ansible-vault edit inventories/host_vars/carcosa/users.yml`.
+. Deploy it: `invoke run-playbook --playbook=playbooks/users.yml --hosts=carcosa`.
+. *Check:* log in to the mailbox with the new password; the old one is refused. A mail client keeps an open session, so after a leak also end those, on the host: `sudo doveadm kick <user>`.
+
+To go back, restore the old file from git and run the playbook again.
+
+A password set with `passwd` on the host does not last: the next run of `users` puts the inventory's one back.
+
+[#htpasswd]
+=== A password-protected web page
+
+The spam filter, status, web statistics, fail2ban and Valheim map pages each have a file with one line per user, `<user>:<hash>`:
+
+[cols="1,3,1", options="header"]
+|===
+| Page | File | Playbook
+
+| `spam`   | `roles/spam/files/nginx/spam.htpasswd.aes256` | `spam`
+| `status` | `roles/monitoring/files/nginx/monitoring.htpasswd.aes256` | `monitoring`
+| `weblog` | `roles/analytics/files/nginx/analytics.htpasswd.aes256` | `analytics`
+| `f2b`    | `roles/fail2ban_ui/files/nginx/fail2ban_ui.htpasswd.aes256` | `fail2ban_ui`
+| `valheim` | `roles/valheim/files/nginx/valheim.htpasswd.aes256` | `valheim`
+|===
+
+. Create the hash with `openssl passwd -6`.
+. Replace it with `ansible-vault edit <file>`.
+. Run the playbook. nginx reads the file on every request, so the change counts at once.
+. *Check:* `curl -s -o /dev/null -w '%{http_code}\n' -u <user> https://<page>.drehtuer.net/` asks for the password. The new one no longer gives `401`.
+
+[#service-passwords]
+=== Passwords between services
+
+For most of these, changing the inventory is only half of it.
+
+[cols="2,5", options="header"]
+|===
+| Variable | Steps
+
+| `spam.controller_password` (`group_vars/all/spam.yml`)
+| Change it, then run `spam` and directly afterwards `imap` and `monitoring`: Dovecot's learning scripts and Prometheus use it too. Until they have run, moving mail to `TrainSpam` teaches nothing.
+
+| `monitoring.grafana.admin_password` (`group_vars/all/monitoring.yml`)
+| Change it and run `monitoring`. *Grafana ignores the new value*, because it only reads it when it creates the account. Set it by hand from the container's environment, on the host: +
+`sudo docker exec grafana sh -c 'printf %s "$GF_SECURITY_ADMIN_PASSWORD" \| grafana cli admin reset-admin-password --password-from-stdin'`
+
+| `cloud.nextcloud.admin.password` (`group_vars/production/cloud.yml`)
+| Only used when Nextcloud is installed. Change the password in Nextcloud, then the inventory. For any forgotten Nextcloud password, on the host: `sudo -u www-data php /var/www/nextcloud/occ user:resetpassword <user>`.
+
+| `forgejo.admin.password` (`group_vars/production/forgejo.yml`)
+| Only used to create the first administrator. Change it in Forgejo, then the inventory.
+
+| `forgejo.secrets.*`
+| Do not change these without a leak. A new `secret_key` makes every stored two-factor secret and mirror password unreadable.
+
+| `backup.password`
+| See <<restic-password>>. Changing only the inventory locks the backup out of its own repository.
+
+| `backup.offsite.password`
+| The off-site copy is a second repository with its own password. The same order as in <<restic-password>>, against that repository.
+
+| `backup.offsite.private_key`
+| Install the new public key on the storage box as in link:{url-doc-backup}, change the inventory, run `backup`, start one copy to check it, and only then remove the old key from the box.
+
+| `cloud.postgresql.nextcloud.password`
+| See <<nextcloud-db-password>>.
+
+| `forgejo.database.password`
+| Change it and run `forgejo`. The role sets it in PostgreSQL and in `app.ini`.
+|===
+
+[#restic-password]
+=== The backup's password
+
+A restic repository can have several passwords at once. Add the new one first, so no backup fails in between.
+
+. Outside backup time (`systemctl list-timers 'backup*'`), on the host as `root`:
++
+[source, bash]
+----
+export RESTIC_REPOSITORY=/var/backups/restic
+export RESTIC_PASSWORD_FILE=/etc/restic/password
+restic key add      # asks for the new password twice
+restic key list     # the line with * is the old key: note its ID
+----
+. Put the new password into `backup.password` in `inventories/group_vars/production/backup.yml`, run `playbooks/backup.yml`, and update KeePass.
+. *Check* that the new password opens the repository, and only then remove the old one:
++
+[source, bash]
+----
+restic key list     # the * is now at the new key
+restic key remove <old ID>
+systemctl start backup.service && systemctl show backup.service -p Result
+----
+
+Somebody who had both the password and a copy of the repository can still read that copy: the data itself is not encrypted again.
+
+[#nextcloud-db-password]
+=== Nextcloud's database password
+
+Nextcloud keeps its own copy in `config.php`, which the role does not change after the installation. Between the steps Nextcloud is down.
+
+. Change `cloud.postgresql.nextcloud.password` in `inventories/group_vars/production/cloud.yml`.
+. On the host, open `/var/www/nextcloud/config/config.php` with `sudoedit` and set `dbpassword` to the same value. Do not use `occ` for this: the password would be on the command line.
+. Run `playbooks/cloud.yml` at once. It sets the password in PostgreSQL before it first calls `occ`.
+. *Check:* `https://cloud.drehtuer.net/status.php` answers, and you can log in.
+
+[#ssh-login-key]
+== Replace an SSH login key
+
+`roles/users` removes every key that is not in the inventory, so this both adds and revokes.
+
+. Create the new key on the device: `ssh-keygen -t ed25519`.
+. In `users.authorized_keys` (`ansible-vault edit inventories/host_vars/carcosa/users.yml`) add the new public key to that user's entry. Leave the old one for now, unless it was stolen.
+. *Keep a session open*, run `playbooks/users.yml`, and log in with the new key in a second window.
+. Remove the old key from the entry and run the playbook again.
+. *Check:* `ssh -o IdentitiesOnly=yes -i <old key> carcosa` is refused.
+
+If the stolen key is the one Ansible uses, add a new one from another device first. With no working key left, use the provider's rescue system. Sessions that are already open survive the change; end them on the host with `sudo loginctl terminate-user <user>`.
+
+[#vault-password]
+== Change the vault password
+
+*First decide why.* This repository is public, and its history keeps every value encrypted with the *old* password:
+
+* *The password became known:* changing it protects only future values. Every secret in the repository has to be replaced, because the old versions can be decrypted from history. Change the vault password first, then work through <<host-compromised>> and <<passwords>>, and renew the credentials of the outside accounts in link:{url-doc-host-setup}.
+* *Just a routine change:* the steps below are all.
+* *The password is lost:* it is in KeePass, in `carcosa.kdbx` under `encryption/ansible-vault`.
+
+`ansible-vault rekey` cannot do it alone. It only handles files that are encrypted as a whole and refuses files with `!vault` values in them. This script does both:
+
+.rekey.py
+[source, python]
+----
+import re, subprocess, sys
+from pathlib import Path
+from ansible.parsing.vault import VaultLib, VaultSecret
+
+old, new = (VaultLib([("default", VaultSecret(Path(p).read_bytes().strip()))])
+            for p in sys.argv[1:3])
+INLINE = re.compile(
+    r"(!vault \|-?\n)([ ]+\$ANSIBLE_VAULT;\S+\n(?:[ ]+[0-9a-f]+(?:\n|\Z))+)"
+)
+HEADER = "$ANSIBLE_VAULT"
+
+def inline(match):
+    lines = match[2].splitlines()
+    indent = lines[0][: len(lines[0]) - len(lines[0].lstrip())]
+    plain = old.decrypt("\n".join(line.strip() for line in lines))
+    cipher = new.encrypt(plain).decode().splitlines()
+    return match[1] + "".join(f"{indent}{line}\n" for line in cipher)
+
+changed = {}
+for name in subprocess.check_output(["git", "ls-files"], text=True).split():
+    path = Path(name)
+    text = path.read_bytes()
+    if text.startswith(HEADER.encode()):
+        result = new.encrypt(old.decrypt(text))
+    elif name.startswith("inventories/") and b"!vault" in text:
+        result = INLINE.sub(inline, text.decode()).encode()
+    else:
+        continue
+    if result != text:
+        changed[path] = result
+
+# Written only once every value could be decrypted.
+for path, result in changed.items():
+    path.write_bytes(result)
+print(len(changed), "files re-encrypted")
+----
+
+. Start from a clean working tree on a new branch, with no other branch open that touches encrypted values: those would come back with the old password when merged.
+. Save the script outside the repository, for example as `/tmp/rekey.py`. Put the new password into `vault/new.txt`, which git ignores, without showing it:
++
+[source, bash]
+----
+(umask 077; openssl rand -base64 32 > vault/new.txt)
+python3 /tmp/rekey.py vault/secret.txt vault/new.txt
+----
+. *Check before replacing anything.* The first command must not list a file, the second must succeed:
++
+[source, bash]
+----
+export ANSIBLE_VAULT_PASSWORD_FILE=vault/new.txt
+for f in $(git grep -lI '^$ANSIBLE_VAULT' -- '*.yml' '*.aes256'); do
+  ansible-vault decrypt --output - "$f" > /dev/null 2>&1 || echo "$f"
+done
+invoke check-drift
+----
+. Swap the files and forget the variable. Keep the old password until the change is merged:
++
+[source, bash]
+----
+unset ANSIBLE_VAULT_PASSWORD_FILE
+mv vault/secret.txt vault/old.txt && mv vault/new.txt vault/secret.txt
+----
+. Run `invoke keepass-sync --apply`, which stores the new vault password too, then commit and merge.
+. Copy the new `vault/secret.txt` to every other checkout, and delete `vault/old.txt`.
+
+*To go back* before the merge: `git restore inventories roles`, and swap the two files back. Nothing has to be deployed, because the values themselves did not change.
+
+[#ssh-host-keys]
+== Replace the server's SSH host keys
+
+. Remove old plaintext copies first. `generate_keys.sh` re-uses a key it finds there, so *without this step it encrypts the old key again* and nothing changes:
++
+[source, bash]
+----
+mkdir -p roles/sshd/keys
+rm -f roles/sshd/keys/ssh_carcosa_*
+roles/sshd/scripts/generate_keys.sh carcosa
+ssh-keygen -lf roles/sshd/keys/ssh_carcosa_ed25519_key.pub
+----
++
+Note the fingerprint the last command prints.
+. *Keep a session open* and run `playbooks/sshd.yml`. Existing connections survive the restart.
+. On every device that connects: `ssh-keygen -R carcosa`, also for the addresses and names it was reached under. Log in and compare the fingerprint with the noted one before accepting it.
+. Commit the two `.aes256` files, update KeePass, and delete the plaintext: `rm roles/sshd/keys/ssh_carcosa_*`.
+
+*To go back:* restore the `.aes256` files from git and run the playbook again. Clients then need `ssh-keygen -R` once more.
+
+[#certificate]
+== Renew or revoke the TLS certificate
+
+Renewal is automatic (`certbot.timer`), and Prometheus warns 14 days before the end. A new certificate always gets a new private key.
+
+*Renew now*, on the host:
+
+[source, bash]
+----
+sudo certbot renew --cert-name carcosa.drehtuer.net --force-renewal
+----
+
+certbot then reloads nginx, Postfix and Dovecot. *Check* what is really served, on 443, 993 and 25:
+
+[source, bash]
+----
+for p in 443 993 "25 -starttls smtp"; do
+  openssl s_client -connect mail.drehtuer.net:$p \
+    -servername mail.drehtuer.net < /dev/null 2> /dev/null |
+    openssl x509 -noout -serial -enddate
+done
+----
+
+All three must show the same new serial. If one does not, reload that service. Let's Encrypt issues at most five certificates a week for the same names, so do not repeat this to see whether it works.
+
+*Revoke, because the private key was copied.* Renew first, so the server never stands without a valid certificate. Then revoke the previous one, on the host:
+
+[source, bash]
+----
+sudo ls -t /etc/letsencrypt/archive/carcosa.drehtuer.net/ | grep ^cert
+# the first is the new one, the second the one to revoke
+sudo certbot revoke --reason keycompromise --no-delete-after-revoke \
+  --cert-path /etc/letsencrypt/archive/carcosa.drehtuer.net/certN.pem
+----
+
+`--no-delete-after-revoke` matters: without it certbot offers to delete the whole certificate, and nginx would not start again.
+
+*A name was added or removed:* change `http.letsencrypt.subdomains` and run `playbooks/http.yml`. A new name must resolve first, see link:{url-doc-host-setup}.
+
+[#dkim]
+== Replace the DKIM keys
+
+New keys always get *new selector names*, and signing moves to them last. Done in one step, mail is signed with a key nobody can look up yet, and other servers refuse it.
+
+. In `inventories/group_vars/all/spam.yml` add the new keys to `spam.dkim.selectors`, named after the month (`s202706r` for RSA, `s202706e` for Ed25519). Leave `sign` alone. Run `playbooks/spam.yml`.
+. Read the new records on the host: `sudo cat /var/lib/rspamd/dkim/*.s202706*.txt`. There is one per selector *and per domain*.
+. Add them to *both* zones in `inventories/host_vars/carcosa/nsd.yml`, beside the old ones and split into quoted strings the same way. Raise both serials and run `playbooks/nsd.yml`, which waits for the secondaries.
+. *Check* every new record against its key, on the host. DNS answers can be an hour old, so repeat it later if it fails:
++
+[source, bash]
+----
+for d in drehtuer.net drehtuer.de; do for s in s202706r s202706e; do
+  sudo rspamadm dkim_keygen -d $d -s $s \
+    -k /var/lib/rspamd/dkim/$d.$s.key -t
+done; done
+----
+. Set `spam.dkim.sign` to the new selectors and run `playbooks/spam.yml`.
+. *Check:* send a mail from each domain to an outside mailbox. Its headers show `dkim=pass` with the new selector.
+. A month later, remove the old records from both zones, the old entries from `selectors`, and the old key files on the host. The role never deletes a key.
+
+*To go back:* set `sign` to the old selectors and run `playbooks/spam.yml`. That works as long as the old records are published.
+
+*After a leak* the same steps apply, without the month at the end: remove the old records as soon as signing has moved. Mail that is still under way may then fail its check.
+
+[#tsig]
+== Replace a zone's transfer key (TSIG)
+
+The key exists twice, here and in Hetzner's DNS console, and there is no overlap. Until both match, changes to the zone do not spread; the secondaries keep answering with what they have. Do one zone at a time.
+
+. Have Hetzner's DNS console open at the zone.
+. Create a secret with `openssl rand -base64 32` and encrypt it for `nsd.zones[].tsig.secret` in `inventories/host_vars/carcosa/nsd.yml`. Leave `name` as it is. *Raise the zone's `serial` in the same edit*: without a new serial nothing is transferred, and a wrong key goes unnoticed for weeks.
+. Run `playbooks/nsd.yml`. It fails while waiting for the secondaries, which still have the old key.
+. Enter the same secret in the console, algorithm `hmac-sha256`.
+. Run `playbooks/nsd.yml` again. *It passes only once all three secondaries have the new serial*, so this is the check.
+
+If it still fails, `journalctl -u nsd | grep -i tsig` on the host shows the key name and the error. *To go back*, enter the old secret at both ends.
+
+[#dnssec]
+== Replace a DNSSEC key
+
+Each zone has a key-signing key (KSK) and a zone-signing key (ZSK). Only the KSK is known to the parent zone, through its DS record. *As long as no DS record is published, nobody checks the signatures* and a mistake here has no effect. Look first:
+
+[source, bash]
+----
+dig +short DS drehtuer.net
+dig +short DS drehtuer.de
+----
+
+Old and new key are used side by side for a while. The signer does that by itself with every key it finds.
+
+. `dnssec-keygen` is not in the Dev Container: `sudo apt-get update && sudo apt-get install bind9-utils`.
+. Create the keys. In a fresh checkout `generate_dnssec_keys.sh` *always creates a new KSK and a new ZSK*, because it only looks for plaintext keys in `roles/nsd/keys/`. Delete the half you do not want before committing:
++
+[source, bash]
+----
+rm -rf roles/nsd/keys
+roles/nsd/scripts/generate_dnssec_keys.sh drehtuer.net
+# prints "KSK: generated K<zone>.+013+<tag>" and the same for the ZSK
+rm roles/nsd/files/dnssec/Kdrehtuer.net.+013+<unwanted tag>.*
+----
+. Raise the zone's `serial` and run `playbooks/nsd.yml`. Without a changed zone the role copies the keys but does not sign with them.
+. *Check* that every secondary serves the old and the new key:
++
+[source, bash]
+----
+for s in ns1.first-ns.de robotns2.second-ns.de robotns3.second-ns.com; do
+  dig +short DNSKEY drehtuer.net @$s | wc -l     # 3 after adding one key
+done
+----
+. *Wait.* At least a day, so that no resolver still remembers the old key set.
+. *KSK only, and only if a DS is published:* create the new DS with `dnssec-dsfromkey -2 roles/nsd/keys/K<zone>.+013+<new tag>.key`, have the registrar add it *beside* the old one, wait until `dig DS` shows both, and one more day. Then have the old DS removed, and wait another day.
+. Remove the old key: its two `.aes256` files here, and by hand on the host, because the role does not delete keys: `sudo rm /etc/nsd/keys/K<zone>.+013+<old tag>.*`. Raise the serial and run `playbooks/nsd.yml` again.
+. Update KeePass and delete `roles/nsd/keys/`.
+
+[WARNING]
+====
+With a DS published, removing the old KSK too early makes the whole domain unreachable for every resolver that checks signatures, web and mail alike. When in doubt, wait longer; two keys side by side do no harm.
+====
+
+*To go back* at any point before the old key is removed: remove the new key instead, in the same way.
+
+[#host-compromised]
+== The server was broken into
+
+Everything the host could read counts as known. Rebuild it rather than clean it, see <<rebuild>>, and restore from a snapshot taken *before* the break-in. Then replace, in this order:
+
+. SSH: <<ssh-login-key,login keys>> and <<ssh-host-keys,host keys>>.
+. <<passwords,All passwords>>, and the ones the users have in Nextcloud and Forgejo.
+. The <<certificate,certificate>>, revoking the old one.
+. <<dkim,DKIM>>, without the waiting time at the end.
+. <<tsig,TSIG>> and <<dnssec,DNSSEC>>: the host holds the private halves of both.
+. WireGuard: a new server key from `roles/wireguard/scripts/generate_keys.sh`. *Every device needs a new configuration at the same moment*, because it contains the server's public key; `roles/wireguard/scripts/new-peer-local.sh` creates one, together with a new preshared key.
+. The key and password of the off-site backup, see <<service-passwords>>. The host could reach that copy too, so check that its snapshots are complete before relying on them.
+. The credentials of the outside accounts in link:{url-doc-host-setup}.
+
+The vault password is never on the server, so it does not have to change.
+
+[#rebuild]
+== Rebuild the server, or add a second one
+
+*Rebuild:*
+
+. Prepare the machine as link:{url-doc-host-setup} describes.
+. Follow the restore order in link:{url-doc-backup}. `http`, `cloud`, `spam` and `forgejo` must not run before their data is back: they would create a new certificate, a new Nextcloud, new DKIM keys and an empty forge, and report success.
+
+*A second server:*
+
+. Add it as link:{url-doc-host-setup} describes under "A new name": inventory entry, `host_vars`, SSH host keys, first login.
+. Do not put it into the `production` group unchanged. It would receive every production secret and serve the same domains and zones. Give it a group of its own, with only the variables it needs.
+. Run only the playbooks it needs, in the order of `playbooks/site.yml`, always with `--hosts=<name>`. `--hosts=production` keeps meaning `carcosa` alone.
+
+[#bayes]
+== Teach the spam filter from an old mail archive
+
+For a new, empty filter. In daily use, moving mail to `TrainSpam` is enough.
+
+. Copy the mails to the host: a Maildir, an mbox file or single messages, spam and good mail apart.
+. Count without teaching, then teach each kind *once*, on the host:
++
+[source, bash]
+----
+sudo rspamd-train-bulk spam /srv/import/spam --dry-run
+sudo rspamd-train-bulk spam /srv/import/spam
+sudo rspamd-train-bulk ham  /srv/import/ham
+----
+. *Check:* each run ends with a report in `/var/tmp/rspamd-train-bulk-*.txt` that accounts for every message. Mails under 256 bytes are skipped.
+
+*Do not repeat a run because some messages are missing.* Part of the archive would be counted twice. The filter only judges once it has learned enough of both kinds.
+
+== What has been tested
+
+[cols="2,3", options="header"]
+|===
+| Tried in December 2026, in containers with made-up data
+| Vault password script; adding and removing restic passwords; password hashes in nginx; the Grafana reset; the SSH host key script; NSD with a changed transfer key; DNSSEC with two keys side by side and after removing the old one
+
+| Done on `carcosa` before this page existed
+| DKIM and TSIG replacement, Nextcloud's database password, WireGuard keys, spam filter training
+
+| Rehearsed on the lab
+| Rebuild and restore
+
+| Only derived from the roles and manuals
+| Certificate revocation, anything with a published DS record, the order after a break-in
+|===
