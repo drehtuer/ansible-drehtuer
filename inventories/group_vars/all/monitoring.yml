@@ -184,6 +184,10 @@ monitoring:
     # The always-firing Watchdog is mailed on this interval and its
     # absence is the signal. See openspec/specs/monitoring/spec.md.
     watchdog_interval: 24h
+    # The off-host dead man's switch, pinged only where
+    # monitoring_watchdog_ping_url is set, which is production.
+    watchdog_ping_url_file: /etc/prometheus/watchdog-ping.url
+    watchdog_ping_interval: 5m
   node_exporter:
     listen_address: 127.0.0.1
     port: 9100

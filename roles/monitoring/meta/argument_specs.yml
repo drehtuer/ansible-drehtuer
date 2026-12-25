@@ -632,6 +632,18 @@ argument_specs:
                   - How often the always-firing Watchdog alert is
                     mailed. Its absence is the signal that the
                     monitoring pipeline has stopped.
+              watchdog_ping_url_file:
+                type: str
+                required: true
+                description:
+                  - File holding monitoring_watchdog_ping_url, readable
+                    by Alertmanager only. Removed where that is empty.
+              watchdog_ping_interval:
+                type: str
+                required: true
+                description:
+                  - How often the Watchdog pings the off-host check.
+                    The period configured there has to match.
           node_exporter:
             type: dict
             required: true
@@ -918,3 +930,10 @@ argument_specs:
                     required: true
                     description:
                       - Range the throughput rate is averaged over.
+      monitoring_watchdog_ping_url:
+        type: str
+        required: false
+        default: ""
+        description:
+          - Ping URL of the off-host dead man's switch, a credential.
+            Set for production only. Empty sends no pings.

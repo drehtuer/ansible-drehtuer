@@ -505,6 +505,18 @@
   notify:
     - Reload prometheus
 
+- name: Write the off-host watchdog ping URL
+  # Alertmanager reads the file on every notification, so a new URL
+  # needs no reload.
+  ansible.builtin.copy:
+    content: "{{ monitoring_watchdog_ping_url | trim }}\n"
+    dest: "{{ monitoring.alertmanager.watchdog_ping_url_file }}"
+    owner: root
+    group: prometheus
+    mode: "0640"
+  when: monitoring_watchdog_ping_url | length > 0
+  no_log: true
+
 - name: Configure alertmanager
   ansible.builtin.template:
     src: templates/alertmanager.yml.j2
@@ -515,6 +527,13 @@
     validate: amtool check-config %s
   notify:
     - Reload alertmanager
+
+- name: Remove the watchdog ping URL where no check is configured
+  # After alertmanager.yml, so the file goes once nothing names it.
+  ansible.builtin.file:
+    path: "{{ monitoring.alertmanager.watchdog_ping_url_file }}"
+    state: absent
+  when: monitoring_watchdog_ping_url | length == 0
 
 # The three files below are what the packaged units read their
 # command line from, so a change to any of them needs a restart

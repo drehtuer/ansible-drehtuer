@@ -413,6 +413,45 @@
           - monitoring.exporters.forgejo.token not in text
         fail_msg: prometheus.yml must name the Forgejo token file only.
 
+    - name: Render alertmanager without an off-host check
+      # What the testlab gets. The inventory above sets a ping URL, so
+      # the loop over all templates only covers the other branch.
+      vars:
+        monitoring_watchdog_ping_url: ""
+      ansible.builtin.template:
+        src: "{{ repo }}/roles/monitoring/templates/alertmanager.yml.j2"
+        dest: "{{ rendered }}/alertmanager_no_ping.yml"
+        mode: "0600"
+
+    - name: Read both rendered alertmanager configurations
+      ansible.builtin.slurp:
+        src: "{{ rendered }}/{{ item }}"
+      loop:
+        - roles_monitoring_templates_alertmanager.yml.j2
+        - alertmanager_no_ping.yml
+      register: alertmanager_yml
+
+    - name: The Watchdog pings off-host only where a check is configured
+      vars:
+        text_on: "{{ alertmanager_yml.results[0].content | b64decode }}"
+        text_off: "{{ alertmanager_yml.results[1].content | b64decode }}"
+        routes: "{{ (text_on | from_yaml).route.routes }}"
+        routes_off: "{{ (text_off | from_yaml).route.routes }}"
+      ansible.builtin.assert:
+        that:
+          # `continue` on the first is what keeps the daily mail.
+          - >-
+            routes | map(attribute='receiver') | list
+            == ['watchdog-ping', 'watchdog']
+          - routes[0].continue
+          - monitoring.alertmanager.watchdog_ping_url_file in text_on
+          - monitoring_watchdog_ping_url not in text_on
+          - routes_off | map(attribute='receiver') | list == ['watchdog']
+          - "'webhook_configs' not in text_off"
+        fail_msg: >-
+          alertmanager.yml must ping through the URL file and still
+          mail the Watchdog, and not ping at all without a URL.
+
     - name: Read the rendered backup excludes
       ansible.builtin.slurp:
         src: "{{ rendered }}/roles_backup_templates_excludes.j2"
