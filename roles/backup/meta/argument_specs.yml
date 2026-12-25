@@ -152,6 +152,76 @@ argument_specs:
                 description:
                   - Fraction of the pack files re-read, which is the
                     only part of the check that finds bit rot.
+          offsite:
+            type: dict
+            required: true
+            description:
+              - A second repository off this host, reached over SFTP.
+                Every scheduled snapshot is copied to it after each
+                successful backup, under the same retention.
+            options:
+              enabled:
+                type: bool
+                required: true
+                description:
+                  - Whether to copy. Off removes the unit and the
+                    credentials, never the repository.
+              name:
+                type: str
+                required: true
+                description: ssh alias, and its name in the logs.
+              host:
+                type: str
+                required: true
+                description: Host name of the SFTP server.
+              port:
+                type: int
+                required: true
+                description: Its SSH port.
+              user:
+                type: str
+                required: true
+                description: Account on it.
+              path:
+                type: str
+                required: true
+                description:
+                  - The repository, relative to the account's home.
+              password:
+                type: str
+                required: true
+                description:
+                  - Password opening the off-site repository.
+                    Vault-encrypted, and not the local one.
+              password_file:
+                type: str
+                required: true
+                description: Where that password is written, 0600.
+              private_key:
+                type: str
+                required: true
+                description:
+                  - OpenSSH private key without a passphrase, for this
+                    host alone. Vault-encrypted.
+              key_file:
+                type: str
+                required: true
+                description: Where that key is written, 0600.
+              host_keys:
+                type: list
+                elements: str
+                required: true
+                description:
+                  - The server's public host keys as type and base64.
+                    A server presenting another one is refused.
+              known_hosts_file:
+                type: str
+                required: true
+                description: Where they are written.
+              ssh_config_file:
+                type: str
+                required: true
+                description: The ssh_config restic connects with.
           metrics:
             type: dict
             required: true

@@ -1,0 +1,20 @@
+---
+# Upstream names its release binaries by Go's architecture, which is
+# not what uname reports. Same map as roles/forgejo's.
+forgejo_runner_arch_map:
+  x86_64: amd64
+  aarch64: arm64
+
+# Forgejo derives a runner's UUID from the registration secret: the
+# ASCII codes of its first 16 characters, in hex. Computed here so that
+# the configuration can be written, and compared in check mode, without
+# registering first. The registration task checks it against what
+# Forgejo answers.
+forgejo_runner_uuid: >-
+  {%- set ns = namespace(hex='') -%}
+  {%- for c in forgejo_runner.secret[:16] -%}
+  {%- set i = '0123456789abcdef'.index(c) -%}
+  {%- set ns.hex = ns.hex ~ '%02x' | format(48 + i if i < 10 else 87 + i) -%}
+  {%- endfor -%}
+  {{ [ns.hex[:8], ns.hex[8:12], ns.hex[12:16], ns.hex[16:20], ns.hex[20:]]
+     | join('-') }}

@@ -43,9 +43,77 @@ git clone https://git.drehtuer.net/<owner>/<repo>.git   # a personal access toke
 
 == Actions
 
-Actions are on, with `DEFAULT_ACTIONS_URL = https://github.com`, so a workflow's `uses: actions/checkout@<sha>` resolves as it does on GitHub. A queued job waits `96h` (`ABANDONED_JOB_TIMEOUT`) for a runner before it is abandoned, which covers `Cthugha` being off over a weekend. Runners are `add-forgejo-runners`.
+Actions are on, with `DEFAULT_ACTIONS_URL = https://github.com`, so a workflow's `uses: actions/checkout@<sha>` resolves as it does on GitHub. A queued job waits `96h` (`ABANDONED_JOB_TIMEOUT`) for a runner before it is abandoned, which covers `Cthugha` being off over a weekend.
 
 A job whose workflow sets `enable-openid-connect` gets an OIDC ID token, from `ACTIONS_ID_TOKEN_REQUEST_URL` with `ACTIONS_ID_TOKEN_REQUEST_TOKEN`. The issuer is `<ROOT_URL>api/actions`, so `ROOT_URL` stays `https://git.drehtuer.net/`: changing it invalidates every consumer's trust configuration. The signing key is generated under `/var/lib/forgejo/data` on first use and is backed up with it.
+
+== Runners
+
+Forgejo runs no jobs itself. Runners fetch them, outbound, and a workflow picks one by label:
+
+[cols="1,1,3"]
+|===
+| Label | Runner | For
+
+| `build`
+| `carcosa`
+| Compiling, tests, linters.
+
+| `claude`
+| `carcosa`
+| Agent jobs with the hosted model, light on CPU.
+
+| `llm-local`
+| `Cthugha`
+| Jobs that call the local model. Waits in the queue while the workstation is off.
+|===
+
+`roles/forgejo_runner` runs the one on this host. The requirements are in the `forgejo-runner` spec (`openspec/changes/add-forgejo-runners/` until that change is archived).
+
+[source, bash]
+----
+invoke run-playbook --playbook=playbooks/forgejo_runner.yml --hosts=production
+----
+
+=== What a job can and cannot do
+
+* It runs in a container of the unprivileged account `runner`, in that account's own rootless Podman. The system Docker daemon is out of reach, and no engine socket is mounted into a job.
+* Without a `container:` of its own it gets the shared `ansible` image, pinned by digest (`forgejo_runner.job_image`).
+* `--privileged`, added capabilities and host paths in `container.options` or `container.volumes` are ignored, not refused: the job starts without them.
+* It reaches Forgejo by name at the tunnel address, and with that whatever a WireGuard peer reaches. Services on the host's loopback (PostgreSQL, Redis, the exporters) are not reachable.
+* `actions/cache` works. The cache listens on ports 8098 and 8099 of every address, because the runner offers no choice; the firewall keeps both closed, and the role refuses to run if `firewall.rules.tcp` opens one.
+* The runner and all its jobs share the limits of `forgejo_runner.limits` (one systemd slice). A job over the memory limit is killed with exit code 137.
+
+=== Looking after it
+
+The services are user units of `runner`:
+
+[source, bash]
+----
+cd / && uid=$(id -u runner)
+alias asrunner="sudo -u runner XDG_RUNTIME_DIR=/run/user/$uid"
+asrunner systemctl --user status forgejo-runner
+asrunner podman ps
+sudo journalctl _UID=$uid -f
+# Images of earlier digests stay until removed
+asrunner podman image prune --all
+systemctl status user-$uid.slice    # memory and CPU against the limits
+----
+
+A restart gives running jobs a minute to finish. While the tunnel or Forgejo is down, the runner exits and systemd starts it again every ten seconds.
+
+The registration secret is 40 hex digits (`openssl rand -hex 20`), vaulted as `forgejo_runner.secret`. The first 16 identify the runner. To rotate it, change only the last 24 and run the playbook; a new first half registers a second runner, and the old one has to be deleted in Forgejo.
+
+Nothing of the runner is backed up: the playbook rebuilds all of it.
+
+=== Runners on other hosts
+
+`Cthugha` is not configured from this repository. Any runner registered with this Forgejo has to keep to these rules, because agents push branches to the same repositories, and a workflow on any branch can name any label:
+
+* jobs run in rootless containers only, and no label maps to `host`;
+* no engine socket is mounted into a job;
+* a runner with the label `llm-local` has capacity 1;
+* it reaches Forgejo as a WireGuard peer.
 
 == Metrics
 

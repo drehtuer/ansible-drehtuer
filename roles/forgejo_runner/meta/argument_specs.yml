@@ -1,0 +1,157 @@
+argument_specs:
+  main:
+    short_description: Forgejo Actions runner in rootless Podman
+    description:
+      - Installs the pinned, checksum-verified forgejo-runner, runs it
+        as a user service of the unprivileged account `runner` with
+        that account's own rootless Podman, caps the runner and its job
+        containers in one slice, and registers it with the Forgejo on
+        the same host.
+      - Reads `forgejo` (roles/forgejo) for the registration and
+        `firewall` to refuse an opened cache port.
+    options:
+      forgejo_runner:
+        type: dict
+        required: true
+        description: Runner settings.
+        options:
+          version:
+            type: str
+            required: true
+            description:
+              - Release to install. Carries a `# renovate:` comment;
+                `invoke check-pins` compares the checksums with
+                upstream.
+          checksums:
+            type: dict
+            required: true
+            description:
+              - sha256 of the release binary per Go architecture
+                (amd64, arm64).
+          binary:
+            type: str
+            required: true
+            description: Where the binary is installed.
+          user:
+            type: str
+            required: true
+            description: System user the runner and its Podman run as.
+          group:
+            type: str
+            required: true
+            description: Its group, which may read the configuration.
+          home:
+            type: str
+            required: true
+            description:
+              - Home of that user, holding Podman's storage and the job
+                cache. Nothing in it needs a backup.
+          config_dir:
+            type: str
+            required: true
+            description: Directory of the root-owned configuration.
+          subids:
+            type: dict
+            required: true
+            description:
+              - Range in /etc/subuid and /etc/subgid. Must not overlap
+                another account's.
+            options:
+              start:
+                type: int
+                required: true
+                description: First id.
+              count:
+                type: int
+                required: true
+                description: Number of ids.
+          url:
+            type: str
+            required: true
+            description: Forgejo's URL, by its tunnel-only name.
+          insecure:
+            type: bool
+            required: true
+            description:
+              - Skip certificate verification. For the lab's
+                self-signed certificate only.
+          name:
+            type: str
+            required: true
+            description: Name shown in Forgejo's runner list.
+          secret:
+            type: str
+            required: true
+            description:
+              - 40 hex digits shared with Forgejo, vaulted per
+                environment. The first 16 identify the runner.
+          labels:
+            type: list
+            elements: str
+            required: true
+            description:
+              - Labels jobs name in `runs-on`. Plain names; each maps to
+                job_image.
+          job_image:
+            type: dict
+            required: true
+            description: Image a job runs in unless it names its own.
+            options:
+              image:
+                type: str
+                required: true
+                description: Image name with registry.
+              tag:
+                type: str
+                required: true
+                description:
+                  - Tag the digest belongs to. For Renovate; the digest
+                    is what is pulled.
+              digest:
+                type: str
+                required: true
+                description: Digest of the image.
+          capacity:
+            type: int
+            required: true
+            description: Jobs that run at the same time.
+          limits:
+            type: dict
+            required: true
+            description:
+              - Caps of the user's slice, in systemd's syntax. They hold
+                for the runner and all its job containers together.
+            options:
+              memory_max:
+                type: str
+                required: true
+                description: MemoryMax=.
+              memory_swap_max:
+                type: str
+                required: true
+                description: MemorySwapMax=.
+              cpu_quota:
+                type: str
+                required: true
+                description: CPUQuota=, 100% per thread.
+          cache:
+            type: dict
+            required: true
+            description:
+              - The server behind actions/cache. It listens on every
+                address, so the firewall must open neither port.
+            options:
+              host:
+                type: str
+                required: true
+                description:
+                  - Address jobs reach the cache under; the host's
+                    tunnel address.
+              port:
+                type: int
+                required: true
+                description: Port of the cache server.
+              proxy_port:
+                type: int
+                required: true
+                description: Port of the proxy jobs talk to.

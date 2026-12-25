@@ -9,3 +9,15 @@ backup_units:
   - backup.timer
   - backup-check.service
   - backup-check.timer
+# How restic reaches the off-site repository, in one place because the
+# role, backup-offsite and backup-check all need it. The host in the
+# repository string is only a label: `sftp.command` makes the
+# connection, and everything about it is in the ssh_config it names.
+backup_offsite_repository: >-
+  sftp:{{ backup.offsite.name }}:{{ backup.offsite.path }}
+backup_offsite_sftp_command: >-
+  ssh -F {{ backup.offsite.ssh_config_file }}
+  {{ backup.offsite.name }} -s sftp
+# How long a command waits for a lock. The copy reads the local
+# repository while it runs, and pruning and checking want it alone.
+backup_retry_lock: 2h

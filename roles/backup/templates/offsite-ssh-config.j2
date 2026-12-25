@@ -1,0 +1,23 @@
+{{ ansible_managed | comment }}
+# Read only by restic's SFTP backend, through `ssh -F` in
+# /usr/local/bin/backup-offsite, backup-check and this role. Not in
+# root's ~/.ssh/config, so nothing else picks it up.
+{% set o = backup.offsite %}
+Host {{ o.name }}
+  HostName {{ o.host }}
+  Port {{ o.port }}
+  User {{ o.user }}
+  IdentityFile {{ o.key_file }}
+  IdentitiesOnly yes
+  # Unattended: a question nobody answers has to be a failure.
+  BatchMode yes
+  # The key is pinned from the inventory. The alias is what it is
+  # filed under, so neither the port nor the name matters to it.
+  HostKeyAlias {{ o.name }}
+  UserKnownHostsFile {{ o.known_hosts_file }}
+  GlobalKnownHostsFile /dev/null
+  StrictHostKeyChecking yes
+  # A copy runs for hours the first time. Without these a dead
+  # connection would hang the unit instead of failing it.
+  ServerAliveInterval 30
+  ServerAliveCountMax 6
