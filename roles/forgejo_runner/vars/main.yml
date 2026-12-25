@@ -12,9 +12,44 @@ forgejo_runner_arch_map:
 # Forgejo answers.
 forgejo_runner_uuid: >-
   {%- set ns = namespace(hex='') -%}
-  {%- for c in forgejo_runner.secret[:16] -%}
+  {%- for c in forgejo_runner_this.secret[:16] -%}
   {%- set i = '0123456789abcdef'.index(c) -%}
   {%- set ns.hex = ns.hex ~ '%02x' | format(48 + i if i < 10 else 87 + i) -%}
   {%- endfor -%}
   {{ [ns.hex[:8], ns.hex[8:12], ns.hex[12:16], ns.hex[16:20], ns.hex[20:]]
      | join('-') }}
+
+# Where a runner keeps its things, all named after its service.
+forgejo_runner_home: "/var/lib/{{ forgejo_runner_this.service }}"
+forgejo_runner_config_dir: "/etc/{{ forgejo_runner_this.service }}"
+
+# What the role checks across all runners before it changes anything.
+forgejo_runner_labels: >-
+  {{ forgejo_runner.runners | map(attribute='labels') | flatten }}
+forgejo_runner_cache_ports: >-
+  {%- set ports = [] -%}
+  {%- for runner in forgejo_runner.runners if runner.cache is defined -%}
+  {%- set _ = ports.extend([runner.cache.port | int,
+                            runner.cache.proxy_port | int]) -%}
+  {%- endfor -%}
+  {{ ports }}
+# Names of runners whose subordinate ids start inside the range of the
+# runner before them.
+forgejo_runner_overlaps: >-
+  {%- set found = [] -%}
+  {%- set ns = namespace(end=0) -%}
+  {%- for runner in forgejo_runner.runners | sort(attribute='subids.start') -%}
+  {%- if runner.subids.start | int < ns.end -%}
+  {%- set _ = found.append(runner.name) -%}
+  {%- endif -%}
+  {%- set ns.end = [ns.end, runner.subids.start | int
+                    + runner.subids.count | int] | max -%}
+  {%- endfor -%}
+  {{ found }}
+
+# Whether Forgejo turned the registration down because the repository in
+# the runner's scope does not exist: on a new server, before the first
+# repository is created or restored.
+forgejo_runner_waits: >-
+  {{ 'repository does not exist'
+     in forgejo_runner_registered.stderr | default('') }}
