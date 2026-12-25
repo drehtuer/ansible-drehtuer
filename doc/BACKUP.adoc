@@ -273,6 +273,7 @@ No credential is involved. The dumps run as the system user `postgres` over the 
 == Retention and integrity
 
 * `restic forget --prune` runs **after** a successful backup, never before, so a failed run cannot prune the last good snapshot.
+* Retention counts all scheduled snapshots of the host together (`--group-by host --tag scheduled`). restic's default counts each distinct set of paths separately, so every change to `backup.paths` would leave the older snapshots behind for good. A snapshot taken by hand does not carry the tag and stays until it is removed by hand.
 * Retention differs by tier: the local tier can afford a long tail on 3.4 TB of free disk; the off-site tier is bounded by 15 GB and needs a policy that keeps it there.
 * `restic check` weekly, and `restic check --read-data-subset` on a slower cycle. **Bit rot on storage you do not own is silent by construction**, and a repository that fails only at restore time is the worst possible time to find out.
 
