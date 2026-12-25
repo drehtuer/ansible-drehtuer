@@ -51,7 +51,7 @@ Done on `hastur` instead of `yuggoth` (2026-12-25), which another deployment was
 ## 5. Verify on production
 
 - [x] 5.1 Deploy to `carcosa` with `--hosts=production`. Verify: the runner is online with labels `build` and `claude`, capacity 2.
-- [x] 5.2 (with two jobs of `openssl speed -multi 8` in place of a real build, and timed from the host instead of read in Grafana: load 12, and Nextcloud, the website, Forgejo, DNS, SMTP and IMAP each answered in under 100 ms) Repeat the test workflow from 4.2 against `https://git.drehtuer.net/`, and confirm that mail, Nextcloud and DNS answer normally during a full build (watch Grafana).
+- [ ] 5.2 (test workflow done; the load so far was CPU only: with two jobs of `openssl speed -multi 8`, load 12, Nextcloud, the website, Forgejo, DNS, SMTP and IMAP each answered in under 100 ms. A real build, which also loads disk, memory and network, is still to do) Repeat the test workflow from 4.2 against `https://git.drehtuer.net/`, and confirm that mail, Nextcloud and DNS answer normally during a full build (watch Grafana).
 - [ ] 5.3 Once `Cthugha`'s runner is registered from its own repository:
   - run an `llm-local` job that calls the model server and returns its answer;
   - queue a second one, which must wait for the first;
