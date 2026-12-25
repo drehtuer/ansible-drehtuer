@@ -36,35 +36,44 @@ The workflows that need valuable secrets live in ansible-forgejo: the Claude rev
 
 ### Forgejo specifics in the workflows
 
-- `runs-on: build` instead of `ubuntu-26.04`. `.github/actionlint.yaml` declares `build`, `claude` and `llm-local`.
+- `runs-on: build` instead of `ubuntu-26.04`. The molecule jobs use `runs-on: molecule`. `.github/actionlint.yaml` declares `build`, `claude`, `llm-local` and `molecule`.
 - `uses: ./.github/actions/toolchain` keeps working: the path is relative to the checkout. The `# zizmor: ignore[self-repository]` comments stay, as long as actionlint still cannot parse the `$/` form.
 - Forgejo reads `.forgejo/workflows/` and ignores `.github/workflows/` once the former exists. Confirmed on the lab (task 1.2): with a `push` workflow in each, only the one under `.forgejo/` ran.
 - Forgejo-only keys (`enable-openid-connect`) are not needed by any workflow here. If one ever is, actionlint will reject the key and the workflow needs a scoped exception with its reason.
 - `actionlint` gets `.forgejo/workflows/*.yml` as explicit arguments. `zizmor --offline` gets `.forgejo/workflows .github/actions .pre-commit-config.yaml`. The hook's trigger list gains `.forgejo/workflows/*`.
 
-### Molecule in CI under rootless Podman
+### Molecule in CI: a second runner, only for molecule
 
-The `build` runner has no Docker socket, only the runner user's rootless Podman (`add-forgejo-runners`). The molecule scenarios use the Docker driver with systemd-enabled, privileged containers.
+The molecule scenarios use the Docker driver with systemd-enabled, privileged containers. The `build` runner has no Docker socket and runs its jobs unprivileged (`add-forgejo-runners`).
 
-The runner's own Podman socket is not an option. `add-forgejo-runners` forbids an engine socket in any job container, and for good reason: `test.yml` runs pull request code, so an `agent/*` branch holding the `runner` user's socket could start sibling containers as `runner`, mount the runner's registration and take over the runner.
+**Decision (the owner's, 2026-12-25): a second runner on `carcosa`, under an account of its own, whose job containers are privileged and which serves only the label `molecule`.** The job starts its own Podman service inside the job container and points the Docker driver at it with `DOCKER_HOST`, so `molecule.yml` and the Dev Container stay unchanged. The first runner stays as it is: unprivileged, with no engine socket in any job.
 
-**Decision:** molecule starts its own Podman service *inside* the job container and points the Docker driver at that (`DOCKER_HOST=unix:///run/user/<uid>/podman/podman.sock` inside the container), so `molecule.yml` and the Dev Container setup stay unchanged. The nested engine is rootless inside an already rootless, unprivileged job container. Whatever a scenario starts lives inside the job's own user namespace and is gone when the job ends. The runner spec is not relaxed by this change.
+"Privileged" means root inside that account's user namespace, not on the host.
 
-*Alternative:* molecule's Podman driver. It would need a second driver configuration per scenario, and the Dev Container uses Docker. It also still needs an engine, so it does not remove the nesting.
+**Measured on the lab (`hastur`, Podman 5.7):**
 
-**Measured on the lab (task 1.3, `hastur`, Podman 5.7 outside, `quay.io/podman/stable` inside): it does not work in an unprivileged job container.**
+- *An unprivileged job container does not work.* Starting any container inside it fails with "crun: mount `proc` to `proc`: Operation not permitted": the kernel refuses a new `/proc` in a user namespace whose own `/proc` is partly masked, which is what makes a job container unprivileged. `/sys/fs/cgroup` is read-only there as well, which systemd could not live with.
+- *A privileged one does.* `molecule test` for `monitoring` passed in the shared `ansible` image, started privileged by the rootless Podman of the `runner` account, idempotence and verify included. It took five minutes on the lab guest, much of it for pulling the test image. That was a container started by hand, not yet a job of a runner (task 1.6).
+- Podman was installed in the container for the test. The shared image has none and needs it (BuildContainers).
+- *What such a container reaches:* the host's disks, `/dev/kvm`, `/dev/mem` and the host's kernel settings are refused, and PostgreSQL, Redis, Prometheus, Forgejo and Artifact Keeper on loopback cannot be connected to. The device files are visible, but belong to an account that is not mapped.
 
-- User namespaces can be created and an image loads, but starting any container, even a plain `echo`, fails with "crun: mount `proc` to `proc`: Operation not permitted". The kernel refuses a new `/proc` in a user namespace whose own `/proc` is partly masked, which is what makes a job container unprivileged. `/sys/fs/cgroup` is also read-only there, which systemd as PID 1 could not live with either.
-- With the outer container `--privileged`, still inside the `runner` account's user namespace, the same image runs systemd (`degraded`, as usual in a container).
-- The shared `ansible` image has no Podman, so either way it needs one added.
+**What the privilege costs.** A privileged container is a much weaker wall between the job and the account that runs it. Assume a hostile job gets out and becomes that account. It then has:
 
-So this is the case described below: `test.yml`'s molecule jobs are not ported until the owner has decided. The options are:
+- *The runner's registration.* A runner tells Forgejo its labels itself, so whoever holds the registration can also claim `build` and `claude`. Measured: a registration made for `molecule` declared other labels and was given a job for one of them. Limited to one repository (`--scope <owner>/<repo>`), it got that repository's job, while the same job in another repository stayed queued. So the molecule runner is always registered for single repositories, never for the whole instance. Otherwise it could take ansible-forgejo's jobs, which hold the Claude token.
+- *This repository's jobs,* even so: it could take the `sonar` job with `SONAR_TOKEN`, or report a check as passed that never ran. Nothing prevents that. It is accepted, because `main` is merged by the owner after reading the change, and the token can only upload an analysis.
+- *The kernel's interface to root in a user namespace,* which is a larger target than an unprivileged container's. This is the reason for not giving the privilege to the first runner.
 
-1. A second runner under its own account, with its own registration, `container.privileged: true` and a label of its own (`molecule`), which only the molecule jobs use. Privileged here means root inside that account's user namespace, not on the host. What a compromised job could reach is that account: its registration, and other molecule jobs. The rest of the `forgejo-runner` spec stays as it is.
-2. Molecule keeps running outside CI (`invoke test-molecule` before a merge), and Forgejo checks everything else.
-3. The GitHub mirror keeps Actions for the molecule jobs alone, after the merge instead of before it.
+It does not have the first runner's account, its registration, its images or its cache.
 
-The reasoning from before the measurement: the risk is that nested rootless Podman with a systemd container does not run in an unprivileged job container: it needs user namespaces inside the container, `newuidmap` with a subordinate ID range, and possibly `/dev/fuse`. Prove it on the lab runner with the `monitoring` scenario before porting `test.yml`. If it only works with a privileged job container or an engine socket from the host, stop there. That is a decision for the owner, taken as a change to the `forgejo-runner` spec with its threat stated, not a silent exception. The candidate then is a separate runner under its own user with its own registration, carrying only the molecule jobs, so a compromised job reaches nothing but that runner.
+**How it is built.** `roles/forgejo_runner` manages a list of runners instead of one. Each has its own account, subordinate ids, home, configuration, secret, labels, capacity and limits; the binary and the job image are shared. The molecule runner has no job cache: it would need two more ports that listen on every address, and a cache is a way from one job into the next.
+
+Any workflow can name `molecule`, including one on a branch nobody has read. The label therefore keeps nobody out. What limits the damage is the account, the repository scope and the slice's limits.
+
+Alternatives considered:
+- *Molecule outside CI,* before a merge by hand. No privilege anywhere, but nothing notices when it is forgotten.
+- *Molecule on the GitHub mirror.* It would run after the merge, not before it, and keep a second CI system.
+- *The host's Docker socket, or the first runner's Podman socket, in the job.* Either gives the job the runner's account, and Docker's gives it root on the host.
+- *Molecule's Podman driver.* It needs a second driver configuration per scenario and still needs an engine.
 
 ### The Claude review
 
@@ -156,7 +165,8 @@ The SonarQube Cloud project stays bound to the GitHub repository: the scanner up
 
 ## Risks / Trade-offs
 
-- [Nested rootless Podman cannot run the systemd containers in an unprivileged job container] → Prove it on the lab first (task 1.3). This change has no fallback: if it fails, stop and take the runner-spec decision described above to the owner.
+- [A job breaks out of the privileged molecule container] → It becomes an account that owns one runner registration for this repository and nothing else. See "What the privilege costs".
+- [Molecule jobs take long: every job pulls the test image again, since nothing is kept between jobs] → `capacity` and the slice's limits of the molecule runner are set apart from the first one. Artifact Keeper can serve the image from its cache once it is live.
 - [Protected file patterns do not catch added files, or do not apply per pattern as assumed] → `add-forgejo` confirms them on the lab before this change starts. The gate-integrity check is the second line either way.
 - [A push-mirror failure leaves GitHub stale silently] → Forgejo shows the mirror's last-update time. A blackbox or API check on it belongs to `add-forgejo`'s monitoring.
 - [Switching CI while pull requests are open] → Merge or close open pull requests first. Renovate is moved in its own change.
@@ -165,7 +175,7 @@ The SonarQube Cloud project stays bound to the GitHub repository: the scanner up
 
 ## Migration Plan
 
-1. On the lab Forgejo: port `lint.yml` and `test.yml`, prove molecule under rootless Podman, and confirm the protected-file behaviour with an `agent` push.
+1. On the lab Forgejo: port `lint.yml` and `test.yml`, prove molecule on the second runner, and confirm the protected-file behaviour with an `agent` push.
 2. On `carcosa`'s Forgejo: add `.forgejo/workflows/` next to `.github/workflows/`. Both CI systems run until the Forgejo checks are green on `main` and on a pull request.
 3. ansible-forgejo: create `agent` and the branch protection, and schedule the review. ansible-github: switch off Actions, pull requests and issues on the mirror, and set Pages to the branch.
 4. Remove `.github/workflows/` and the ansible-github-managed workflow files.
