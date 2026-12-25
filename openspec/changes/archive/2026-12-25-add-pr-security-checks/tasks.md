@@ -7,7 +7,7 @@
 
 ## 2. Python rule sets
 
-- [ ] 2.1 (set in drehtuer/ansible-github#83; its pull request here, drehtuer/ansible-drehtuer#352, is still to be merged) Add `"S"` and `"C90"` to `[lint] select` in `ruff.toml`, through this repository's settings in ansible-github. Verify: `invoke lint-python` passes, and every `# noqa: S…` line carries a reason.
+- [x] 2.1 Add `"S"` and `"C90"` to `[lint] select` in `ruff.toml`, through this repository's settings in ansible-github (drehtuer/ansible-github#83, written here by drehtuer/ansible-drehtuer#352). Verified: `invoke lint-python` passes, and every `# noqa: S…` line carries a reason.
 - [x] 2.2 Decide on Checkov. Left out, see `design.md`.
 
 ## 3. Opengrep rules (this repository)
