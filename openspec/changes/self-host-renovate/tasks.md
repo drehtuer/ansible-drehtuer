@@ -3,7 +3,7 @@
 ## 1. Spikes
 
 - [x] 1.1 In the pinned Renovate image, run `python3 -c 'import yaml'`, and decide how the script gets PyYAML if it is missing. Record the choice in `design.md`. Verify `uv run --script tests/check_pins.py --help` runs inside the chosen image.
-- [ ] 1.2 Run Renovate with `platform: forgejo` and `dryRun: full` against this repository on the lab Forgejo. Verify that it reads `.github/renovate.json5` (its log names the file) and lists the same updates the hosted app proposes.
+- [ ] 1.2 (half done on the lab with Renovate from its `latest` image: it finds and accepts `.github/renovate.json5`. Without a GitHub token most lookups fail, so the list of updates is still to be compared.) Run Renovate with `platform: forgejo` and `dryRun: full` against this repository on the lab Forgejo. Verify that it reads `.github/renovate.json5` (its log names the file) and lists the same updates the hosted app proposes.
 
 ## 2. Checksum write mode in this repository
 
