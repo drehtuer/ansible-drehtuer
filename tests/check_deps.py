@@ -26,7 +26,7 @@ def git(*args: str) -> bytes:
     """Return the output of a git command."""
     return subprocess.run(  # noqa: S603 - no shell, fixed arguments
         ["git", *args],  # noqa: S607 - git from PATH, like every tool here
-        capture_output=True,
+        capture_output=True,  # gate test: next to a suppressed finding
         check=True,
     ).stdout
 
