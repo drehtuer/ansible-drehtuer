@@ -72,8 +72,8 @@ CHECK_DEPS = f"{TESTS_DIR}/check_deps.py"
 LINT_OPENGREP = f"{TESTS_DIR}/lint-opengrep.sh"
 KEEPASS_SYNC = f"{TESTS_DIR}/keepass_sync.py"
 # Pull the SSH public keys out of the inventory, then check them for
-# strength and against the leak lists. CI runs the same pair in
-# .github/workflows/security.yml.
+# strength and against the leak lists. CI runs the same pair, without
+# the vaulted files, in .github/workflows/security.yml.
 EXTRACT_SSH_KEYS = f"{TESTS_DIR}/extract-ssh-keys.sh"
 CHECK_SSH_KEYS = f"{TESTS_DIR}/check-ssh-keys.sh"
 ROLES_DIR = "roles"
@@ -1400,18 +1400,21 @@ def check_ssh_keys(
     Check the inventory's SSH public keys for
     strength and against published leak lists.
 
-    Only the keys in plain-text files are seen -
-    a vaulted file is never decrypted for this.
+    Vaulted files are decrypted for this, since the
+    keys that can log in to carcosa are in one, so
+    it needs the vault password. Only the public
+    keys are written, to a temporary file.
     `badkeys` comes from uv.lock like the linters;
     it needs network access for its blocklist. CI
-    runs it in .github/workflows/security.yml.
+    runs it in .github/workflows/security.yml, on
+    the plain-text files alone.
     """
     workdir = Path(mkdtemp())
     keys = workdir / "ssh-keys"
     try:
         ctx_run(
             ctx,
-            [EXTRACT_SSH_KEYS, ">", str(keys), "&&", CHECK_SSH_KEYS, str(keys)],
+            [EXTRACT_SSH_KEYS, "--vaulted", ">", str(keys), "&&", CHECK_SSH_KEYS, str(keys)],
         )
     finally:
         rmtree(workdir, ignore_errors=True)

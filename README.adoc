@@ -153,8 +153,9 @@ invoke check-pins
 # Known vulnerabilities this branch adds to the lock files, needs
 # network
 invoke check-deps
-# SSH public keys in the inventory: strength and leak lists.
-# Needs badkeys and network.
+# SSH public keys in the inventory, the vaulted ones included:
+# strength and leak lists.
+# Local only: needs the vault password and network.
 invoke check-ssh-keys
 # What differs between this repo and the real host?
 # Local only: needs the vault password.

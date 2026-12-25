@@ -1,7 +1,8 @@
 # Looks for secrets that should not be in the repository, and for SSH
 # public keys that should not be trusted. Neither needs the vault
 # password: what is vaulted is out of reach of a leak, and is never
-# decrypted here.
+# decrypted here. The SSH keys in vaulted files, carcosa's among them,
+# are checked locally by `invoke check-ssh-keys`.
 #
 # On a schedule as well as on changes, because the SSH check's verdict
 # can change while the repository does not: the leak lists grow as
