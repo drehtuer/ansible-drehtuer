@@ -13,6 +13,8 @@ import io
 import json
 import os
 import re
+import shlex
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -206,6 +208,27 @@ def ctx_run(
     and run the command.
     """
     ctx.run(" ".join(cmd))
+
+
+def run_attached(
+    cmd: list[str],
+) -> None:
+    """
+    Run a command that asks for input directly on
+    this terminal, and fail like it did.
+
+    Not through `ctx.run`: Invoke relays a terminal
+    of its own, and what is typed at a password
+    prompt never arrives there.
+    """
+    command = " ".join(cmd)
+    print(command, flush=True)
+    # No shell, so there is nothing to inject into.
+    result = subprocess.run(  # noqa: S603 - no shell
+        shlex.split(command), check=False
+    )
+    if result.returncode != 0:
+        raise Exit(code=result.returncode)
 
 
 def check_remote_user(
@@ -1188,7 +1211,7 @@ def login(
         "ssh",
         f"{user}{host}",
     ]
-    ctx_run(ctx, cmd)
+    run_attached(cmd)
 
 
 @task
@@ -1230,7 +1253,7 @@ def ping(
     check_ask_pass(cmd, ask_pass)
     check_ask_become_pass(cmd, ask_become_pass)
 
-    ctx_run(ctx, cmd)
+    run_attached(cmd)
 
 
 @task(pre=[clean])
@@ -1274,7 +1297,7 @@ def run_playbook(
     check_verbose(cmd, verbose)
     check_tags(cmd, tags)
 
-    ctx_run(ctx, cmd)
+    run_attached(cmd)
 
 
 def molecule_roles() -> list[str]:
@@ -1392,8 +1415,7 @@ def keepass_sync(
     if apply:
         cmd.append("--apply")
     cmd.extend(database or [])
-    # A terminal, so the master password prompt does not echo.
-    ctx.run(" ".join(cmd), pty=True)
+    run_attached(cmd)
 
 
 @task(pre=[clean], iterable=["role"])
