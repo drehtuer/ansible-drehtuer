@@ -2,7 +2,7 @@
 # only one that refreshes the apt cache. See
 # openspec/changes/settle-apt-cache-refresh-policy/. NOSONAR
 #
-# Needs `forgejo` to have run, which it registers the runner with, and
+# Needs `forgejo` to have run, which it registers the runners with, and
 # `wireguard` for the tunnel address its jobs reach the forge at.
 # gather_facts stays on: the release binary is picked by
 # ansible_facts['architecture'].

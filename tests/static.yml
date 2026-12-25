@@ -35,6 +35,7 @@
   # Role variables that templates of that role use.
   vars_files:
     - ../roles/backup/vars/main.yml
+    - ../roles/forgejo_runner/vars/main.yml
   vars:
     repo: "{{ playbook_dir | dirname }}"
     rendered: /tmp/ansible-render-test
@@ -59,9 +60,9 @@
     ip_version: 4
     # From the architecture fact, in roles/artifact_keeper.
     artifact_keeper_arch: amd64
-    # Derived from the registration secret in roles/forgejo_runner/vars.
-    # What Forgejo 15 answers for the test inventory's secret.
-    forgejo_runner_uuid: 64656164-6265-6566-6465-616462656566
+    # roles/forgejo_runner writes its files once per runner. The first
+    # one here; the others are rendered separately below.
+    forgejo_runner_this: "{{ forgejo_runner.runners[0] }}"
     # roles/monitoring renders a service and a timer per textfile
     # collector, with the name and its interval passed in as
     # `collector` / `collector_interval`.
@@ -632,44 +633,65 @@
         chdir: "{{ repo }}"
       changed_when: false
 
-    - name: Derive the runner's UUID the way the role does
-      ansible.builtin.include_vars:
-        file: "{{ repo }}/roles/forgejo_runner/vars/main.yml"
-        name: forgejo_runner_role_vars
-
-    - name: Read the rendered runner configuration
-      ansible.builtin.slurp:
-        src: "{{ rendered }}/roles_forgejo_runner_templates_config.yml.j2"
-      register: runner_config
-
-    - name: Runner jobs get no engine socket, no privileges and no host label
-      # `docker_host` set to a socket would mount that socket into every
-      # job. The cache listens on every address, so its ports must stay
-      # out of the firewall's allow-list.
+    - name: Render the configuration of every runner
+      ansible.builtin.template:
+        src: "{{ repo }}/roles/forgejo_runner/templates/config.yml.j2"
+        dest: "{{ rendered }}/{{ forgejo_runner_item.service }}.yml"
+        mode: "0600"
       vars:
-        config: "{{ runner_config.content | b64decode | from_yaml }}"
-        cache_ports:
-          - "{{ forgejo_runner.cache.port }}"
-          - "{{ forgejo_runner.cache.proxy_port }}"
+        forgejo_runner_this: "{{ forgejo_runner_item }}"
+      loop: "{{ forgejo_runner.runners }}"
+      loop_control: &runner_loop
+        loop_var: forgejo_runner_item
+        label: "{{ forgejo_runner_item.service }}"
+
+    - name: Runner jobs get no engine socket and no host label
+      # `docker_host` set to a socket would mount that socket into every
+      # job. Only the runner for molecule may be privileged.
+      vars:
+        text: >-
+          {{ lookup('ansible.builtin.file',
+                    rendered ~ '/' ~ forgejo_runner_item.service ~ '.yml') }}
+        config: "{{ text | from_yaml }}"
       ansible.builtin.assert:
         that:
           - config.container.docker_host == '-'
-          - not config.container.privileged
+          - >-
+            config.container.privileged
+            == (forgejo_runner_item.labels == ['molecule'])
           - config.container.valid_volumes | length == 0
-          - "'docker.sock' not in (runner_config.content | b64decode)"
-          - config.runner.labels | length == forgejo_runner.labels | length
+          - "'docker.sock' not in text"
+          - config.cache.enabled == (forgejo_runner_item.cache is defined)
+          - >-
+            config.runner.labels | length
+            == forgejo_runner_item.labels | length
           - >-
             config.runner.labels
             | reject('match', '^[a-z0-9-]+:docker://[^@]+@sha256:[0-9a-f]{64}$')
             | list | length == 0
-          - forgejo_runner.secret not in (runner_config.content | b64decode)
-          - forgejo_runner_role_vars.forgejo_runner_uuid == forgejo_runner_uuid
+          - forgejo_runner_item.secret not in text
+        fail_msg: >-
+          The configuration of {{ forgejo_runner_item.service }} weakens
+          the isolation of its jobs: {{ config }}
+      loop: "{{ forgejo_runner.runners }}"
+      loop_control: *runner_loop
+
+    - name: Runners are told apart and keep their caches closed
+      ansible.builtin.assert:
+        that:
+          # What Forgejo 15 answers for the first runner's secret.
+          - forgejo_runner_uuid == '64656164-6265-6566-6465-616462656566'
+          - forgejo_runner_overlaps | length == 0
+          # The caches listen on every address, so their ports must stay
+          # out of the firewall's allow-list.
+          - forgejo_runner_cache_ports | length > 0
           - >-
             firewall.rules.tcp | map(attribute='port') | map('int')
-            | intersect(cache_ports | map('int')) | length == 0
+            | intersect(forgejo_runner_cache_ports) | length == 0
         fail_msg: >-
-          The runner configuration weakens the isolation of its jobs, or
-          the firewall opens the cache: {{ config }}
+          Two runners share subordinate ids
+          ({{ forgejo_runner_overlaps }}), or the firewall opens a job
+          cache ({{ forgejo_runner_cache_ports }})
 
     - name: Read where the runner's Podman pulls images from
       ansible.builtin.slurp:
@@ -681,7 +703,10 @@
       # BuildContainers. uv must not be sent there: it rejects a uv.lock
       # made against another index.
       vars:
-        config: "{{ runner_config.content | b64decode | from_yaml }}"
+        config: >-
+          {{ lookup('ansible.builtin.file',
+                    rendered ~ '/' ~ forgejo_runner_item.service ~ '.yml')
+             | from_yaml }}
         envs: "{{ config.runner.envs }}"
         cache: "https://{{ artifact_keeper.subdomain }}.{{ domain }}"
         registries: "{{ runner_registries.content | b64decode }}"
@@ -695,8 +720,10 @@
           - "'location = \"artifacts.' ~ domain ~ '/docker-hub\"' in registries"
           - "'location = \"artifacts.' ~ domain ~ '/ghcr\"' in registries"
         fail_msg: >-
-          The runner must send npm, pip, Gradle, Maven and image pulls to
-          Artifact Keeper, and leave uv alone.
+          {{ forgejo_runner_item.service }} must send npm, pip, Gradle,
+          Maven and image pulls to Artifact Keeper, and leave uv alone.
+      loop: "{{ forgejo_runner.runners }}"
+      loop_control: *runner_loop
 
     - name: Report
       ansible.builtin.debug:

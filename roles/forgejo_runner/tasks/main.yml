@@ -1,25 +1,55 @@
-# A Forgejo Actions runner whose jobs run in the rootless Podman of an
-# account of its own. It never touches the system Docker daemon, which
-# runs the host's other containers: access to that is root on the host.
+# Forgejo Actions runners. The jobs of each run in the rootless Podman of
+# an account of its own. None ever touches the system Docker daemon,
+# which runs the host's other containers: access to that is root on the
+# host.
 - name: Refuse to run with incomplete or unsafe settings
   ansible.builtin.assert:
     that:
-      - forgejo_runner.secret is match('^[0-9a-f]{40}$')
       - forgejo_runner.url is match('^https://')
       - forgejo_runner.package_cache.url is match('^(https://.*[^/])?$')
-      - forgejo_runner.cache.host | length > 0
-      - forgejo_runner.labels | select('search', ':') | list | length == 0
-      # The cache listens on every address; see the role defaults.
+      - forgejo_runner.runners | length > 0
+      - forgejo_runner_labels | select('search', ':') | list | length == 0
+      # Each has an account and a service of its own.
+      - >-
+        forgejo_runner.runners | map(attribute='user') | unique | length
+        == forgejo_runner.runners | length
+      - >-
+        forgejo_runner.runners | map(attribute='service') | unique | length
+        == forgejo_runner.runners | length
+      - forgejo_runner_overlaps | length == 0
+      # A runner tells Forgejo its labels itself. Whoever takes one over
+      # could otherwise claim any repository's jobs, and their secrets.
+      - >-
+        forgejo_runner.runners | selectattr('privileged')
+        | rejectattr('scope', 'match', '^[^/]+/[^/]+$') | list | length == 0
+      # A cache listens on every address; see the role defaults.
+      - >-
+        forgejo_runner_cache_ports | unique | length
+        == forgejo_runner_cache_ports | length
       - >-
         firewall.rules.tcp | map(attribute='port') | map('int')
-        | intersect([forgejo_runner.cache.port | int,
-                     forgejo_runner.cache.proxy_port | int])
-        | length == 0
+        | intersect(forgejo_runner_cache_ports) | length == 0
     fail_msg: >-
-      forgejo_runner needs a secret of 40 hex digits, an https url and a
-      cache host; package_cache.url is empty or https without a trailing
-      slash, labels are plain names, and the firewall must not open the
-      cache ports. Nothing was changed.
+      forgejo_runner needs an https url and at least one runner.
+      package_cache.url is empty or https without a trailing slash. Labels
+      are plain names. No two runners may share an account, a service, a
+      cache port or subordinate ids. A privileged runner needs the one
+      repository it serves as its scope (owner/repository). The firewall
+      must not open a cache port. Nothing was changed.
+    quiet: true
+
+- name: Refuse to run with missing or shared secrets
+  # Apart from the above, so that its message is not hidden as well.
+  ansible.builtin.assert:
+    that:
+      - >-
+        forgejo_runner.runners | map(attribute='secret')
+        | reject('match', '^[0-9a-f]{40}$') | list | length == 0
+      # The first 16 digits are the runner's identity.
+      - >-
+        forgejo_runner.runners | map(attribute='secret')
+        | map('truncate', 16, true, '', 0) | unique | length
+        == forgejo_runner.runners | length
     quiet: true
   no_log: true
 
@@ -36,87 +66,6 @@
       - passt
       - podman
       - uidmap
-
-- name: Ensure the runner group exists
-  ansible.builtin.group:
-    name: "{{ forgejo_runner.group }}"
-    system: true
-
-- name: Ensure the runner user exists
-  # `groups: []` without `append` takes it out of any other group.
-  ansible.builtin.user:
-    name: "{{ forgejo_runner.user }}"
-    group: "{{ forgejo_runner.group }}"
-    groups: []
-    system: true
-    shell: /usr/sbin/nologin
-    home: "{{ forgejo_runner.home }}"
-    create_home: false
-  register: forgejo_runner_account
-
-- name: Create the runner's home
-  # Podman's images and containers, and the job cache.
-  ansible.builtin.file:
-    path: "{{ forgejo_runner.home }}"
-    state: directory
-    owner: "{{ forgejo_runner.user }}"
-    group: "{{ forgejo_runner.group }}"
-    mode: "0700"
-
-- name: Give the runner its subordinate ids
-  # A system account gets none by itself.
-  ansible.builtin.lineinfile:
-    path: "{{ item }}"
-    regexp: "^{{ forgejo_runner.user | regex_escape }}:"
-    line: >-
-      {{ forgejo_runner.user }}:{{ forgejo_runner.subids.start }}:{{
-      forgejo_runner.subids.count }}
-    owner: root
-    group: root
-    mode: "0644"  # NOSONAR
-  loop:
-    - /etc/subuid
-    - /etc/subgid
-
-- name: Create the slice's drop-in directory
-  ansible.builtin.file:
-    path: "{{ forgejo_runner_slice_dir }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"  # NOSONAR
-  vars: &slice
-    forgejo_runner_slice_dir: >-
-      /etc/systemd/system/user-{{ forgejo_runner_account.uid
-      | default('unknown') }}.slice.d
-
-- name: Cap the runner and its jobs
-  ansible.builtin.template:
-    src: templates/slice.conf.j2
-    dest: "{{ forgejo_runner_slice_dir }}/50-forgejo-runner.conf"
-    owner: root
-    group: root
-    mode: "0644"  # NOSONAR
-  vars: *slice
-  notify:
-    - Reload systemd
-
-- name: Apply the limits before anything runs under them
-  ansible.builtin.meta: flush_handlers
-
-- name: Let the runner's services run without a login
-  ansible.builtin.command:
-    cmd: "loginctl enable-linger {{ forgejo_runner.user }}"
-    creates: "/var/lib/systemd/linger/{{ forgejo_runner.user }}"
-
-- name: Create the runner's configuration directory
-  # root-owned: the runner reads its configuration and never writes it.
-  ansible.builtin.file:
-    path: "{{ forgejo_runner.config_dir }}"
-    state: directory
-    owner: root
-    group: "{{ forgejo_runner.group }}"
-    mode: "0750"
 
 - name: Install the pinned forgejo-runner release
   # get_url only replaces the installed binary once the checksum of the
@@ -135,100 +84,24 @@
     owner: root
     group: root
     mode: "0755"  # NOSONAR
-  notify:
-    - Restart forgejo-runner
-
-- name: Register the runner with Forgejo
-  # Offline, on the Forgejo host itself: it writes the runner's record
-  # from the shared secret, or finds the one with the same first 16
-  # digits and updates it. So it can run every time, there is never a
-  # second record, and a runner deleted in the web interface comes back.
-  # The secret goes through stdin, not the command line.
-  ansible.builtin.command:
-    argv:
-      - "{{ forgejo.binary }}"
-      - forgejo-cli
-      - --config
-      - "{{ forgejo.config_dir }}/app.ini"
-      - --work-path
-      - "{{ forgejo.work_path }}"
-      - actions
-      - register
-      - --name
-      - "{{ forgejo_runner.name }}"
-      - --keep-labels
-      - --secret-stdin
-    stdin: "{{ forgejo_runner.secret }}"
-    stdin_add_newline: false
-  become: true
-  become_user: "{{ forgejo.user }}"
-  register: forgejo_runner_registered
-  # It prints the UUID either way, and not whether anything changed.
-  changed_when: false
-  failed_when: >-
-    forgejo_runner_registered.rc != 0
-    or forgejo_runner_uuid not in forgejo_runner_registered.stdout
-  no_log: true
-
-- name: Write the runner's token
-  # The whole secret, first half included, is what the runner presents.
-  ansible.builtin.copy:
-    content: "{{ forgejo_runner.secret }}"
-    dest: "{{ forgejo_runner.config_dir }}/token"
-    owner: root
-    group: "{{ forgejo_runner.group }}"
-    mode: "0640"
-  no_log: true
-  notify:
-    - Restart forgejo-runner
-
-- name: Configure the runner
-  ansible.builtin.template:
-    src: templates/config.yml.j2
-    dest: "{{ forgejo_runner.config_dir }}/config.yml"
-    owner: root
-    group: "{{ forgejo_runner.group }}"
-    mode: "0640"
-  notify:
-    - Restart forgejo-runner
+  register: forgejo_runner_binary
 
 - name: Tell Podman where to pull images from
-  # A drop-in for the whole host: the runner's is the only Podman on it.
+  # A drop-in for the whole host: the runners' are the only Podman on it.
+  # Nothing to restart, Podman's API service stops when idle and reads
+  # this when it starts again.
   ansible.builtin.template:
     src: templates/registries.conf.j2
     dest: /etc/containers/registries.conf.d/50-package-cache.conf
     owner: root
     group: root
     mode: "0644"  # NOSONAR
-  notify:
-    - Restart forgejo-runner
 
-- name: Install the runner's service
-  ansible.builtin.template:
-    src: templates/forgejo-runner.service.j2
-    dest: /etc/systemd/user/forgejo-runner.service
-    owner: root
-    group: root
-    mode: "0644"  # NOSONAR
-  notify:
-    - Restart forgejo-runner
-
-- name: Apply pending restarts before starting the runner
-  # Otherwise a first install starts it and restarts it right after.
-  ansible.builtin.meta: flush_handlers
-
-- name: Start the runner's Podman socket and the runner
-  ansible.builtin.systemd_service:
-    name: "{{ item }}"
-    scope: user
-    daemon_reload: true
-    state: started
-    enabled: true
-  loop:
-    - podman.socket
-    - forgejo-runner.service
-  become: true
-  become_user: "{{ forgejo_runner.user }}"
-  environment:
-    XDG_RUNTIME_DIR: >-
-      /run/user/{{ forgejo_runner_account.uid | default('unknown') }}
+- name: Set up each runner
+  ansible.builtin.include_tasks:
+    file: runner.yml
+  loop: "{{ forgejo_runner.runners }}"
+  loop_control:
+    loop_var: forgejo_runner_this
+    # The item holds the secret.
+    label: "{{ forgejo_runner_this.name }}"

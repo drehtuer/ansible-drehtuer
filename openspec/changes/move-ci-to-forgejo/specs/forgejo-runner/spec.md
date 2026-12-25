@@ -18,6 +18,10 @@ A runner whose job containers are privileged SHALL be registered with a reposito
 - **WHEN** a runner is configured as privileged without a repository scope
 - **THEN** the role fails before it changes anything
 
+#### Scenario: Repository does not exist yet
+- **WHEN** the role runs while Forgejo has no repository of the runner's scope
+- **THEN** the runner is set up but not started, the run says so and succeeds, and the other runners are unaffected
+
 ## MODIFIED Requirements
 
 ### Requirement: Job containers are not privileged

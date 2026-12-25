@@ -1,6 +1,6 @@
-# The secret is empty here on purpose: the role asserts it is set, so a
-# host whose inventory forgot it fails before anything is written. The
-# real values are vaulted per environment in
+# There is no runner here on purpose: the role asserts there is one, so a
+# host whose inventory forgot them fails before anything is written. The
+# real ones, with a vaulted secret each, are per environment in
 # inventories/group_vars/{production,testlab}/forgejo_runner.yml; an
 # inventory dict replaces this one whole, so those files repeat every
 # key.
@@ -13,59 +13,67 @@ forgejo_runner:  # noqa: var-naming[no-role-prefix] - one dict per role
     amd64: 29c95bf65db9444abdd08851c46c26fd81fc6849033d2b055cadcedb1014c5de
     arm64: ab81eb1bf3e473b7c18be44810e1ff4d73467f93d181754dcab20bd495152a6d
   binary: /usr/local/bin/forgejo-runner
-  # Its own account and its own rootless Podman. Never in `docker` or
-  # `sudo`: see openspec/specs/forgejo-runner/spec.md.
-  user: runner
-  group: runner
-  home: /var/lib/forgejo-runner
-  config_dir: /etc/forgejo-runner
-  # Subordinate ids for the user namespaces of the job containers. Must
-  # not overlap another account's range in /etc/subuid.
-  subids:
-    start: 1000000
-    count: 65536
   # The forge, by a name that resolves to the tunnel address.
   url: ""
   # Skips certificate verification. For the lab's self-signed
   # certificate only.
   insecure: false
-  # Shown in Forgejo's runner list.
-  name: "{{ inventory_hostname }}"
-  # 40 hex digits (`openssl rand -hex 20`), shared with Forgejo. The
-  # first 16 identify the runner and the rest is the secret itself, so
-  # rotating it means changing the last 24 only; a new first half
-  # registers a second runner.
-  secret: ""
-  # What a workflow's `runs-on:` names. Each runs its jobs in the image
-  # below; none may ever map to `host`.
-  labels:
-    - build
-    - claude
+  # What every job runs in unless it names an image of its own.
   job_image:
     image: ghcr.io/drehtuer/ansible
     tag: latest
     digest: >-
       sha256:89c68c5e941320a5082c12b1ad88dfe2f7877aca1e4102bc87b8737f39865e3c
-  # Jobs at once. Above 1, so one waiting on something slow does not
-  # hold up every build.
-  capacity: 1
-  # For the whole user-<uid>.slice: the runner and every container it
-  # starts, together. No swap, or a job at its memory limit would push
-  # the host into swapping instead of being killed.
-  limits:
-    memory_max: 2G
-    memory_swap_max: "0"
-    cpu_quota: 100%
-  # The server behind actions/cache, and the proxy in front of it that
-  # jobs talk to. The runner binds both on every address and offers no
-  # setting for it, so the firewall is what keeps everyone else out:
-  # neither port may be in firewall.rules.
-  cache:
-    host: ""
-    port: 8098
-    proxy_port: 8099
   # Artifact Keeper (roles/artifact_keeper), by a name jobs can resolve.
-  # Jobs and image pulls then go through it. Empty: straight to the
-  # public registries.
+  # The jobs and image pulls of every runner then go through it. Empty:
+  # straight to the public registries.
   package_cache:
     url: ""
+  # Each entry is one runner, as in the inventories:
+  #
+  # - name: carcosa             # shown in Forgejo's runner list
+  #   # Names the unit, /etc/<service> and /var/lib/<service>.
+  #   service: forgejo-runner
+  #   # Its own account, group and rootless Podman. Never in `docker` or
+  #   # `sudo`: see openspec/specs/forgejo-runner/spec.md.
+  #   user: runner
+  #   # Subordinate ids for the user namespaces of the job containers.
+  #   # Must not overlap another account's range in /etc/subuid.
+  #   subids:
+  #     start: 1000000
+  #     count: 65536
+  #   # 40 hex digits (`openssl rand -hex 20`), shared with Forgejo. The
+  #   # first 16 identify the runner and the rest is the secret itself,
+  #   # so rotating it means changing the last 24 only; a new first half
+  #   # registers another runner.
+  #   secret: !vault ...
+  #   # The one repository it serves, as owner/repository, or empty for
+  #   # all of them. A privileged runner needs one.
+  #   scope: ""
+  #   # What a workflow's `runs-on:` names. Each runs its jobs in
+  #   # job_image; none may ever map to `host`.
+  #   labels:
+  #     - build
+  #   # Whether job containers are privileged, inside the account's user
+  #   # namespace. Only for jobs that start containers of their own.
+  #   privileged: false
+  #   # Jobs at once. Above 1, so one waiting on something slow does not
+  #   # hold up every build.
+  #   capacity: 2
+  #   # For the whole user-<uid>.slice: the runner and every container
+  #   # it starts, together. No swap, or a job at its memory limit would
+  #   # push the host into swapping instead of being killed.
+  #   limits:
+  #     memory_max: 2G
+  #     memory_swap_max: "0"
+  #     cpu_quota: 100%
+  #   # Leave out for a runner without a job cache. The server behind
+  #   # actions/cache, and the proxy in front of it that jobs talk to.
+  #   # The runner binds both on every address and offers no setting for
+  #   # it, so the firewall is what keeps everyone else out: neither
+  #   # port may be in firewall.rules.
+  #   cache:
+  #     host: 10.7.0.1
+  #     port: 8098
+  #     proxy_port: 8099
+  runners: []

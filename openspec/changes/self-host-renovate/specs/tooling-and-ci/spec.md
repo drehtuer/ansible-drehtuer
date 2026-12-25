@@ -24,7 +24,7 @@ Renovate, run self-hosted against Forgejo with `.github/renovate.json5`, SHALL w
 ## ADDED Requirements
 
 ### Requirement: Renovate runs with its own scoped credentials
-Renovate SHALL run as a scheduled job of ansible-forgejo, from a Renovate image pinned by digest, with `platform: forgejo`. It SHALL use a `renovate` account that can push only `renovate/*` branches and open pull requests, and a read-only GitHub token for lookups. Both tokens SHALL be secrets of ansible-forgejo and never of a repository Renovate updates.
+Renovate SHALL run as a scheduled job of ansible-forgejo, from a Renovate image pinned by digest, with `platform: forgejo`. It SHALL use a `renovate` account that can push only `renovate/*` branches and open pull requests, and that cannot merge or push tags, and a read-only GitHub token for lookups. Both tokens SHALL be secrets of ansible-forgejo and never of a repository Renovate updates.
 
 #### Scenario: Workflow on an agent branch
 - **WHEN** a workflow on an `agent/*` branch of this repository lists the available secrets
@@ -33,6 +33,14 @@ Renovate SHALL run as a scheduled job of ansible-forgejo, from a Renovate image 
 #### Scenario: Renovate pushes to main
 - **WHEN** Renovate tries to push to `main`
 - **THEN** Forgejo refuses the push
+
+#### Scenario: Renovate merges its own pull request
+- **WHEN** Renovate tries to merge a pull request into `main`
+- **THEN** Forgejo refuses the merge
+
+#### Scenario: Renovate rebuilds its branch
+- **WHEN** `main` has moved and Renovate force-pushes its `renovate/*` branch
+- **THEN** Forgejo accepts the push
 
 ### Requirement: Renovate fills in pinned checksums
 When a Renovate update moves a pin whose mapping holds `checksum` or `checksums`, Renovate SHALL run `uv run --script tests/check_pins.py --write` as a post-upgrade task. That command fills in the values upstream publishes, from the same `UPSTREAM` sources `invoke check-pins` reads, and the self-hosted configuration SHALL allow exactly that command.
