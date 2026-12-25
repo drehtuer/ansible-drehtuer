@@ -72,7 +72,7 @@
       ansible.builtin.file:
         path: "{{ cache }}"
         state: directory
-        mode: "0755"
+        mode: "0700"
 
     - name: Check for the pinned promtool
       ansible.builtin.stat:
@@ -89,7 +89,7 @@
               pin.version }}/{{ release }}.tar.gz
             dest: "{{ cache }}/{{ release }}.tar.gz"
             checksum: "sha256:{{ pin.checksums[arch] }}"
-            mode: "0644"
+            mode: "0600"
           register: download
           until: download is succeeded
           retries: 3
