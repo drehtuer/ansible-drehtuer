@@ -75,7 +75,7 @@ Artifact Keeper (MIT, Rust) covers all of these formats, has a `no_downloads_day
 - `roles/forgejo_runner` gains `package_cache`, and the `android` image in BuildContainers the Gradle and Maven settings.
 - The Android projects should enable Gradle dependency verification (`verification-metadata.xml`), so a wrong jar from the cache or from upstream is caught. That is a change in those repositories, not here.
 - **Verified on `yuggoth`, then `carcosa`:**
-  - a Gradle, a uv and a Cargo build through the cache;
+  - npm, pip, Gradle and Maven downloads and an image pull through the cache;
   - a lifecycle preview that matches only remote repositories;
   - a hosted package restored from backup.
 - No maintenance window. Depends on `add-postgresql` and `add-forgejo` (shared exposure pattern, OIDC answer).

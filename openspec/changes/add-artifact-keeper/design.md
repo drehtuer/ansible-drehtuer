@@ -88,7 +88,7 @@ Artifact Keeper's own defaults that matter here:
 
 - [The project is young, has one main author and releases several times a week] → The cache is disposable, hosted packages are backed up, and clients only know URLs. nginx can move those URLs to another implementation without client changes.
 - [A lifecycle policy assigned by mistake deletes own releases] → Policies are assigned per remote by name, and the role fails on any global policy or any policy on a hosted repository.
-- [A cache bug serves the wrong file] → Clients verify lock-file hashes (`uv.lock`, `Cargo.lock`, `package-lock.json`, image digests). The Android projects are advised to enable Gradle dependency verification.
+- [A cache bug serves the wrong file] → Clients verify lock-file hashes (`package-lock.json`, image digests, later `Cargo.lock`). The Android projects are advised to enable Gradle dependency verification.
 - [Migrations cannot be reverted] → Dump before upgrade. Rehearse each upgrade on `yuggoth` with a restored copy of the dump and the hosted storage.
 - [The web image digest and the backend version drift apart] → Pin them together and move them in one Renovate group.
 
