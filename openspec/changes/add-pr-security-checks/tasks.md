@@ -27,7 +27,7 @@
 
 - [ ] 5.1 Add the *Security* job to `.github/workflows/lint.yml`: the rule tests and Opengrep over the whole repository. Verify: `invoke lint-workflows` passes, and the job is green on a pull request.
 - [ ] 5.2 Add the *Security review* job: `tests/review-security.sh` with reviewdog commenting on the pull request, then `check-deps`. Verify: `invoke lint-workflows` passes, and the job is green on a pull request without findings.
-- [ ] 5.3 In ansible-github, make both jobs required status checks on `main` and remove the managed `dependency-review.yml` in the same run. Verify: the branch protection on GitHub lists the two checks, and `dependency-review.yml` is gone from this repository's `main`.
+- [ ] 5.3 In ansible-github, make both jobs required status checks on `main`, once they are on `main`. Verify: the branch protection on GitHub lists the two checks.
 
 ## 6. Verification on a pull request
 

@@ -38,12 +38,12 @@ None.
   - "Enforced linting" and "Linting runs in three places" gain the new tools.
   - "Toolchain locked in the repository" covers their sources.
   - A new requirement states the changed-lines gate and the suppression rule.
-  - Dependency review moves from `dependency-review.yml` to OSV-Scanner.
+  - OSV-Scanner checks the lock files, next to `dependency-review.yml` while the repository is on GitHub.
 
 ## Impact
 
 - `ruff.toml` (through ansible-github), `tasks.py`, `.githooks/pre-commit`, `.github/workflows/lint.yml`, and the Opengrep rules under `tests/opengrep/`.
-- `dependency-review.yml` and branch protection are managed by ansible-github: removing the workflow and adding the required check happen there.
+- Branch protection is managed by ansible-github: adding the required checks happens there. `dependency-review.yml` stays until the move to Forgejo.
 - Opengrep, OSV-Scanner and reviewdog are not on PyPI. They come with the shared `ansible` image (BuildContainers repository), as `gitleaks` does. A Dev Container from before that image has to be recreated, or `invoke lint` and the commit hook fail.
 - No host is involved. The change is verified on a pull request in this repository:
   - a pull request that adds a known finding fails with a comment on the added line;

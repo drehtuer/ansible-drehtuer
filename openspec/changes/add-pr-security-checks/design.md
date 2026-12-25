@@ -61,7 +61,7 @@ ruff is in `uv.lock` already. Opengrep, OSV-Scanner and reviewdog are single exe
 
 OSV-Scanner runs twice in the job: on the merge base and on the head, with `--format json`. A small script reports the advisories present only at the head. `uv.lock` and `package-lock.json` are scanned; `requirements.yml` (Galaxy) has no OSV ecosystem and stays covered by Renovate.
 
-This replaces `dependency-review.yml`, which only works on GitHub. *Alternative considered:* OSV-Scanner's single-run mode. Rejected because it fails every pull request whenever a new advisory hits an existing pin.
+On Forgejo this takes the place of `dependency-review.yml`, which only works on GitHub. *Alternative considered:* OSV-Scanner's single-run mode. Rejected because it fails every pull request whenever a new advisory hits an existing pin.
 
 ### Where each check runs
 
@@ -78,7 +78,9 @@ OSV-Scanner stays out of the hook and `invoke lint` because it needs the network
 
 ### Required check
 
-*Security* and *Security review* become required status checks on `main`. ansible-github configures branch protection now, and ansible-forgejo does after `move-ci-to-forgejo`. `dependency-review.yml` is removed by ansible-github in the same step that adds the new check, so there is never a window without a dependency gate.
+*Security* and *Security review* become required status checks on `main`. ansible-github configures branch protection now, and ansible-forgejo does after `move-ci-to-forgejo`. A check it lists by name is required at once, so this is applied only when both jobs are on `main`.
+
+`dependency-review.yml` stays while the repository is on GitHub. It also sees GitHub Actions, which OSV-Scanner does not read from the lock files. It goes with the move to Forgejo, where it cannot run.
 
 ## Risks / Trade-offs
 
@@ -92,6 +94,6 @@ OSV-Scanner stays out of the hook and `invoke lint` because it needs the network
 
 1. Release the build image with the three executables (done). Renovate moves the digest here (done).
 2. Clean the baseline and add `lint-security`, the hook lines, `check-deps` and the two CI jobs, in one pull request.
-3. In ansible-github: select the ruff rule sets, make the two jobs required, and remove `dependency-review.yml`.
+3. In ansible-github, after that is merged: select the ruff rule sets and make the two jobs required.
 
 Rollback: drop the required checks in ansible-github; the old gate still works.
