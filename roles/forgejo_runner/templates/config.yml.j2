@@ -4,7 +4,7 @@ log:
   job_level: info
 
 runner:
-  capacity: {{ forgejo_runner.capacity }}
+  capacity: {{ forgejo_runner_this.capacity }}
   timeout: 3h
   # How long a stop waits for running jobs. Kept below the two minutes
   # systemd gives the whole user manager at shutdown.
@@ -12,23 +12,29 @@ runner:
   insecure: {{ forgejo_runner.insecure | bool | lower }}
   # Every label runs its jobs in a container. None maps to `host`.
   labels:
-{% for label in forgejo_runner.labels %}
+{% for label in forgejo_runner_this.labels %}
     - "{{ label }}:docker://{{ forgejo_runner.job_image.image }}@{{ forgejo_runner.job_image.digest }}"
 {% endfor %}
 
 cache:
+{% if forgejo_runner_this.cache is defined %}
   enabled: true
-  port: {{ forgejo_runner.cache.port }}
-  proxy_port: {{ forgejo_runner.cache.proxy_port }}
+  port: {{ forgejo_runner_this.cache.port }}
+  proxy_port: {{ forgejo_runner_this.cache.proxy_port }}
   # The address jobs are told, not the one bound: both ports listen on
   # every address, and the firewall keeps everyone but local jobs out.
-  host: "{{ forgejo_runner.cache.host }}"
+  host: "{{ forgejo_runner_this.cache.host }}"
+{% else %}
+  enabled: false
+{% endif %}
 
 container:
   # One network per job.
   network: ""
   enable_ipv6: true
-  privileged: false
+  # If true, root inside the user namespace of this account, not on
+  # the host.
+  privileged: {{ forgejo_runner_this.privileged | bool | lower }}
   # Podman's own default, spelled out. A job that sets
   # `container.options` makes the runner send a limit of 0, which Docker
   # takes as "none" and Podman as "no processes at all": every command
@@ -46,4 +52,4 @@ server:
     forgejo:
       url: {{ forgejo_runner.url }}
       uuid: {{ forgejo_runner_uuid }}
-      token_url: file:{{ forgejo_runner.config_dir }}/token
+      token_url: file:{{ forgejo_runner_config_dir }}/token

@@ -63,12 +63,16 @@ Forgejo runs no jobs itself. Runners fetch them, outbound, and a workflow picks 
 | `carcosa`
 | Agent jobs with the hosted model, light on CPU.
 
+| `molecule`
+| `carcosa-molecule`
+| The molecule scenarios of this repository, and nothing else. See <<molecule-runner>>.
+
 | `llm-local`
 | `Cthugha`
 | Jobs that call the local model. Waits in the queue while the workstation is off.
 |===
 
-`roles/forgejo_runner` runs the one on this host. The requirements are in the `forgejo-runner` spec (`openspec/changes/add-forgejo-runners/` until that change is archived).
+`roles/forgejo_runner` runs the ones on this host, listed in `forgejo_runner.runners`. Each has an account, a home, a secret and limits of its own. The requirements are in the `forgejo-runner` spec (`openspec/changes/add-forgejo-runners/` until that change is archived).
 
 [source, bash]
 ----
@@ -77,16 +81,42 @@ invoke run-playbook --playbook=playbooks/forgejo_runner.yml --hosts=production
 
 === What a job can and cannot do
 
+This holds for `build` and `claude`. The differences for `molecule` are in <<molecule-runner>>.
+
 * It runs in a container of the unprivileged account `runner`, in that account's own rootless Podman. The system Docker daemon is out of reach, and no engine socket is mounted into a job.
 * Without a `container:` of its own it gets the shared `ansible` image, pinned by digest (`forgejo_runner.job_image`).
 * `--privileged`, added capabilities and host paths in `container.options` or `container.volumes` are ignored, not refused: the job starts without them.
 * It reaches Forgejo by name at the tunnel address, and with that whatever a WireGuard peer reaches. Services on the host's loopback (PostgreSQL, Redis, the exporters) are not reachable.
-* `actions/cache` works. The cache listens on ports 8098 and 8099 of every address, because the runner offers no choice; the firewall keeps both closed, and the role refuses to run if `firewall.rules.tcp` opens one.
-* The runner and all its jobs share the limits of `forgejo_runner.limits` (one systemd slice). A job over the memory limit is killed with exit code 137.
+* `actions/cache` works, except on the molecule runner, which has none. The cache listens on ports 8098 and 8099 of every address, because the runner offers no choice; the firewall keeps both closed, and the role refuses to run if `firewall.rules.tcp` opens one.
+* The runner and all its jobs share its `limits` (one systemd slice). A job over the memory limit is killed with exit code 137.
 
-=== Looking after it
+[#molecule-runner]
+=== The runner for molecule
 
-The services are user units of `runner`:
+A molecule scenario starts containers of its own, which an unprivileged job container cannot do. So a second runner has privileged job containers. "Privileged" means root inside the user namespace of its account `runner-molecule`, not on the host: the disks, the kernel settings and the services on loopback stay out of reach.
+
+Such a container is still the weaker wall, which is why this runner shares nothing with the first one, and is registered for one repository only (`scope`). A runner tells Forgejo its labels itself; without the scope, a job that took over this one could ask for the jobs, and with them the secrets, of any repository. The role refuses a privileged runner without a scope.
+
+While Forgejo has no repository of that name, the role sets the runner up, does not start it, and says so. Run the playbook again once the repository exists.
+
+A job has no engine to start with. It starts one inside its container and points the Docker driver at it:
+
+[source, yaml]
+----
+runs-on: molecule
+container:
+  image: ghcr.io/drehtuer/ansible@sha256:...
+  options: --user root
+steps:
+  - run: |
+      mkdir -p /run/podman
+      podman system service --time=0 unix:///run/podman/podman.sock &
+      export DOCKER_HOST=unix:///run/podman/podman.sock
+----
+
+=== Looking after them
+
+The services are user units of each runner's account. For the first, `forgejo-runner.service` of `runner`; for molecule, `forgejo-runner-molecule.service` of `runner-molecule`:
 
 [source, bash]
 ----
@@ -102,15 +132,15 @@ systemctl status user-$uid.slice    # memory and CPU against the limits
 
 A restart gives running jobs a minute to finish. While the tunnel or Forgejo is down, the runner exits and systemd starts it again every ten seconds.
 
-The registration secret is 40 hex digits (`openssl rand -hex 20`), vaulted as `forgejo_runner.secret`. The first 16 identify the runner. To rotate it, change only the last 24 and run the playbook; a new first half registers a second runner, and the old one has to be deleted in Forgejo.
+The registration secret is 40 hex digits (`openssl rand -hex 20`), vaulted as the runner's `secret`. The first 16 identify the runner. To rotate it, change only the last 24 and run the playbook; a new first half registers a second runner, and the old one has to be deleted in Forgejo.
 
-Nothing of the runner is backed up: the playbook rebuilds all of it.
+Nothing of the runners is backed up: the playbook rebuilds all of it.
 
 === Runners on other hosts
 
 `Cthugha` is not configured from this repository. Any runner registered with this Forgejo has to keep to these rules, because agents push branches to the same repositories, and a workflow on any branch can name any label:
 
-* jobs run in rootless containers only, and no label maps to `host`;
+* jobs run in unprivileged, rootless containers only, and no label maps to `host`;
 * no engine socket is mounted into a job;
 * a runner with the label `llm-local` has capacity 1;
 * it reaches Forgejo as a WireGuard peer.

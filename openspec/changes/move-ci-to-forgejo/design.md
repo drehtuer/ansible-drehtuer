@@ -53,8 +53,9 @@ The molecule scenarios use the Docker driver with systemd-enabled, privileged co
 **Measured on the lab (`hastur`, Podman 5.7):**
 
 - *An unprivileged job container does not work.* Starting any container inside it fails with "crun: mount `proc` to `proc`: Operation not permitted": the kernel refuses a new `/proc` in a user namespace whose own `/proc` is partly masked, which is what makes a job container unprivileged. `/sys/fs/cgroup` is read-only there as well, which systemd could not live with.
-- *A privileged one does.* `molecule test` for `monitoring` passed in the shared `ansible` image, started privileged by the rootless Podman of the `runner` account, idempotence and verify included. It took five minutes on the lab guest, much of it for pulling the test image. That was a container started by hand, not yet a job of a runner (task 1.6).
-- Podman was installed in the container for the test. The shared image has none and needs it (BuildContainers).
+- *A privileged one does.* `molecule test` for `monitoring` passed in the shared `ansible` image, started privileged by the rootless Podman of the `runner` account, idempotence and verify included. It took five minutes on the lab guest, much of it for pulling the test image. That was a container started by hand.
+- *As a job of the molecule runner* it passes too, in four and a half minutes, with a memory peak of 3.1 GB, page cache included. The job runs as root in its container (`container.options: --user root`), because the image's own user cannot start containers there.
+- The shared image needs Podman, `netavark`, `aardvark-dns`, `crun`, `nftables` (without `nft` no container gets a network) and `fuse-overlayfs`. The last one is for storage: the kernel's own overlay refuses to work on the job container's file system. Podman picks it by itself once it is installed (task 2.11).
 - *What such a container reaches:* the host's disks, `/dev/kvm`, `/dev/mem` and the host's kernel settings are refused, and PostgreSQL, Redis, Prometheus, Forgejo and Artifact Keeper on loopback cannot be connected to. The device files are visible, but belong to an account that is not mapped.
 
 **What the privilege costs.** A privileged container is a much weaker wall between the job and the account that runs it. Assume a hostile job gets out and becomes that account. It then has:
@@ -65,7 +66,13 @@ The molecule scenarios use the Docker driver with systemd-enabled, privileged co
 
 It does not have the first runner's account, its registration, its images or its cache.
 
-**How it is built.** `roles/forgejo_runner` manages a list of runners instead of one. Each has its own account, subordinate ids, home, configuration, secret, labels, capacity and limits; the binary and the job image are shared. The molecule runner has no job cache: it would need two more ports that listen on every address, and a cache is a way from one job into the next.
+**How it is built.** `roles/forgejo_runner` manages a list of runners instead of one. Each has its own account, subordinate ids, home, configuration, secret, labels, capacity and limits; the binary and the job image are shared. What belongs to a runner is named after its `service`, so the first one keeps its paths. Each is restarted only when its own files change, so a change to one does not interrupt the other's jobs.
+
+Forgejo refuses a registration for a repository that does not exist, which is the state of a new server and of `carcosa` until this repository moves. The role then sets the runner up, leaves it stopped and says so, instead of failing the playbook. Any other error still fails it.
+
+The molecule runner has no job cache: it would need two more ports that listen on every address, and a cache is a way from one job into the next.
+
+On `carcosa` it gets 8 GB, two jobs at once and two threads. With the first runner's 32 GB that leaves 24 GB to the services. Together the runners may ask for nine of the eight threads; the services still get theirs, because systemd weighs `system.slice` the same as all users' slices together.
 
 Any workflow can name `molecule`, including one on a branch nobody has read. The label therefore keeps nobody out. What limits the damage is the account, the repository scope and the slice's limits.
 

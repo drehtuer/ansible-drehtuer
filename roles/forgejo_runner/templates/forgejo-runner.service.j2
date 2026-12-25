@@ -3,8 +3,8 @@
 # it share one slice, user-<uid>.slice, and one set of limits. Installed
 # in /etc/systemd/user, where the runner cannot change it.
 [Unit]
-Description=Forgejo Actions runner
-ConditionUser={{ forgejo_runner.user }}
+Description=Forgejo Actions runner {{ forgejo_runner_this.name }}
+ConditionUser={{ forgejo_runner_this.user }}
 Requires=podman.socket
 After=podman.socket
 # Retry for good: while the tunnel or Forgejo is down there is nothing
@@ -15,7 +15,7 @@ StartLimitIntervalSec=0
 Type=simple
 Environment=DOCKER_HOST=unix://%t/podman/podman.sock
 WorkingDirectory=%h
-ExecStart={{ forgejo_runner.binary }} --config {{ forgejo_runner.config_dir }}/config.yml daemon
+ExecStart={{ forgejo_runner.binary }} --config {{ forgejo_runner_config_dir }}/config.yml daemon
 Restart=always
 RestartSec=10s
 TimeoutStopSec=90s

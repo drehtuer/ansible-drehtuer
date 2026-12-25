@@ -1,0 +1,190 @@
+# One runner, `forgejo_runner_this`, from its account to its service.
+- name: Ensure the runner group exists
+  ansible.builtin.group:
+    name: "{{ forgejo_runner_this.user }}"
+    system: true
+
+- name: Ensure the runner user exists
+  # `groups: []` without `append` takes it out of any other group.
+  ansible.builtin.user:
+    name: "{{ forgejo_runner_this.user }}"
+    group: "{{ forgejo_runner_this.user }}"
+    groups: []
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ forgejo_runner_home }}"
+    create_home: false
+  register: forgejo_runner_account
+
+- name: Create the runner's home
+  # Podman's images and containers, and the job cache.
+  ansible.builtin.file:
+    path: "{{ forgejo_runner_home }}"
+    state: directory
+    owner: "{{ forgejo_runner_this.user }}"
+    group: "{{ forgejo_runner_this.user }}"
+    mode: "0700"
+
+- name: Give the runner its subordinate ids
+  # A system account gets none by itself.
+  ansible.builtin.lineinfile:
+    path: "{{ item }}"
+    regexp: "^{{ forgejo_runner_this.user | regex_escape }}:"
+    line: >-
+      {{ forgejo_runner_this.user }}:{{ forgejo_runner_this.subids.start }}:{{
+      forgejo_runner_this.subids.count }}
+    owner: root
+    group: root
+    mode: "0644"  # NOSONAR
+  loop:
+    - /etc/subuid
+    - /etc/subgid
+
+- name: Create the slice's drop-in directory
+  ansible.builtin.file:
+    path: "{{ forgejo_runner_slice_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"  # NOSONAR
+  vars: &slice
+    forgejo_runner_slice_dir: >-
+      /etc/systemd/system/user-{{ forgejo_runner_account.uid
+      | default('unknown') }}.slice.d
+
+- name: Cap the runner and its jobs
+  ansible.builtin.template:
+    src: templates/slice.conf.j2
+    dest: "{{ forgejo_runner_slice_dir }}/50-forgejo-runner.conf"
+    owner: root
+    group: root
+    mode: "0644"  # NOSONAR
+  vars: *slice
+  notify:
+    - Reload systemd
+
+- name: Apply the limits before anything runs under them
+  ansible.builtin.meta: flush_handlers
+
+- name: Let the runner's services run without a login
+  ansible.builtin.command:
+    cmd: "loginctl enable-linger {{ forgejo_runner_this.user }}"
+    creates: "/var/lib/systemd/linger/{{ forgejo_runner_this.user }}"
+
+- name: Create the runner's configuration directory
+  # root-owned: the runner reads its configuration and never writes it.
+  ansible.builtin.file:
+    path: "{{ forgejo_runner_config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ forgejo_runner_this.user }}"
+    mode: "0750"
+
+- name: Register the runner with Forgejo
+  # Offline, on the Forgejo host itself: it writes the runner's record
+  # from the shared secret, or finds the one with the same first 16
+  # digits and updates it. So it can run every time, there is never a
+  # second record, and a runner deleted in the web interface comes back.
+  # The secret goes through stdin, not the command line.
+  ansible.builtin.command:
+    argv:
+      - "{{ forgejo.binary }}"
+      - forgejo-cli
+      - --config
+      - "{{ forgejo.config_dir }}/app.ini"
+      - --work-path
+      - "{{ forgejo.work_path }}"
+      - actions
+      - register
+      - --name
+      - "{{ forgejo_runner_this.name }}"
+      - --keep-labels
+      - --scope
+      - "{{ forgejo_runner_this.scope }}"
+      - --secret-stdin
+    stdin: "{{ forgejo_runner_this.secret }}"
+    stdin_add_newline: false
+  become: true
+  become_user: "{{ forgejo.user }}"
+  register: forgejo_runner_registered
+  # It prints the UUID either way, and not whether anything changed.
+  changed_when: false
+  failed_when: >-
+    not forgejo_runner_waits
+    and (forgejo_runner_registered.rc != 0
+         or forgejo_runner_uuid not in forgejo_runner_registered.stdout)
+  no_log: true
+
+- name: Say when a runner waits for its repository
+  ansible.builtin.debug:
+    msg: >-
+      Forgejo has no repository {{ forgejo_runner_this.scope }}, so
+      {{ forgejo_runner_this.name }} is set up but not started. Run this
+      playbook again once the repository exists.
+  when: forgejo_runner_waits
+
+- name: Write the runner's token
+  # The whole secret, first half included, is what the runner presents.
+  ansible.builtin.copy:
+    content: "{{ forgejo_runner_this.secret }}"
+    dest: "{{ forgejo_runner_config_dir }}/token"
+    owner: root
+    group: "{{ forgejo_runner_this.user }}"
+    mode: "0640"
+  no_log: true
+  register: forgejo_runner_token
+
+- name: Configure the runner
+  ansible.builtin.template:
+    src: templates/config.yml.j2
+    dest: "{{ forgejo_runner_config_dir }}/config.yml"
+    owner: root
+    group: "{{ forgejo_runner_this.user }}"
+    mode: "0640"
+  register: forgejo_runner_config
+
+- name: Install the runner's service
+  ansible.builtin.template:
+    src: templates/forgejo-runner.service.j2
+    dest: "/etc/systemd/user/{{ forgejo_runner_this.service }}.service"
+    owner: root
+    group: root
+    mode: "0644"  # NOSONAR
+  register: forgejo_runner_unit
+
+- name: Start the runner's Podman socket
+  ansible.builtin.systemd_service:
+    name: podman.socket
+    scope: user
+    daemon_reload: true
+    state: started
+    enabled: true
+  become: true
+  become_user: "{{ forgejo_runner_this.user }}"
+  # In check mode a new account does not exist yet to become.
+  when: not (ansible_check_mode and forgejo_runner_account is changed)
+  environment: &user_env
+    XDG_RUNTIME_DIR: >-
+      /run/user/{{ forgejo_runner_account.uid | default('unknown') }}
+
+- name: Start the runner, or restart it with what changed
+  # Not a handler: a handler cannot tell which runner of the loop asked
+  # for it, and restarting all of them interrupts jobs for nothing.
+  # Running jobs get a minute to finish (runner.shutdown_timeout).
+  ansible.builtin.systemd_service:
+    name: "{{ forgejo_runner_this.service }}.service"
+    scope: user
+    daemon_reload: true
+    state: >-
+      {{ 'restarted' if forgejo_runner_binary is changed
+         or forgejo_runner_token is changed
+         or forgejo_runner_config is changed
+         or forgejo_runner_unit is changed
+         else 'started' }}
+    enabled: true
+  become: true
+  become_user: "{{ forgejo_runner_this.user }}"
+  when:
+    - not forgejo_runner_waits
+    - not (ansible_check_mode and forgejo_runner_account is changed)
+  environment: *user_env

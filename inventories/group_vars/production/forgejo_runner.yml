@@ -1,10 +1,12 @@
-# The Forgejo runner on carcosa. The secret is vaulted, separately from
-# the testlab's, and the dict repeats every key of
+# The Forgejo runners on carcosa. The secrets are vaulted, separately
+# from the testlab's, and the dict repeats every key of
 # roles/forgejo_runner's defaults because an inventory dict replaces the
 # role default whole (openspec/specs/inventory/spec.md).
 #
-# limits: about half of the 64 GB, and all but one of the 8 threads, so
-# mail, Nextcloud and DNS keep the rest however busy a build is.
+# limits: together 40 of the 64 GB, so mail, Nextcloud and DNS keep the
+# rest however busy a build is. Together the two may ask for more than
+# the 8 threads. The services still get theirs: systemd weighs
+# system.slice, where they run, the same as all users' slices together.
 forgejo_runner:
   # renovate: datasource=gitea-releases depName=forgejo/runner
   version: "13.3.0"
@@ -12,38 +14,65 @@ forgejo_runner:
     amd64: 29c95bf65db9444abdd08851c46c26fd81fc6849033d2b055cadcedb1014c5de
     arm64: ab81eb1bf3e473b7c18be44810e1ff4d73467f93d181754dcab20bd495152a6d
   binary: /usr/local/bin/forgejo-runner
-  user: runner
-  group: runner
-  home: /var/lib/forgejo-runner
-  config_dir: /etc/forgejo-runner
-  subids:
-    start: 1000000
-    count: 65536
   url: "https://{{ forgejo.subdomain }}.{{ domain }}/"
   insecure: false
-  name: "{{ inventory_hostname }}"
-  secret: !vault |
-    $ANSIBLE_VAULT;1.1;AES256
-    34333566343466633239316562323235626636306538316537653664363735343931643464323439
-    3638646438636666636632623034343636356437613939310a386538316131313265313431623337
-    30633431393164303038313261363530376263653466393032656466623865626164396438306538
-    3530306264633837380a363036633332303235376234653061373437613164353330666666316266
-    65383666306132636363396531393839323063623464326536666435363433613832376637613663
-    3438643762303137396130666266613437613363393838626634
-  labels:
-    - build
-    - claude
   job_image:
     image: ghcr.io/drehtuer/ansible
     tag: latest
     digest: >-
       sha256:89c68c5e941320a5082c12b1ad88dfe2f7877aca1e4102bc87b8737f39865e3c
-  capacity: 2
-  limits:
-    memory_max: 32G
-    memory_swap_max: "0"
-    cpu_quota: 700%
-  cache:
-    host: "{{ wireguard.server.ip4 }}"
-    port: 8098
-    proxy_port: 8099
+  runners:
+    - name: "{{ inventory_hostname }}"
+      service: forgejo-runner
+      user: runner
+      subids:
+        start: 1000000
+        count: 65536
+      secret: !vault |
+        $ANSIBLE_VAULT;1.1;AES256
+        34333566343466633239316562323235626636306538316537653664363735343931643464323439
+        3638646438636666636632623034343636356437613939310a386538316131313265313431623337
+        30633431393164303038313261363530376263653466393032656466623865626164396438306538
+        3530306264633837380a363036633332303235376234653061373437613164353330666666316266
+        65383666306132636363396531393839323063623464326536666435363433613832376637613663
+        3438643762303137396130666266613437613363393838626634
+      scope: ""
+      labels:
+        - build
+        - claude
+      privileged: false
+      capacity: 2
+      limits:
+        memory_max: 32G
+        memory_swap_max: "0"
+        cpu_quota: 700%
+      cache:
+        host: "{{ wireguard.server.ip4 }}"
+        port: 8098
+        proxy_port: 8099
+    # Runs the molecule scenarios and nothing else: they start containers
+    # of their own, which needs privileged job containers. See
+    # doc/FORGEJO.adoc.
+    - name: "{{ inventory_hostname }}-molecule"
+      service: forgejo-runner-molecule
+      user: runner-molecule
+      subids:
+        start: 1065536
+        count: 65536
+      secret: !vault |
+        $ANSIBLE_VAULT;1.1;AES256
+        31396231383063663432646364313064383761666133333230666132643366383337343335393763
+        6663623366383032306439656638643437613165636130630a356661346464613966313239396432
+        35346335373362366231663637313235376563313338653235626335336665386433396566613330
+        6164383732356163640a343134636135616438333736356266353632643139353334653635616666
+        65353662623233373562386564663165323836623161633532393732366361653839306536643631
+        6564326433303232656336363530633231623231643930386265
+      scope: "{{ forgejo.admin.name }}/ansible-drehtuer"
+      labels:
+        - molecule
+      privileged: true
+      capacity: 2
+      limits:
+        memory_max: 8G
+        memory_swap_max: "0"
+        cpu_quota: 200%
