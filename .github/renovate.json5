@@ -13,8 +13,8 @@
 //     `image:` / `tag:` / `digest:` triple. Tag and digest are bumped
 //     together, so a pin stays reproducible.
 //   * Any other version carries a `# renovate: datasource=... depName=...`
-//     marker on the line above it: Nextcloud, Prometheus and Forgejo in
-//     YAML.
+//     marker on the line above it: Nextcloud, Prometheus, Forgejo and
+//     Artifact Keeper in YAML.
 //   * The toolchain, natively and in one place each: the Python tools in
 //     pyproject.toml + uv.lock, Antora in package.json +
 //     package-lock.json, the collections in requirements.yml. The Dev
@@ -134,6 +134,21 @@
       allowedVersions: '<16',
       prBodyNotes: [
         "**Update `checksums.amd64` and `checksums.arm64` by hand before merging**, in every file this PR touches (roles/forgejo/defaults, the production, testlab and test inventories) - Renovate cannot compute them. Take them from `https://codeberg.org/forgejo/forgejo/releases/download/v{{{newVersion}}}/forgejo-{{{newVersion}}}-linux-<arch>.sha256`. Without them the deploy fails at the download, before the installed binary is touched. The *Pinned checksums* check fails this PR until it is done.",
+      ],
+    },
+    {
+      // Backend and web interface have their own versions; one pull
+      // request moves both, so they are tried together.
+      groupName: 'Artifact Keeper',
+      matchPackageNames: [
+        'artifact-keeper/artifact-keeper',
+        'ghcr.io/artifact-keeper/artifact-keeper-web',
+      ],
+    },
+    {
+      matchPackageNames: ['artifact-keeper/artifact-keeper'],
+      prBodyNotes: [
+        "**Update `checksums.amd64` and `checksums.arm64` by hand before merging**, in every file this PR touches, from the `.sha256` files of the release. The database cannot go back to an older version: the role dumps it first.",
       ],
     },
     {

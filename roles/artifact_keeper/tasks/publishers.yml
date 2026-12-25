@@ -1,0 +1,134 @@
+# Which Forgejo projects may write to which hosted repositories. Each
+# project gets a group with write access to exactly those, and a
+# mapping that puts a job from `main` (and from a tag, if asked for)
+# into it. Included from api.yml, whose module_defaults carry the
+# credentials.
+- name: List the trusted issuers
+  ansible.builtin.uri:
+    url: "{{ artifact_keeper_api }}/admin/ci-oidc"
+  register: artifact_keeper_issuers
+  check_mode: false
+
+- name: Trust the tokens Forgejo issues to jobs
+  ansible.builtin.uri:
+    url: "{{ artifact_keeper_api }}/admin/ci-oidc"
+    method: POST
+    body:
+      name: forgejo
+      provider_type: generic
+      issuer_url: "https://{{ forgejo.subdomain }}.{{ domain }}/api/actions"
+      audience: "https://{{ artifact_keeper.subdomain }}.{{ domain }}"
+    status_code: [200, 201]
+  when: >-
+    'forgejo' not in artifact_keeper_issuers.json | map(attribute='name')
+  changed_when: true
+
+- name: List the groups
+  ansible.builtin.uri:
+    url: "{{ artifact_keeper_api }}/groups?per_page=100"
+  register: artifact_keeper_groups
+  check_mode: false
+
+- name: Create a group per publishing project
+  ansible.builtin.uri:
+    url: "{{ artifact_keeper_api }}/groups"
+    method: POST
+    body:
+      name: "publish {{ item.repository }}"
+      description: Managed by roles/artifact_keeper
+    status_code: [200, 201]
+  loop: "{{ artifact_keeper.publishers }}"
+  loop_control:
+    label: "{{ item.repository }}"
+  when: >-
+    'publish ' ~ item.repository not in
+    artifact_keeper_groups.json['items'] | map(attribute='name')
+  changed_when: true
+
+- name: Read back the issuers, groups, permissions
+  ansible.builtin.uri:
+    url: "{{ artifact_keeper_api }}/{{ item }}"
+  loop:
+    - admin/ci-oidc
+    - groups?per_page=100
+    - permissions?per_page=100
+  register: artifact_keeper_access
+  check_mode: false
+
+- name: Note the ids
+  ansible.builtin.set_fact:
+    artifact_keeper_issuer_id: >-
+      {{ artifact_keeper_access.results[0].json | default([])
+         | selectattr('name', 'equalto', 'forgejo')
+         | map(attribute='id') | first | default('') }}
+    artifact_keeper_group_ids: >-
+      {{ artifact_keeper_access.results[1].json['items']
+         | items2dict(key_name='name', value_name='id') }}
+    artifact_keeper_grants: >-
+      {%- set grants = [] -%}
+      {%- for p in artifact_keeper_access.results[2].json['items'] -%}
+      {%- set _ = grants.append(p.principal_id ~ ' ' ~ p.target_id) -%}
+      {%- endfor -%}
+      {{ grants }}
+
+- name: Grant each project its hosted repositories
+  vars:
+    artifact_keeper_group: >-
+      {{ artifact_keeper_group_ids['publish ' ~ item.0.repository]
+         | default('') }}
+  ansible.builtin.uri:
+    url: "{{ artifact_keeper_api }}/permissions"
+    method: POST
+    body:
+      principal_type: group
+      principal_id: "{{ artifact_keeper_group }}"
+      target_type: repository
+      target_id: "{{ artifact_keeper_ids[item.1] }}"
+      actions: [read, write]
+    status_code: [200, 201]
+  loop: "{{ artifact_keeper.publishers | subelements('hosted') }}"
+  loop_control:
+    label: "{{ item.0.repository }} -> {{ item.1 }}"
+  when: >-
+    artifact_keeper_group ~ ' ' ~ artifact_keeper_ids[item.1]
+    not in artifact_keeper_grants
+  changed_when: true
+
+- name: List the mappings
+  ansible.builtin.uri:
+    url: >-
+      {{ artifact_keeper_api }}/admin/ci-oidc/{{
+      artifact_keeper_issuer_id }}/mappings
+  register: artifact_keeper_mappings
+  check_mode: false
+  when: artifact_keeper_issuer_id | length > 0
+
+- name: Map each project's jobs to its group
+  # Exact matches only; the token has no usable claim for a protected
+  # tag, see `publishers` in the defaults.
+  vars:
+    artifact_keeper_mapping: "{{ item.0.repository }} {{ item.1.name }}"
+    artifact_keeper_repo_ids: >-
+      {{ item.0.hosted | map('extract', artifact_keeper_ids) }}
+  ansible.builtin.uri:
+    url: >-
+      {{ artifact_keeper_api }}/admin/ci-oidc/{{
+      artifact_keeper_issuer_id }}/mappings
+    method: POST
+    body:
+      name: "{{ artifact_keeper_mapping }}"
+      claim_filters: >-
+        {{ {'repository': item.0.repository} | combine(item.1.claims) }}
+      allowed_repo_ids: "{{ artifact_keeper_repo_ids }}"
+      group_binding_ids:
+        - "{{ artifact_keeper_group_ids['publish ' ~ item.0.repository] }}"
+    status_code: [200, 201]
+  loop: >-
+    {{ artifact_keeper.publishers | product(artifact_keeper_refs) }}
+  loop_control:
+    label: "{{ item.0.repository }} {{ item.1.name }}"
+  when:
+    - item.1.name == 'main' or item.0.tags | default(false)
+    - artifact_keeper_mapping not in
+      artifact_keeper_mappings.json | default([]) | map(attribute='name')
+  changed_when: true

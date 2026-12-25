@@ -22,6 +22,9 @@ http:
     # /etc/letsencrypt/live/<cert_name>/.
     cert_name: "{{ hostname_fqdn }}"
     subdomains:
+      # Artifact Keeper, see roles/artifact_keeper. Tunnel only, like
+      # `git` below, and like it needs its public record first.
+      - artifacts
       - cloud
       # The fail2ban web UI vhost, see roles/fail2ban_ui. The role
       # builds server_name from its own `subdomain`, so the two must

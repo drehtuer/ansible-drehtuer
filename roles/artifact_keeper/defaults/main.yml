@@ -1,0 +1,73 @@
+# Every secret below is empty here on purpose: the role asserts each
+# one is set, so a host whose inventory forgot one fails before
+# anything is written. The real values are vaulted per environment in
+# inventories/group_vars/{production,testlab}/artifact_keeper.yml; an
+# inventory dict replaces this one whole, so those files repeat every
+# key.
+artifact_keeper:  # noqa: var-naming[no-role-prefix] - one dict per role
+  # The upstream release tarball, verified against the sha256 pinned
+  # beside it.
+  # renovate: datasource=github-releases depName=artifact-keeper/artifact-keeper
+  version: "1.13.4"
+  checksums:
+    amd64: 766491b4c09aee7283b0cc46721355827f1452fda8285e0b64ad4b1b7879a501
+    arm64: 4234b615cafbbc80c1a9b75fc4b71c5d84e80cc9da02ff04dcc64a222086c303
+  # One directory per release, with `current` pointing at the one in
+  # use.
+  install_dir: /opt/artifact-keeper
+  user: artifact-keeper
+  group: artifact-keeper
+  # Hosted packages under artifacts/<repository>/, everything cached
+  # under artifacts/proxy-cache/ - which is how roles/backup tells
+  # them apart.
+  data_dir: /var/lib/artifact-keeper
+  config_dir: /etc/artifact-keeper
+  # Where the database goes before each version change.
+  dump_dir: /var/backups/artifact-keeper
+  # Served as <subdomain>.<domain> for every served domain, on the
+  # tunnel addresses only.
+  subdomain: artifacts
+  # Loopback only. Upstream listens on every interface by default, on
+  # 8080 for HTTP, which http.stub_status holds here, and on 9090 for
+  # gRPC, which is Prometheus.
+  listen_address: 127.0.0.1
+  port: 8085
+  grpc_port: 9190
+  metrics_port: 9191
+  secrets:
+    # Signs sessions and access tokens.
+    jwt_secret: ""
+    # The account `admin`, created on the first start. The role signs
+    # in with it, so a change in the web interface has to be made here
+    # as well.
+    admin_password: ""
+  database:
+    name: artifact_keeper
+    user: artifact_keeper
+    password: ""
+    host: 127.0.0.1
+    port: 5432
+    socket_dir: /var/run/postgresql
+  # The web interface, a container of its own with its own releases.
+  web:
+    image: ghcr.io/artifact-keeper/artifact-keeper-web
+    tag: "1.12.2"
+    digest: >-
+      sha256:354c9c8bb976e3db9b8e1b70a1f7c1dec3a5c942f67a3c67b57043a93c897bf8
+    compose_dir: /opt/artifact-keeper-web
+    # Not 3000 (Grafana) or 3001 (Forgejo).
+    port: 3002
+  cache:
+    # A cached file nobody downloaded for this many days is removed.
+    max_idle_days: 180
+  # Forgejo projects that may publish, by the OIDC token of the job, so
+  # no secret is stored anywhere:
+  #
+  #   - repository: owner/name         as Forgejo spells it
+  #     hosted: [maven-internal]       what it may write to
+  #     tags: false                    true: tags publish as well
+  #
+  # `main` always may. Forgejo marks no tag in the token as protected,
+  # not even a protected one, so set `tags` only for a project whose
+  # tag protection covers every tag (`*`).
+  publishers: []

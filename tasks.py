@@ -1041,6 +1041,7 @@ def antora_nav(
         "BACKUP.adoc",
         "DATABASE.adoc",
         "FORGEJO.adoc",
+        "ARTIFACT_KEEPER.adoc",
         "TESTING.adoc",
         "environment-setup.adoc",
     ]

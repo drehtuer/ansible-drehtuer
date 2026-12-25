@@ -43,7 +43,7 @@ The JWT secret, the initial admin password and the database password SHALL come 
 - **THEN** no secret value appears in its output
 
 ### Requirement: Web interface as a pinned loopback container
-The web interface SHALL run with `docker compose` from an image pinned by tag and multi-arch index digest, published on `127.0.0.1` only, on a port other than 3000, which Grafana uses, with `restart: unless-stopped` and `pull: missing`, as the Grafana container is run.
+The web interface SHALL run with `docker compose` from an image pinned by tag and index digest, on host networking and listening on `127.0.0.1` only, on a port other than 3000, which Grafana uses, with `restart: unless-stopped` and `pull: missing`, as the Grafana container is run.
 
 #### Scenario: Digest pin
 - **WHEN** the upstream tag is moved to a new image
@@ -72,7 +72,7 @@ Every path that serves stored or cached package files SHALL carry `X-Content-Typ
 - **THEN** the browser downloads it instead of rendering it, and no script in it runs
 
 ### Requirement: Remote, hosted and virtual repositories
-The instance SHALL have one remote (proxy) repository per upstream: Maven Central, Google's Maven repository, the Gradle Plugin Portal, PyPI, the npm registry, Docker Hub, `ghcr.io` and crates.io. It SHALL have a hosted repository per format for the owner's packages and a virtual repository per format that serves hosted before remote, which clients use.
+The instance SHALL have one remote (proxy) repository per upstream: Maven Central, Google's Maven repository, the Gradle Plugin Portal, PyPI, the npm registry, Docker Hub, `ghcr.io` and crates.io. It SHALL have a hosted repository per format for the owner's packages and a virtual repository per format that serves hosted before remote, which clients use. All of them SHALL be readable without signing in, so that a build is never given an upstream package in place of a hosted one it may not read.
 
 #### Scenario: First and second fetch
 - **WHEN** a build requests a package through a virtual repository twice
@@ -94,10 +94,14 @@ Each remote repository SHALL have a lifecycle policy `no_downloads_days` of `art
 - **THEN** it is still in the hosted repository
 
 ### Requirement: Only main and protected tags publish
-Writing to a hosted repository SHALL be allowed only for a CI job whose Forgejo OIDC token (issuer `https://git.<domain>/api/actions`) names the owning repository and either `refs/heads/main` or a protected tag. Where OIDC cannot be used, a write token SHALL be scoped to one repository's hosted packages and held by ansible-forgejo.
+Writing to a hosted repository SHALL be allowed only for a CI job whose Forgejo OIDC token (issuer `https://git.<domain>/api/actions`) names a project listed in `artifact_keeper.publishers` and `refs/heads/main`. A project SHALL be able to publish from tags as well only when its entry sets `tags: true`, which is reserved for projects whose Forgejo tag protection covers every tag, because the token does not say whether a tag is protected.
 
 #### Scenario: Agent branch
 - **WHEN** a workflow running on an `agent/*` branch tries to upload a package
+- **THEN** the upload is refused
+
+#### Scenario: Another project's packages
+- **WHEN** a listed project uploads to a hosted repository its entry does not name, or to a cache
 - **THEN** the upload is refused
 
 #### Scenario: Release from main
@@ -105,7 +109,7 @@ Writing to a hosted repository SHALL be allowed only for a CI job whose Forgejo 
 - **THEN** the upload succeeds without any stored secret
 
 ### Requirement: Released versions are immutable
-A hosted repository SHALL refuse an upload whose name and version already exist, so a published release cannot be replaced.
+A hosted repository SHALL refuse an upload whose name and version already exist, so a published release cannot be replaced. Container image tags are exempt, since they can be moved by specification; our own images SHALL be referred to by digest.
 
 #### Scenario: Re-upload of a release
 - **WHEN** a job uploads version 1.2.0 of a package that already holds 1.2.0

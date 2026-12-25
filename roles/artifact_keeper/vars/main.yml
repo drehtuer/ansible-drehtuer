@@ -1,0 +1,83 @@
+---
+# The release names builds by Go's architecture, which is not what
+# uname reports. Anything else fails at the lookup.
+artifact_keeper_arch_map:
+  x86_64: amd64
+  aarch64: arm64
+
+artifact_keeper_api: >-
+  http://{{ artifact_keeper.listen_address }}:{{ artifact_keeper.port }}/api/v1
+
+# The repositories, the same on every host. Not in the inventory: the
+# clients' settings and roles/backup know these names.
+#
+# Everything can be read without signing in. A hosted repository that
+# an anonymous client could not read would be skipped by the virtual
+# one, and a build asking for one of our own packages would silently
+# get whatever upstream has under that name. Only the tunnel and the
+# host itself reach any of it.
+artifact_keeper_remotes:
+  - key: maven-central
+    format: maven
+    upstream: https://repo1.maven.org/maven2
+  - key: google-maven
+    format: maven
+    upstream: https://dl.google.com/dl/android/maven2
+  - key: gradle-plugins
+    format: maven
+    upstream: https://plugins.gradle.org/m2
+  - key: pypi-org
+    format: pypi
+    upstream: https://pypi.org
+  - key: npmjs
+    format: npm
+    upstream: https://registry.npmjs.org
+  - key: docker-hub
+    format: docker
+    upstream: https://registry-1.docker.io
+  - key: ghcr
+    format: docker
+    upstream: https://ghcr.io
+  - key: crates-io
+    format: cargo
+    upstream: https://index.crates.io
+
+artifact_keeper_hosted:
+  - key: maven-internal
+    format: maven
+  - key: pypi-internal
+    format: pypi
+  - key: npm-internal
+    format: npm
+  - key: oci-internal
+    format: docker
+  - key: cargo-internal
+    format: cargo
+
+# What clients use. Hosted first, then the upstreams in this order.
+artifact_keeper_virtuals:
+  - key: maven
+    format: maven
+    members: [maven-internal, maven-central, google-maven, gradle-plugins]
+  - key: pypi
+    format: pypi
+    members: [pypi-internal, pypi-org]
+  - key: npm
+    format: npm
+    members: [npm-internal, npmjs]
+  - key: oci
+    format: docker
+    members: [oci-internal, docker-hub, ghcr]
+  - key: cargo
+    format: cargo
+    members: [cargo-internal, crates-io]
+
+# The two kinds of job that may publish, by the claims of the job's
+# token.
+artifact_keeper_refs:
+  - name: main
+    claims:
+      ref: refs/heads/main
+  - name: tags
+    claims:
+      ref_type: tag

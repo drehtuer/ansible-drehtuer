@@ -1,0 +1,325 @@
+# Artifact Keeper: package cache for CI and registry for our own
+# packages, reachable only through the WireGuard tunnel and from this
+# host. See doc/ARTIFACT_KEEPER.adoc.
+- name: Note the names Artifact Keeper is served under
+  ansible.builtin.set_fact:
+    artifact_keeper_names: >-
+      {{ http.domains
+         | map('regex_replace', '^', artifact_keeper.subdomain ~ '.')
+         | list }}
+
+- name: Refuse to run without the tunnel and its DNS override
+  # The same reason as in roles/forgejo: the vhost listens on the
+  # tunnel addresses alone, and without the unbound override the name
+  # leads to the public address, where the handshake is rejected.
+  ansible.builtin.assert:
+    that:
+      - dns.vpn.enabled
+      - dns.vpn.server.ip4 | length > 0
+      - dns.vpn.server.ip6 | length > 0
+      - artifact_keeper_names | difference(dns.vpn.local_names)
+        | length == 0
+    fail_msg: >-
+      Artifact Keeper is served on the WireGuard tunnel only, so it
+      needs dns.vpn.enabled and every one of {{ artifact_keeper_names }}
+      in dns.vpn.local_names. Nothing was changed.
+    quiet: true
+
+- name: Refuse to run with a secret missing
+  ansible.builtin.assert:
+    that:
+      - artifact_keeper.secrets.jwt_secret | length > 0
+      - artifact_keeper.secrets.admin_password | length > 0
+      - artifact_keeper.database.password | length > 0
+    fail_msg: >-
+      An Artifact Keeper secret is empty in the inventory. Nothing was
+      changed.
+    quiet: true
+  no_log: true
+
+- name: Ensure the artifact-keeper group exists
+  ansible.builtin.group:
+    name: "{{ artifact_keeper.group }}"
+    system: true
+
+- name: Ensure the artifact-keeper user exists
+  ansible.builtin.user:
+    name: "{{ artifact_keeper.user }}"
+    group: "{{ artifact_keeper.group }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ artifact_keeper.data_dir }}"
+    create_home: false
+
+- name: Create the Artifact Keeper directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ artifact_keeper.install_dir }}"
+      owner: root
+      group: root
+      mode: "0755"  # NOSONAR
+    - path: "{{ artifact_keeper.install_dir }}/{{ artifact_keeper.version }}"
+      owner: root
+      group: root
+      mode: "0755"  # NOSONAR
+    - path: "{{ artifact_keeper.config_dir }}"
+      owner: root
+      group: root
+      mode: "0700"
+    - path: "{{ artifact_keeper.dump_dir }}"
+      owner: root
+      group: root
+      mode: "0700"
+    - path: "{{ artifact_keeper.data_dir }}"
+      owner: "{{ artifact_keeper.user }}"
+      group: "{{ artifact_keeper.group }}"
+      mode: "0750"
+    - path: "{{ artifact_keeper.data_dir }}/artifacts"
+      owner: "{{ artifact_keeper.user }}"
+      group: "{{ artifact_keeper.group }}"
+      mode: "0750"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Note the release for this architecture
+  ansible.builtin.set_fact:
+    artifact_keeper_arch: >-
+      {{ artifact_keeper_arch_map[ansible_facts['architecture']] }}
+    artifact_keeper_release_dir: >-
+      {{ artifact_keeper.install_dir }}/{{ artifact_keeper.version }}
+
+- name: Check which release is installed
+  # The binary has no --version, so the link names it.
+  ansible.builtin.stat:
+    path: "{{ artifact_keeper.install_dir }}/current"
+  register: artifact_keeper_current
+
+- name: Note the installed release
+  ansible.builtin.set_fact:
+    artifact_keeper_installed: >-
+      {{ (artifact_keeper_current.stat.lnk_source | default('')) | basename }}
+
+- name: Refuse to downgrade Artifact Keeper
+  # Its migrations only go forward.
+  ansible.builtin.assert:
+    that:
+      - artifact_keeper.version is version(artifact_keeper_installed, '>=')
+    fail_msg: >-
+      Artifact Keeper {{ artifact_keeper_installed }} is installed,
+      newer than the pinned {{ artifact_keeper.version }}. The database
+      cannot go back. Nothing was changed.
+    quiet: true
+  when: artifact_keeper_installed | length > 0
+
+- name: Check whether this release is already unpacked
+  ansible.builtin.stat:
+    path: >-
+      {{ artifact_keeper_release_dir }}/artifact-keeper-linux-{{
+      artifact_keeper_arch }}
+  register: artifact_keeper_release
+
+- name: Download the Artifact Keeper release
+  # A checksum mismatch fails here, with the installed release still
+  # linked and running.
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/artifact-keeper/artifact-keeper/releases/download/v{{
+      artifact_keeper.version }}/artifact-keeper-linux-{{
+      artifact_keeper_arch }}.tar.gz
+    dest: "{{ artifact_keeper_release_dir }}/release.tar.gz"
+    checksum: "sha256:{{ artifact_keeper.checksums[artifact_keeper_arch] }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: not artifact_keeper_release.stat.exists
+
+- name: Unpack the Artifact Keeper release
+  ansible.builtin.unarchive:
+    src: "{{ artifact_keeper_release_dir }}/release.tar.gz"
+    dest: "{{ artifact_keeper_release_dir }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"  # NOSONAR
+  when:
+    - not artifact_keeper_release.stat.exists
+    - not ansible_check_mode
+
+- name: Remove the downloaded archive
+  ansible.builtin.file:
+    path: "{{ artifact_keeper_release_dir }}/release.tar.gz"
+    state: absent
+  when: not artifact_keeper_release.stat.exists
+
+- name: Create the Artifact Keeper database account
+  # The pattern of doc/DATABASE.adoc.
+  community.postgresql.postgresql_user:
+    name: "{{ artifact_keeper.database.user }}"
+    password: "{{ artifact_keeper.database.password }}"
+    role_attr_flags: LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION
+    login_unix_socket: "{{ artifact_keeper.database.socket_dir }}"
+    state: present
+  become: true
+  become_user: postgres
+  no_log: true
+
+- name: Create the Artifact Keeper database
+  community.postgresql.postgresql_db:
+    name: "{{ artifact_keeper.database.name }}"
+    owner: "{{ artifact_keeper.database.user }}"
+    encoding: UTF8
+    template: template0
+    login_unix_socket: "{{ artifact_keeper.database.socket_dir }}"
+    state: present
+  become: true
+  become_user: postgres
+
+- name: Keep other accounts out of the Artifact Keeper database
+  community.postgresql.postgresql_privs:
+    login_db: "{{ artifact_keeper.database.name }}"
+    objs: "{{ artifact_keeper.database.name }}"
+    type: database
+    privs: CONNECT
+    roles: PUBLIC
+    state: absent
+    login_unix_socket: "{{ artifact_keeper.database.socket_dir }}"
+  become: true
+  become_user: postgres
+
+- name: Dump the database before the version changes
+  when:
+    - artifact_keeper_installed | length > 0
+    - artifact_keeper_installed != artifact_keeper.version
+  block:
+    - name: Stop Artifact Keeper for the dump
+      # So that no package is published after the dump that a restore
+      # would then lose.
+      ansible.builtin.systemd_service:
+        name: artifact-keeper
+        state: stopped
+
+    - name: Write the dump
+      # A shell redirect for the reason roles/cloud gives: pg_dump runs
+      # as `postgres`, which cannot write into the root-only directory.
+      ansible.builtin.shell:
+        cmd: >-
+          umask 077 &&
+          runuser -u postgres -- pg_dump --format=custom
+          --dbname={{ artifact_keeper.database.name | quote }}
+          > {{ artifact_keeper_dump | quote }}.tmp &&
+          mv {{ artifact_keeper_dump | quote }}.tmp
+          {{ artifact_keeper_dump | quote }}
+        chdir: /
+      vars:
+        artifact_keeper_dump: >-
+          {{ artifact_keeper.dump_dir }}/artifact-keeper-{{
+          artifact_keeper_installed }}-to-{{ artifact_keeper.version }}.dump
+      changed_when: true
+
+- name: Point the stable path at this release
+  ansible.builtin.file:
+    src: "{{ artifact_keeper_release_dir }}"
+    path: "{{ artifact_keeper.install_dir }}/current"
+    state: link
+  notify:
+    - Restart artifact-keeper
+
+- name: Configure Artifact Keeper
+  # Read by systemd as root, so the service account cannot read the
+  # file. no_log keeps it out of a --diff.
+  ansible.builtin.template:
+    src: templates/artifact-keeper.env.j2
+    dest: "{{ artifact_keeper.config_dir }}/artifact-keeper.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify:
+    - Restart artifact-keeper
+
+- name: Install the Artifact Keeper service
+  ansible.builtin.template:
+    src: templates/artifact-keeper.service.j2
+    dest: /etc/systemd/system/artifact-keeper.service
+    owner: root
+    group: root
+    mode: "0644"  # NOSONAR
+  notify:
+    - Reload systemd
+    - Restart artifact-keeper
+
+- name: Apply pending restarts before talking to it
+  # Before the start below, as in roles/forgejo: a start followed by a
+  # restart could interrupt the first migration.
+  ansible.builtin.meta: flush_handlers
+
+- name: Start Artifact Keeper
+  # Also what brings it back after roles/upgrade stopped it.
+  ansible.builtin.systemd_service:
+    name: artifact-keeper
+    state: started
+    enabled: true
+
+- name: Configure the repositories
+  # Skipped by a check run on a host that has no Artifact Keeper yet.
+  ansible.builtin.include_tasks: api.yml
+  when: not ansible_check_mode or artifact_keeper_installed | length > 0
+
+- name: Configure the web interface
+  # Tagged as a whole for the same reason as Grafana in
+  # roles/monitoring: it needs a Docker daemon.
+  tags:
+    - artifact_keeper_web
+  block:
+    - name: Create the web interface directory
+      ansible.builtin.file:
+        path: "{{ artifact_keeper.web.compose_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"  # NOSONAR
+
+    - name: Configure the web interface compose stack
+      ansible.builtin.template:
+        src: templates/web/compose.yml.j2
+        dest: "{{ artifact_keeper.web.compose_dir }}/compose.yml"
+        owner: root
+        group: root
+        mode: "0644"  # NOSONAR
+
+    - name: Start the web interface
+      community.docker.docker_compose_v2:
+        project_src: "{{ artifact_keeper.web.compose_dir }}"
+        state: present
+        # The digest already decides which image this is.
+        pull: missing
+
+- name: Serve Artifact Keeper on the tunnel addresses
+  ansible.builtin.template:
+    src: templates/nginx/artifact-keeper.conf.j2
+    dest: /etc/nginx/sites-available/artifact-keeper.conf
+    owner: root
+    group: root
+    mode: "0644"  # NOSONAR
+  notify:
+    - Reload nginx
+
+- name: Enable the Artifact Keeper vhost
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/artifact-keeper.conf
+    dest: /etc/nginx/sites-enabled/artifact-keeper.conf
+    state: link
+  notify:
+    - Reload nginx
+
+- name: Validate nginx configuration
+  # nginx keeps serving the old configuration when a reload fails, but
+  # the next restart would not come back. Fail here instead.
+  ansible.builtin.command:
+    cmd: nginx -t
+  changed_when: false

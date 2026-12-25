@@ -1,0 +1,206 @@
+argument_specs:
+  main:
+    short_description: Artifact Keeper, package cache and registry
+    description:
+      - Installs the pinned, checksum-verified release, dumps the
+        database before a version change and refuses a downgrade, runs
+        the backend on loopback and its web interface as a container,
+        creates the repositories and their eviction policies, and
+        serves both through nginx on the tunnel addresses alone.
+    options:
+      artifact_keeper:
+        type: dict
+        required: true
+        description: Artifact Keeper settings.
+        options:
+          version:
+            type: str
+            required: true
+            description:
+              - Release to install. Carries a `# renovate:` comment; `invoke
+                check-pins` compares the checksums with upstream.
+          checksums:
+            type: dict
+            required: true
+            description:
+              - sha256 of the release tarball per Go architecture (amd64,
+                arm64).
+          install_dir:
+            type: str
+            required: true
+            description:
+              - Holds one directory per release and the link `current`.
+          user:
+            type: str
+            required: true
+            description:
+              - System user the backend runs as.
+          group:
+            type: str
+            required: true
+            description:
+              - Its group.
+          data_dir:
+            type: str
+            required: true
+            description:
+              - Packages and cache. roles/backup snapshots the hosted ones.
+          config_dir:
+            type: str
+            required: true
+            description:
+              - Directory of the root-only environment file.
+          dump_dir:
+            type: str
+            required: true
+            description:
+              - Where the database is dumped before a version change.
+          subdomain:
+            type: str
+            required: true
+            description:
+              - Served as <subdomain>.<domain> for every entry in
+                http.domains. Must be in http.letsencrypt.subdomains, and
+                every such name in dns.vpn.local_names.
+          listen_address:
+            type: str
+            required: true
+            description:
+              - Address of every listener; loopback.
+          port:
+            type: int
+            required: true
+            description:
+              - HTTP port of the backend. Not 8080 (http.stub_status).
+          grpc_port:
+            type: int
+            required: true
+            description:
+              - gRPC port of the backend. Not 9090 (Prometheus).
+          metrics_port:
+            type: int
+            required: true
+            description:
+              - Port Prometheus scrapes.
+          secrets:
+            type: dict
+            required: true
+            description:
+              - Generated secrets, vaulted per environment.
+            options:
+              jwt_secret:
+                type: str
+                required: true
+                no_log: true
+                description:
+                  - Signs sessions and access tokens.
+              admin_password:
+                type: str
+                required: true
+                no_log: true
+                description:
+                  - Password of the account `admin`, which the role signs in
+                    with.
+          database:
+            type: dict
+            required: true
+            description:
+              - Its PostgreSQL database.
+            options:
+              name:
+                type: str
+                required: true
+                description:
+                  - Database to create.
+              user:
+                type: str
+                required: true
+                description:
+                  - Account that owns it.
+              password:
+                type: str
+                required: true
+                no_log: true
+                description:
+                  - Password of that account.
+              host:
+                type: str
+                required: true
+                description:
+                  - Address PostgreSQL listens on.
+              port:
+                type: int
+                required: true
+                description:
+                  - Port PostgreSQL listens on.
+              socket_dir:
+                type: str
+                required: true
+                description:
+                  - Directory of the PostgreSQL socket.
+          web:
+            type: dict
+            required: true
+            description:
+              - The web interface, run as a container.
+            options:
+              image:
+                type: str
+                required: true
+                description:
+                  - Image, pinned by tag and digest.
+              tag:
+                type: str
+                required: true
+                description:
+                  - Its tag.
+              digest:
+                type: str
+                required: true
+                description:
+                  - Its index digest.
+              compose_dir:
+                type: str
+                required: true
+                description:
+                  - Directory of the compose file.
+              port:
+                type: int
+                required: true
+                description:
+                  - Loopback port. Not 3000 (Grafana) or 3001 (Forgejo).
+          cache:
+            type: dict
+            required: true
+            description:
+              - How long cached files are kept.
+            options:
+              max_idle_days:
+                type: int
+                required: true
+                description:
+                  - Days without a download after which a cached file is
+                    removed.
+          publishers:
+            type: list
+            required: true
+            description:
+              - Forgejo projects that may publish, by the OIDC token of the
+                job.
+            elements: dict
+            options:
+              repository:
+                type: str
+                required: true
+                description: The project as Forgejo spells it, owner/name.
+              hosted:
+                type: list
+                elements: str
+                required: true
+                description: Keys of the hosted repositories it writes to.
+              tags:
+                type: bool
+                default: false
+                description:
+                  - Whether a job on a tag may publish too. Only for a project
+                    whose tag protection covers every tag.

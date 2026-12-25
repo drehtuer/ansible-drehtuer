@@ -1,0 +1,60 @@
+{{ ansible_managed | comment }}
+#
+# {{ artifact_keeper.subdomain }}.<domain> - Artifact Keeper, on the
+# WireGuard tunnel addresses only. No `bind` on the listens, and
+# neither conf-server/security.conf nor general.conf: roles/forgejo's
+# vhost says why, and the same holds here.
+{% set backend = 'http://' ~ artifact_keeper.listen_address ~ ':' ~ artifact_keeper.port %}
+{% set web = 'http://' ~ artifact_keeper.listen_address ~ ':' ~ artifact_keeper.web.port %}
+server {
+  listen {{ dns.vpn.server.ip4 }}:{{ http.port_https }} ssl http2;
+  listen [{{ dns.vpn.server.ip6 }}]:{{ http.port_https }} ssl http2;
+  server_name {{ http.domains | map('regex_replace', '^', artifact_keeper.subdomain ~ '.') | join(' ') }};
+
+  include conf-server/ssl.conf;
+
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+  add_header X-Content-Type-Options    "nosniff" always;
+
+  # Container image layers.
+  client_max_body_size 8G;
+
+  proxy_set_header Host $host;
+  proxy_set_header X-Real-IP $remote_addr;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection $connection_upgrade;
+  proxy_read_timeout 600s;
+  proxy_send_timeout 600s;
+  proxy_request_buffering off;
+
+  # Everything that serves package files. They share this origin with
+  # the signed-in web interface, so a cached HTML or SVG file must
+  # never run as a page. The backend sets some of these itself; its
+  # copies are dropped so that each header is sent once, from here.
+  location ~ ^/((maven|pypi|npm|cargo|v2)(/|$)|api/v1/repositories/[^/]+/(download|artifacts|versions|oci)/) {
+    proxy_pass {{ backend }};
+
+    proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header Content-Disposition;
+    proxy_hide_header Content-Security-Policy;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options    "nosniff" always;
+    add_header Content-Disposition       "attachment" always;
+    add_header Content-Security-Policy   "sandbox" always;
+  }
+
+  location /api/ {
+    proxy_pass {{ backend }};
+    proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header X-Content-Type-Options;
+  }
+
+  location / {
+    proxy_pass {{ web }};
+    proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header X-Content-Type-Options;
+  }
+}

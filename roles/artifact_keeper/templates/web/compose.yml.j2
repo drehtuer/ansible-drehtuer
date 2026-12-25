@@ -1,0 +1,21 @@
+{{ ansible_managed | comment }}
+#
+# The web interface of roles/artifact_keeper. Host networking, for the
+# reason roles/monitoring gives for Grafana, and one more: it calls the
+# backend, which listens on the host's loopback only.
+services:
+  web:
+    image: "{{ artifact_keeper.web.image }}:{{ artifact_keeper.web.tag }}@{{ artifact_keeper.web.digest }}"
+    container_name: artifact-keeper-web
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      # Loopback only. Correct *because* this is host networking.
+      HOSTNAME: "{{ artifact_keeper.listen_address }}"
+      PORT: "{{ artifact_keeper.web.port }}"
+      BACKEND_URL: "http://{{ artifact_keeper.listen_address }}:{{ artifact_keeper.port }}"
+    # The server writes nothing it needs to keep.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

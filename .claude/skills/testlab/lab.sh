@@ -61,6 +61,8 @@ PLAYBOOKS=(
   # Needs nginx and the seeded certificate (`git` is on it), PostgreSQL
   # from `database`, and the unbound override from `dns`.
   forgejo
+  # The same, plus Docker for its web interface and Forgejo itself.
+  artifact_keeper
   # Last: it delivers its alerts through the local Postfix, so mail
   # has to exist before the alert path can be shown to work.
   monitoring

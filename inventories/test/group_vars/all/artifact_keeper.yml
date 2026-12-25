@@ -1,0 +1,40 @@
+# Fake and deliberately not vault-encrypted, like everything under
+# inventories/test. Mirrors the role defaults, because the static tests
+# render templates from this inventory alone.
+artifact_keeper:
+  # renovate: datasource=github-releases depName=artifact-keeper/artifact-keeper
+  version: "1.13.4"
+  checksums:
+    amd64: 766491b4c09aee7283b0cc46721355827f1452fda8285e0b64ad4b1b7879a501
+    arm64: 4234b615cafbbc80c1a9b75fc4b71c5d84e80cc9da02ff04dcc64a222086c303
+  install_dir: /opt/artifact-keeper
+  user: artifact-keeper
+  group: artifact-keeper
+  data_dir: /var/lib/artifact-keeper
+  config_dir: /etc/artifact-keeper
+  dump_dir: /var/backups/artifact-keeper
+  subdomain: artifacts
+  listen_address: 127.0.0.1
+  port: 8085
+  grpc_port: 9190
+  metrics_port: 9191
+  secrets:
+    jwt_secret: not-the-real-artifact-keeper-jwt-secret
+    admin_password: not-the-real-artifact-keeper-admin-password
+  database:
+    name: artifact_keeper
+    user: artifact_keeper
+    password: not-the-real-artifact-keeper-password
+    host: 127.0.0.1
+    port: "{{ database.postgresql.port }}"
+    socket_dir: "{{ database.postgresql.socket_dir }}"
+  web:
+    image: ghcr.io/artifact-keeper/artifact-keeper-web
+    tag: "1.12.2"
+    digest: >-
+      sha256:354c9c8bb976e3db9b8e1b70a1f7c1dec3a5c942f67a3c67b57043a93c897bf8
+    compose_dir: /opt/artifact-keeper-web
+    port: 3002
+  cache:
+    max_idle_days: 180
+  publishers: []

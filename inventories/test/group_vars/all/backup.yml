@@ -27,6 +27,9 @@ backup:
     # Forgejo's repositories, LFS objects and attachments
     # (roles/forgejo). Its database is in the PostgreSQL dump above.
     - /var/lib/forgejo
+    # Artifact Keeper's hosted packages (roles/artifact_keeper); the
+    # cache below it is excluded. Its database is in the dump too.
+    - /var/lib/artifact-keeper/artifacts
     # Which commit each playbook last deployed (roles/deploy_stamp).
     # A restore starts from it, so it must not die with the host.
     - /var/lib/ansible/deployed
@@ -43,6 +46,11 @@ backup:
     - /var/lib/forgejo/data/indexers
     - /var/lib/forgejo/data/queues
     - /var/lib/forgejo/data/sessions
+    # Refills from upstream on the next build; staging and incoming are
+    # half-written files.
+    - /var/lib/artifact-keeper/artifacts/proxy-cache
+    - /var/lib/artifact-keeper/artifacts/proxy-cache-staging
+    - /var/lib/artifact-keeper/artifacts/.incoming
   retention:
     daily: 14
     weekly: 8
