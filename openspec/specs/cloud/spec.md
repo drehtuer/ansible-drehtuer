@@ -215,11 +215,16 @@ Every Nextcloud setting the role owns SHALL be written to its own `config/*.conf
 - **THEN** Postfix accepts it from `127.0.0.1` over verified TLS and relays it
 
 ### Requirement: Client Push daemon
-The role SHALL install the `notify_push` app and run its bundled binary for the host architecture as the systemd service `notify_push` (user `www-data`, `BIND=127.0.0.1`, `PORT=cloud.push.port`), reading Nextcloud's own `config.php`, and restart it when the unit changes. The cloud vhost SHALL proxy `/push/` to it with WebSocket upgrade headers.
+The role SHALL install the `notify_push` app and run its bundled binary for the host architecture as the systemd service `notify_push` (user `www-data`, `BIND=127.0.0.1`, `PORT=cloud.push.port`), reading Nextcloud's own `config.php` and, with `--glob-config`, the `*.config.php` files beside it, and restart it when the unit changes. The Redis settings, `cloud.redis.dbindex` included, are in `cache.config.php` only. The cloud vhost SHALL proxy `/push/` to it with WebSocket upgrade headers.
 
 #### Scenario: Push port from outside
 - **WHEN** a remote host connects to `cloud.push.port` on a public address
 - **THEN** nothing is listening there
+
+#### Scenario: Host built from scratch
+- **GIVEN** a `config.php` written by the installer, without Redis settings
+- **WHEN** the daemon starts
+- **THEN** it uses the Redis database Nextcloud uses, and the self-test passes
 
 ### Requirement: Client Push is self-tested on every run
 After `nginx -t` passes and pending handlers are flushed, the role SHALL run `occ notify_push:setup https://cloud.<domain>/push` and fail the run when its self-test fails. The path SHALL be exactly `/push`, which the self-test expects.
