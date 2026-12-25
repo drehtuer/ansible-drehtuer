@@ -6,6 +6,7 @@
     that:
       - forgejo_runner.secret is match('^[0-9a-f]{40}$')
       - forgejo_runner.url is match('^https://')
+      - forgejo_runner.package_cache.url is match('^(https://.*[^/])?$')
       - forgejo_runner.cache.host | length > 0
       - forgejo_runner.labels | select('search', ':') | list | length == 0
       # The cache listens on every address; see the role defaults.
@@ -16,8 +17,9 @@
         | length == 0
     fail_msg: >-
       forgejo_runner needs a secret of 40 hex digits, an https url and a
-      cache host; labels are plain names, and the firewall must not open
-      the cache ports. Nothing was changed.
+      cache host; package_cache.url is empty or https without a trailing
+      slash, labels are plain names, and the firewall must not open the
+      cache ports. Nothing was changed.
     quiet: true
   no_log: true
 
@@ -187,6 +189,17 @@
     owner: root
     group: "{{ forgejo_runner.group }}"
     mode: "0640"
+  notify:
+    - Restart forgejo-runner
+
+- name: Tell Podman where to pull images from
+  # A drop-in for the whole host: the runner's is the only Podman on it.
+  ansible.builtin.template:
+    src: templates/registries.conf.j2
+    dest: /etc/containers/registries.conf.d/50-package-cache.conf
+    owner: root
+    group: root
+    mode: "0644"  # NOSONAR
   notify:
     - Restart forgejo-runner
 

@@ -45,6 +45,32 @@ The role creates what is missing and deletes nothing. Everything can be read wit
 
 A cached file nobody downloaded for 180 days is removed (`artifact_keeper.cache.max_idle_days`), by one policy per cache. *Never create a policy for all repositories:* it matches our own packages too. The role stops if it finds one, or any policy on a hosted repository.
 
+== Clients
+
+A project needs no settings of its own. `forgejo_runner.package_cache.url` makes the runner set variables for every job, and nothing else does, so the same project and the same image use the public registries on GitHub and in a Dev Container.
+
+[cols="1,3"]
+|===
+| Client | On a runner
+
+| npm, pip
+| Through the cache, in any image.
+
+| Gradle, Maven
+| Through the cache in our `android` image, which carries the settings (https://github.com/drehtuer/BuildContainers[BuildContainers]). In another image they use the public repositories.
+
+| Job images
+| Docker Hub and `ghcr.io` through the cache, and directly when it does not answer.
+
+| uv
+| Not through the cache: it downloads from the addresses in `uv.lock`, and rejects the lock file if the index is another one.
+
+| Cargo
+| Not yet: no image of ours has Rust.
+|===
+
+While Artifact Keeper is down, npm, pip, Gradle and Maven fail on the runners. To send the jobs to the public registries meanwhile, set `forgejo_runner.package_cache.url` to `""` and run `playbooks/forgejo_runner.yml`.
+
 == Publishing
 
 A job on `main` publishes with the OIDC token Forgejo gives it, so no secret is stored. List the project:

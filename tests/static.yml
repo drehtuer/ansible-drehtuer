@@ -671,6 +671,33 @@
           The runner configuration weakens the isolation of its jobs, or
           the firewall opens the cache: {{ config }}
 
+    - name: Read where the runner's Podman pulls images from
+      ansible.builtin.slurp:
+        src: "{{ rendered }}/roles_forgejo_runner_templates_registries.conf.j2"
+      register: runner_registries
+
+    - name: Runner jobs and image pulls go through the package cache
+      # The variable names are the contract with the images built in
+      # BuildContainers. uv must not be sent there: it rejects a uv.lock
+      # made against another index.
+      vars:
+        config: "{{ runner_config.content | b64decode | from_yaml }}"
+        envs: "{{ config.runner.envs }}"
+        cache: "https://{{ artifact_keeper.subdomain }}.{{ domain }}"
+        registries: "{{ runner_registries.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - envs.ARTIFACT_KEEPER_URL == cache
+          - envs.ARTIFACT_KEEPER_MIRROR_OF == '*'
+          - envs.NPM_CONFIG_REGISTRY == cache ~ '/npm/npm/'
+          - envs.PIP_INDEX_URL == cache ~ '/pypi/pypi/simple'
+          - envs | select('match', 'UV_') | list | length == 0
+          - "'location = \"artifacts.' ~ domain ~ '/docker-hub\"' in registries"
+          - "'location = \"artifacts.' ~ domain ~ '/ghcr\"' in registries"
+        fail_msg: >-
+          The runner must send npm, pip, Gradle, Maven and image pulls to
+          Artifact Keeper, and leave uv alone.
+
     - name: Report
       ansible.builtin.debug:
         msg: >-

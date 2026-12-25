@@ -155,3 +155,16 @@ argument_specs:
                 type: int
                 required: true
                 description: Port of the proxy jobs talk to.
+          package_cache:
+            type: dict
+            required: true
+            description:
+              - Artifact Keeper, for the packages and images jobs
+                download.
+            options:
+              url:
+                type: str
+                required: true
+                description:
+                  - Its https address without a trailing slash. Empty
+                    leaves jobs on the public registries.

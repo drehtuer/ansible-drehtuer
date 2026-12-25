@@ -64,3 +64,8 @@ forgejo_runner:  # noqa: var-naming[no-role-prefix] - one dict per role
     host: ""
     port: 8098
     proxy_port: 8099
+  # Artifact Keeper (roles/artifact_keeper), by a name jobs can resolve.
+  # Jobs and image pulls then go through it. Empty: straight to the
+  # public registries.
+  package_cache:
+    url: ""

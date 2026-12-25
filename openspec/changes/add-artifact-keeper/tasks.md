@@ -46,7 +46,7 @@
 
 ## 5. Clients
 
-- [ ] 5.1 (tried by hand on the lab: Gradle, uv, npm, Cargo and image pulls all resolve through the cache; the images themselves are still to do. npm writes the address it downloads from into `package-lock.json`, so set `replace-registry-host` and check that a lock file made on a runner still installs on GitHub. To decide first, see `design.md`, Open Questions.) Add the client settings to the runner job images (`add-forgejo-runners`): Gradle init script, Maven `settings.xml`, uv/pip index URL, `.npmrc`, Cargo source replacement, and Podman registry mirrors. Verify that a Gradle, a uv and a Cargo build on the lab runner fetch through Artifact Keeper (its download counters rise), and that the same projects still build on GitHub.
+- [ ] 5.1 (done on the lab: with `forgejo_runner.package_cache` set, npm, pip, Gradle and Maven jobs and the image pulls went through the cache, NextAuthApp resolved its dependencies there unchanged, and with the variables unset the same image used the public repositories. Still to do: publish the image, and see an app build on GitHub in it) Have the runner send its jobs' package clients to Artifact Keeper, as `design.md` describes: variables in `roles/forgejo_runner`, a Gradle init script and Maven `settings.xml` in the `android` image of BuildContainers that do nothing without them, and mirrors for the runner's Podman. Verify that jobs on the lab runner fetch through Artifact Keeper (its access log), and that the same projects still build on GitHub.
 - [x] 5.2 Add `playbooks/artifact_keeper.yml` and place it in the `site-*.yml` stage after the database, `http`, `docker` and Forgejo roles. Verify `invoke lint` passes and a `site.yml` run on a fresh `yuggoth` converges.
 
 ## 6. Verification

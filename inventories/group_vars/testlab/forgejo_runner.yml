@@ -45,3 +45,5 @@ forgejo_runner:
     host: "{{ wireguard.server.ip4 }}"
     port: 8098
     proxy_port: 8099
+  package_cache:
+    url: "https://{{ artifact_keeper.subdomain }}.{{ domain }}"
