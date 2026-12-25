@@ -2,7 +2,7 @@
 # the real multi-domain code path rather than a simplified one.
 #
 # `lab.sh seed-certs` derives the certificate names from exactly these
-# values, so the self-signed certificate it installs matches what the
+# values, so the lab-CA certificate it installs matches what the
 # http role asks certbot for - which is what makes the role's SAN
 # comparison decide there is nothing to do and skip certbot. Change
 # `domains` or `subdomains` and the certificate has to be re-seeded.

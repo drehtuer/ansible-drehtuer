@@ -266,7 +266,7 @@ LAB_TARGET=metal .claude/skills/testlab/lab.sh reset
 
 Two things make this work at all:
 
-*Certbot is never reached.* The machine has no public DNS and no inbound internet, so Let's Encrypt cannot validate it. `lab.sh seed-certs` installs a self-signed certificate carrying exactly the names the `http` role computes, and the role's SAN comparison then finds nothing to do. This is the *reason* that role compares names rather than checking whether a certificate merely exists.
+*Certbot is never reached.* The machine has no public DNS and no inbound internet, so Let's Encrypt cannot validate it. `lab.sh seed-certs` installs a certificate carrying exactly the names the `http` role computes, and the role's SAN comparison then finds nothing to do. It is signed by a throwaway CA that the guest itself trusts, so clients on the guest verify it; Nextcloud's push daemon refuses a self-signed one. This is the *reason* that role compares names rather than checking whether a certificate merely exists.
 
 *The rollback is an LVM snapshot.* Root is a logical volume with ~829 GB free in the volume group, so a snapshot the size of the whole origin costs nothing and can never overflow. `reset` merges it and reboots; the merge completes during boot, and the baseline is re-taken afterwards because merging consumes it. `/boot` is a separate partition outside the snapshot, so it is archived and restored alongside — not as a backup, but so root and `/boot` never disagree about which kernel is installed.
 

@@ -274,10 +274,15 @@ cmd_reset() {
 }
 
 # certbot cannot work here: the machine is LAN-only, so Let's Encrypt
-# can never reach it for the HTTP-01 challenge. Seeding a self-signed
-# certificate with exactly the names the http role computes makes its
-# SAN comparison find nothing to do, so the role converges and every
-# TLS consumer (nginx, postfix, dovecot) gets a usable certificate.
+# can never reach it for the HTTP-01 challenge. Seeding a certificate
+# with exactly the names the http role computes makes its SAN
+# comparison find nothing to do, so the role converges and every TLS
+# consumer (nginx, postfix, dovecot) gets a usable certificate.
+#
+# It is signed by a throwaway CA the host itself trusts, not
+# self-signed: Nextcloud's push daemon verifies TLS with rustls, which
+# refuses a CA certificate presented as a server's own, and roles/cloud
+# fails the run when the daemon's self-test does.
 cmd_seed_certs() {
   require_up
   cd "$REPO_ROOT"
@@ -303,14 +308,47 @@ cmd_seed_certs() {
     sed -n 's/.*"msg": "\(.*\)".*/\1/p')"
   lineage="/etc/letsencrypt/live/${fqdn}"
 
-  say "Writing a self-signed certificate to ${lineage}"
-  sshq "sudo mkdir -p ${lineage} && sudo openssl req -x509 -newkey rsa:4096 -nodes \
-        -days 3650 -subj '/CN=${fqdn}' -addext 'subjectAltName=${names}' \
-        -keyout ${lineage}/privkey.pem -out ${lineage}/cert.pem 2>/dev/null &&
-        sudo cp ${lineage}/cert.pem ${lineage}/fullchain.pem &&
-        sudo cp ${lineage}/cert.pem ${lineage}/chain.pem &&
-        sudo chmod 600 ${lineage}/privkey.pem &&
-        sudo openssl x509 -in ${lineage}/cert.pem -noout -ext subjectAltName | tail -1"
+  say "Writing a certificate signed by a throwaway CA to ${lineage}"
+  # The CA's key signs this one certificate and goes with the temporary
+  # directory: the host trusts this CA, so a kept key would be a
+  # credential. Seeding again therefore makes a new CA, and --fresh
+  # drops the previous one from the trust store.
+  sshq "sudo bash -s -- '${fqdn}' '${names}' '${lineage}'" <<'REMOTE' || {
+set -euo pipefail
+fqdn="$1"; names="$2"; lineage="$3"
+umask 077
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+openssl req -x509 -newkey rsa:3072 -nodes -days 3650 \
+  -subj "/CN=Throwaway lab CA of ${fqdn}" \
+  -addext 'basicConstraints=critical,CA:TRUE' \
+  -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+  -keyout ca.key -out chain.pem 2>/dev/null
+openssl req -new -newkey rsa:3072 -nodes -subj "/CN=${fqdn}" \
+  -keyout privkey.pem -out leaf.csr 2>/dev/null
+cat > leaf.ext <<EXT
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+extendedKeyUsage=serverAuth
+subjectAltName=${names}
+EXT
+openssl x509 -req -in leaf.csr -CA chain.pem -CAkey ca.key \
+  -days 3650 -extfile leaf.ext -out cert.pem 2>/dev/null
+cat cert.pem chain.pem > fullchain.pem
+
+install -D -m 644 chain.pem /usr/local/share/ca-certificates/lab-ca.crt
+update-ca-certificates --fresh >/dev/null
+mkdir -p "$lineage"
+install -m 644 cert.pem chain.pem fullchain.pem "$lineage"
+install -m 600 privkey.pem "$lineage"
+# Against the system trust store, which is what the clients use.
+openssl verify -purpose sslserver "${lineage}/cert.pem"
+openssl x509 -in "${lineage}/cert.pem" -noout -ext subjectAltName | tail -1
+REMOTE
+    bad "seeding the certificate failed"
+    return 1
+  }
   ok "seeded - the http role's SAN comparison will now skip certbot"
 }
 
@@ -384,9 +422,12 @@ sudo iptables -S INPUT 2>/dev/null | head -1 | grep -q 'INPUT DROP' \
 sni="$(sudo sh -c 'openssl x509 -noout -ext subjectAltName \
          -in "$(ls /etc/letsencrypt/live/*/cert.pem | head -1)"' 2>/dev/null \
        | grep -oE 'DNS:[^,[:space:]]+' | head -1 | cut -d: -f2)"
-echo | timeout 10 openssl s_client -connect 127.0.0.1:443 -servername "${sni:-none}" 2>/dev/null \
+# Verified against the system trust store, which holds the CA that
+# seed-certs signed the certificate with.
+echo | timeout 10 openssl s_client -connect 127.0.0.1:443 -servername "${sni:-none}" \
+    -verify_return_error -verify_hostname "${sni:-none}" 2>/dev/null \
   | grep -qE 'Cipher is [^(]' \
-  && echo "ok   TLS handshake on 443 as ${sni} (self-signed here)" || echo "FAIL no TLS handshake on 443 as ${sni:-<no certificate>}"
+  && echo "ok   verified TLS handshake on 443 as ${sni}" || echo "FAIL no verified TLS handshake on 443 as ${sni:-<no certificate>}"
 # Post-quantum hybrid key exchange, offered by sshd, http, mail and imap
 # wherever the host's OpenSSL/OpenSSH have it (26.04 on, not 24.04).
 # The client offers nothing else, so a pass means the server really
@@ -525,7 +566,7 @@ lab.sh <command>
   snapshot [--force]
                    take the rollback baseline (archives /boot, then snapshots)
   reset            roll back to the baseline, reboot, re-arm the snapshot
-  seed-certs       install a self-signed cert so the http role skips certbot
+  seed-certs       install a lab-CA cert so the http role skips certbot
   deploy [role...] run the playbooks (all, in dependency order, by default)
   verify           check units, sockets, config validators, firewall, TLS
   reinstall-stage  UNVERIFIED: download the ISO and write the autoinstall seed
