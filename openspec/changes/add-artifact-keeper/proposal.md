@@ -44,7 +44,7 @@ Artifact Keeper (MIT, Rust) covers all of these formats, has a `no_downloads_day
     - Only if it cannot be made to accept Forgejo's tokens: one write token per repository, scoped to that repository's hosted packages, held by ansible-forgejo.
   - Released versions are immutable, if Artifact Keeper can enforce that (to verify).
 - **Public releases.** A job in ansible-forgejo copies the artifact from Artifact Keeper to a GitHub release. It runs only after the push mirror has pushed the tag, because otherwise the release creates the tag itself and the next mirror push conflicts.
-- **Clients.** The mirror settings go into the runner job images, not into projects: a Gradle init script, Maven `settings.xml` `mirrorOf`, uv/pip index URLs, `.npmrc`, Cargo `source.replace-with`, and registry mirrors. Projects keep building on GitHub unchanged.
+- **Clients.** The runner sets variables for every job that send npm, pip, Gradle and Maven to the cache, and its Podman pulls images through it. Gradle and Maven need a file, which the job images carry and which does nothing without the variables, because GitHub uses the same images. uv is left out, and Cargo waits for the first image with Rust (see `design.md`). Projects keep building on GitHub unchanged.
 - **Upgrades.** Database migrations cannot be undone: each upgrade is backup first, then upgrade, rehearsed on `yuggoth` with a copy.
 - **Monitoring.** The metrics listener is scraped, with an alert when it is down.
 
@@ -72,10 +72,10 @@ Artifact Keeper (MIT, Rust) covers all of these formats, has a `no_downloads_day
 - `dns.vpn.local_names` gains `artifacts`. That is inventory data: `add-forgejo`'s requirement "Tunnel-only names resolve to the tunnel addresses" already covers every name in that list, so `dns` needs no delta here.
 - `http.letsencrypt.subdomains` and `nsd.zones` gain `artifacts`.
 - The pin goes in `.github/renovate.json5` and `tests/check_pins.py`. The web image digest is pinned like Grafana's.
-- The runner job images (`add-forgejo-runners`) gain the mirror settings.
+- `roles/forgejo_runner` gains `package_cache`, and the `android` image in BuildContainers the Gradle and Maven settings.
 - The Android projects should enable Gradle dependency verification (`verification-metadata.xml`), so a wrong jar from the cache or from upstream is caught. That is a change in those repositories, not here.
 - **Verified on `yuggoth`, then `carcosa`:**
-  - a Gradle, a uv and a Cargo build through the cache;
+  - npm, pip, Gradle and Maven downloads and an image pull through the cache;
   - a lifecycle preview that matches only remote repositories;
   - a hosted package restored from backup.
 - No maintenance window. Depends on `add-postgresql` and `add-forgejo` (shared exposure pattern, OIDC answer).

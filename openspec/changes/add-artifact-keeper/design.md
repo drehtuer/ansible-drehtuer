@@ -74,9 +74,13 @@ Artifact Keeper's own defaults that matter here:
 
 **Public release copy runs in ansible-forgejo.** A job there downloads the artifact from Artifact Keeper and attaches it to a GitHub release. It first waits until the tag exists on the GitHub mirror (polling the GitHub API) and creates the release for that existing tag, so the release never creates a tag of its own that the next mirror push would conflict with.
 
-**Client settings live in the runner job images.**
-- Gradle `init.d/artifact-keeper.gradle`, Maven `settings.xml` (`<mirrorOf>*</mirrorOf>`), `UV_INDEX_URL`/`PIP_INDEX_URL`, `.npmrc`, Cargo `config.toml` `[source.crates-io] replace-with`, and the Podman `registries.conf` mirrors.
-- These belong to the images the runners use (`add-forgejo-runners`). Projects stay unchanged and keep building on GitHub.
+**The runner switches the client settings on.** GitHub workflows and Dev Containers use the same images as the runners and cannot reach the cache, so nothing in an image may apply by itself. `roles/forgejo_runner` sets variables for every job (`forgejo_runner.package_cache.url`):
+- *npm and pip* read `NPM_CONFIG_REGISTRY` and `PIP_INDEX_URL` themselves, in any image. `NPM_CONFIG_OMIT_LOCKFILE_REGISTRY_RESOLVED` keeps the cache's address out of a `package-lock.json` a job writes, so it installs on GitHub too.
+- *Gradle and Maven* need a file. The `android` image of BuildContainers carries an init script and a `settings.xml` that do nothing unless `ARTIFACT_KEEPER_URL` (and for Maven `ARTIFACT_KEEPER_MIRROR_OF`) is set. The init script replaces the addresses of the known public repositories only, so a project's order and content filters stay. A build that declares no plugin repository at all keeps Gradle's built-in portal and bypasses the cache.
+- *Container images* are pulled by the runner's own Podman, so its mirrors are a file on the host, not in an image. Podman falls back to the registry when the cache does not answer; the package clients do not.
+- *uv is left out.* For a locked project it downloads from the addresses in `uv.lock` (`files.pythonhosted.org`) whatever the index setting is, and `uv lock --check` fails when the index is another one than the lock file names. Measured in the job image on the lab.
+- *Cargo* has no variable for replacing a source and needs a file. No image has Rust yet, so its settings come with the first one that does.
+- *Alternative:* images only the runners use. Rejected: every image twice, and workflows would name another one on Forgejo than on GitHub.
 
 **Patch cadence.** Renovate proposes the backend pin and the web image digest. Given loopback and tunnel-only exposure they are merged when convenient, about monthly, unless an advisory affects a single-user, tunnel-only setup. Every version change dumps the database first, as the spec requires.
 
@@ -84,7 +88,7 @@ Artifact Keeper's own defaults that matter here:
 
 - [The project is young, has one main author and releases several times a week] → The cache is disposable, hosted packages are backed up, and clients only know URLs. nginx can move those URLs to another implementation without client changes.
 - [A lifecycle policy assigned by mistake deletes own releases] → Policies are assigned per remote by name, and the role fails on any global policy or any policy on a hosted repository.
-- [A cache bug serves the wrong file] → Clients verify lock-file hashes (`uv.lock`, `Cargo.lock`, `package-lock.json`, image digests). The Android projects are advised to enable Gradle dependency verification.
+- [A cache bug serves the wrong file] → Clients verify lock-file hashes (`package-lock.json`, image digests, later `Cargo.lock`). The Android projects are advised to enable Gradle dependency verification.
 - [Migrations cannot be reverted] → Dump before upgrade. Rehearse each upgrade on `yuggoth` with a restored copy of the dump and the hosted storage.
 - [The web image digest and the backend version drift apart] → Pin them together and move them in one Renovate group.
 
@@ -92,19 +96,14 @@ Artifact Keeper's own defaults that matter here:
 
 1. Deploy on `yuggoth` against the lab Forgejo.
 2. Deploy on `carcosa`: nothing uses it yet.
-3. Switch the runner job images to the cache.
+3. Set `forgejo_runner.package_cache.url`, once Artifact Keeper runs on the host. npm, pip and image pulls use the cache from then on. Gradle and Maven follow with the first job image that carries their settings, and use the public repositories until then, so the image can be published before or after.
 4. Publish the first internal package.
 
-Rollback before step 3 is removing the role. After step 3 it is reverting the job images, since projects themselves never changed.
+Rollback before step 3 is removing the role. After step 3 it is emptying that setting, since projects and images themselves never changed.
 
 ## Open Questions
 
-Both concern the client settings (task 5.1):
-
-- **The job images are not the runners' own.** GitHub workflows and Dev Containers use the same images, and neither reaches the cache. Settings that are always on would break both, so they have to be switched on by the runner, or live in images only the runners use.
-- **uv does not follow the index setting for a locked project.** Measured in the job image on the lab: with `UV_DEFAULT_INDEX` on the cache and a `uv.lock` made against PyPI, `uv sync --frozen` still downloads from `files.pythonhosted.org`, the URL in the lock file, and `uv lock --check` fails because the index differs. npm has no such problem: `npm ci` with a public `package-lock.json` fetches through the cache.
-
-What the lab answered:
+None. What the lab answered:
 
 - **Storage paths (task 1.1).** Hosted repositories are at `STORAGE_PATH/<key>/`, by name. Everything cached is under `STORAGE_PATH/proxy-cache/`. So `backup.paths` names `STORAGE_PATH`, and `backup.excludes` names `proxy-cache`, `proxy-cache-staging` and `.incoming`. A hosted repository added later is in the backup without a change there.
 - **OIDC and immutable versions:** under "Publishing by OIDC" and "Released versions immutable".

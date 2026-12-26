@@ -122,13 +122,31 @@ When the pinned version differs from the installed one, the role SHALL dump the 
 - **WHEN** the role runs with a newer pin
 - **THEN** a dump named after the installed and the pinned version exists before the service restarts on the new binary
 
-### Requirement: Runner job images resolve through the cache
-The job images of the Forgejo runners SHALL point every package client at the virtual repositories: a Gradle init script, Maven `settings.xml` with `mirrorOf`, the uv/pip index URL, `.npmrc`, Cargo `source.replace-with` and the container registry mirrors. Projects SHALL NOT need their own cache settings.
+### Requirement: Runner jobs resolve through the cache
+Where `forgejo_runner.package_cache.url` is set, the runner SHALL point npm, pip, Gradle and Maven in its jobs at the virtual repositories, through variables it sets for every job. Projects SHALL NOT need their own cache settings. Settings carried by a job image SHALL do nothing without those variables, because GitHub and the Dev Containers use the same images and cannot reach the cache.
 
 #### Scenario: Unchanged project
 - **WHEN** an Android project with no cache settings builds on a Forgejo runner
 - **THEN** its Gradle dependencies are fetched through Artifact Keeper
 
 #### Scenario: Same project on GitHub
-- **WHEN** the same project builds on GitHub
+- **WHEN** the same project builds on GitHub, in the same image
 - **THEN** it fetches from the public registries as before
+
+#### Scenario: Lock file written by a job
+- **WHEN** a job on the runner writes a `package-lock.json`
+- **THEN** the file does not name the cache, and `npm ci` installs from it on GitHub
+
+### Requirement: Runner images are pulled through the cache
+Where `forgejo_runner.package_cache.url` is set, the runner's Podman SHALL pull images from Docker Hub and `ghcr.io` through Artifact Keeper, and from the registry itself when Artifact Keeper does not answer.
+
+#### Scenario: Cache down
+- **WHEN** Artifact Keeper is stopped and a job needs an image the runner does not have
+- **THEN** Podman pulls it from the registry itself
+
+### Requirement: uv and Cargo do not use the cache
+The runner SHALL NOT point uv at the cache, because uv rejects a `uv.lock` made against another index. Cargo SHALL be pointed at the cache only by a job image that has Rust, because no variable replaces its registry.
+
+#### Scenario: Locked uv project
+- **WHEN** a job runs `uv sync --frozen` or `uv lock --check`
+- **THEN** it behaves as on GitHub and does not use the cache

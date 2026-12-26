@@ -15,6 +15,21 @@ runner:
 {% for label in forgejo_runner_this.labels %}
     - "{{ label }}:docker://{{ forgejo_runner.job_image.image }}@{{ forgejo_runner.job_image.digest }}"
 {% endfor %}
+{% if forgejo_runner.package_cache.url %}
+  # Send every job's package clients to Artifact Keeper. npm and pip read
+  # these themselves. The ARTIFACT_KEEPER_ ones switch on the Gradle and
+  # Maven settings in our own images (BuildContainers), which do nothing
+  # without them. uv is left out: it takes the addresses in uv.lock, and
+  # rejects the lock file if the index is another one.
+  envs:
+    ARTIFACT_KEEPER_URL: "{{ forgejo_runner.package_cache.url }}"
+    ARTIFACT_KEEPER_MIRROR_OF: "*"
+    NPM_CONFIG_REGISTRY: "{{ forgejo_runner.package_cache.url }}/npm/npm/"
+    # Or a package-lock.json written by a job names the cache, and
+    # installs nowhere else.
+    NPM_CONFIG_OMIT_LOCKFILE_REGISTRY_RESOLVED: "true"
+    PIP_INDEX_URL: "{{ forgejo_runner.package_cache.url }}/pypi/pypi/simple"
+{% endif %}
 
 cache:
 {% if forgejo_runner_this.cache is defined %}

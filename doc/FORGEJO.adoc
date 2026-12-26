@@ -87,6 +87,7 @@ This holds for `build` and `claude`. The differences for `molecule` are in <<mol
 * Without a `container:` of its own it gets the shared `ansible` image, pinned by digest (`forgejo_runner.job_image`).
 * `--privileged`, added capabilities and host paths in `container.options` or `container.volumes` are ignored, not refused: the job starts without them.
 * It reaches Forgejo by name at the tunnel address, and with that whatever a WireGuard peer reaches. Services on the host's loopback (PostgreSQL, Redis, the exporters) are not reachable.
+* Its npm, pip, Gradle and Maven downloads go through xref:ARTIFACT_KEEPER.adoc[Artifact Keeper] (`forgejo_runner.package_cache`), and so do the image pulls of every runner.
 * `actions/cache` works, except on the molecule runner, which has none. The cache listens on ports 8098 and 8099 of every address, because the runner offers no choice; the firewall keeps both closed, and the role refuses to run if `firewall.rules.tcp` opens one.
 * The runner and all its jobs share its `limits` (one systemd slice). A job over the memory limit is killed with exit code 137.
 

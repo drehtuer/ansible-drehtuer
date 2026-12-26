@@ -1,0 +1,17 @@
+{{ ansible_managed | comment }}
+{% if forgejo_runner.package_cache.url %}
+{% set cache = forgejo_runner.package_cache.url | regex_replace('^https://', '') %}
+# Images are pulled through Artifact Keeper. Podman goes to the registry
+# itself when the mirror does not answer.
+[[registry]]
+location = "docker.io"
+
+[[registry.mirror]]
+location = "{{ cache }}/docker-hub"
+
+[[registry]]
+location = "ghcr.io"
+
+[[registry.mirror]]
+location = "{{ cache }}/ghcr"
+{% endif %}

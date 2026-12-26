@@ -61,6 +61,19 @@ argument_specs:
                 type: str
                 required: true
                 description: Digest of the image.
+          package_cache:
+            type: dict
+            required: true
+            description:
+              - Artifact Keeper, for the packages and images the jobs of
+                every runner download.
+            options:
+              url:
+                type: str
+                required: true
+                description:
+                  - Its https address without a trailing slash. Empty
+                    leaves jobs on the public registries.
           runners:
             type: list
             elements: dict

@@ -6,6 +6,7 @@
   ansible.builtin.assert:
     that:
       - forgejo_runner.url is match('^https://')
+      - forgejo_runner.package_cache.url is match('^(https://.*[^/])?$')
       - forgejo_runner.runners | length > 0
       - forgejo_runner_labels | select('search', ':') | list | length == 0
       # Each has an account and a service of its own.
@@ -29,7 +30,8 @@
         firewall.rules.tcp | map(attribute='port') | map('int')
         | intersect(forgejo_runner_cache_ports) | length == 0
     fail_msg: >-
-      forgejo_runner needs an https url and at least one runner. Labels
+      forgejo_runner needs an https url and at least one runner.
+      package_cache.url is empty or https without a trailing slash. Labels
       are plain names. No two runners may share an account, a service, a
       cache port or subordinate ids. A privileged runner needs the one
       repository it serves as its scope (owner/repository). The firewall
@@ -83,6 +85,17 @@
     group: root
     mode: "0755"  # NOSONAR
   register: forgejo_runner_binary
+
+- name: Tell Podman where to pull images from
+  # A drop-in for the whole host: the runners' are the only Podman on it.
+  # Nothing to restart, Podman's API service stops when idle and reads
+  # this when it starts again.
+  ansible.builtin.template:
+    src: templates/registries.conf.j2
+    dest: /etc/containers/registries.conf.d/50-package-cache.conf
+    owner: root
+    group: root
+    mode: "0644"  # NOSONAR
 
 - name: Set up each runner
   ansible.builtin.include_tasks:

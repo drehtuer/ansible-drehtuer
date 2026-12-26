@@ -52,7 +52,7 @@ None.
 - New `roles/forgejo_runner` and `playbooks/forgejo_runner.yml`. Inventory keys go in `group_vars/{production,testlab}` and `inventories/test` (the vaulted registration secret).
 - `.github/renovate.json5` and `tests/check_pins.py` get the runner pin.
 - `wireguard.peers` gains `Cthugha` if it is not a peer already. That is inventory data, not a requirement change.
-- Later, `add-artifact-keeper` adds the cache mirror settings (Gradle, Maven, uv/pip, npm, Cargo, registry mirrors) to the runner job images, so projects build through the cache without changes of their own.
+- Later, `add-artifact-keeper` has the runner send npm, pip, Gradle, Maven and image pulls through the cache, so projects build through the cache without changes of their own.
 - **Verified** by registering a runner on `yuggoth` against the lab Forgejo, then on `carcosa`, and running one test workflow per label:
   - a `build` job;
   - a job that tries to reach `127.0.0.1:5432` and is refused;

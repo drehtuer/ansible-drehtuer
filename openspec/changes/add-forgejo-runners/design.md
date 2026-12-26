@@ -20,7 +20,7 @@ See `proposal.md` for why. Constraints on `carcosa`:
 **Non-Goals:**
 - Managing `Cthugha` or `Azathoth` from this repository.
 - The container engine inside jobs that molecule needs (`move-ci-to-forgejo`).
-- The cache mirror settings in job images (`add-artifact-keeper`).
+- Sending the jobs' downloads through the cache (`add-artifact-keeper`).
 - Porting workflows.
 
 ## Decisions
