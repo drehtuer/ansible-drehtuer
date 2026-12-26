@@ -57,7 +57,7 @@ Done on `hastur` instead of `yuggoth` (2026-12-25), which another deployment was
   - queue a second one, which must wait for the first;
   - queue one while `Cthugha` is off, which must run once it is back within the abandoned-job timeout.
 
-- [ ] 5.4 (lab half done on `hastur`: online within seconds of the tunnel, queued jobs ran) With `add-forgejo` task 7.4's reboot, check the runner too: on the lab first, stop `wg-quick@wg0`, restart the runner, then start the tunnel. Verify: the runner retries, comes online within a minute of the tunnel, and a queued job then runs.
+- [ ] 5.4 (lab half done on `hastur`: online within seconds of the tunnel, queued jobs ran; on `carcosa`, after its reboot of 2026-12-26, the runner got a 502 from Forgejo, was restarted by systemd and came online 40 seconds after the tunnel. Still to do there: a queued job) With `add-forgejo` task 7.4's reboot, check the runner too: on the lab first, stop `wg-quick@wg0`, restart the runner, then start the tunnel. Verify: the runner retries, comes online within a minute of the tunnel, and a queued job then runs.
 
 ## Workflow follow-up
 
