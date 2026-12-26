@@ -47,9 +47,10 @@ forgejo_runner:  # noqa: var-naming[no-role-prefix] - one dict per role
   #   # so rotating it means changing the last 24 only; a new first half
   #   # registers another runner.
   #   secret: !vault ...
-  #   # The one repository it serves, as owner/repository, or empty for
-  #   # all of them. A privileged runner needs one.
-  #   scope: ""
+  #   # Whose jobs it takes: an owner's, or one repository's as
+  #   # owner/repository. A privileged runner needs the latter. Never
+  #   # empty, which would be every account's, forks included.
+  #   scope: "{{ forgejo.admin.name }}"
   #   # What a workflow's `runs-on:` names. Each runs its jobs in
   #   # job_image; none may ever map to `host`.
   #   labels:

@@ -17,6 +17,9 @@
         forgejo_runner.runners | map(attribute='service') | unique | length
         == forgejo_runner.runners | length
       - forgejo_runner_overlaps | length == 0
+      # Without a scope it serves every account's repositories, and any
+      # account can run workflows in a repository or fork of its own.
+      - forgejo_runner_unscoped | length == 0
       # A runner tells Forgejo its labels itself. Whoever takes one over
       # could otherwise claim any repository's jobs, and their secrets.
       - >-
@@ -33,9 +36,10 @@
       forgejo_runner needs an https url and at least one runner.
       package_cache.url is empty or https without a trailing slash. Labels
       are plain names. No two runners may share an account, a service, a
-      cache port or subordinate ids. A privileged runner needs the one
-      repository it serves as its scope (owner/repository). The firewall
-      must not open a cache port. Nothing was changed.
+      cache port or subordinate ids. Every runner needs a scope: the
+      owner whose repositories it serves, or for a privileged one a
+      single repository (owner/repository). The firewall must not open a
+      cache port. Nothing was changed.
     quiet: true
 
 - name: Refuse to run with missing or shared secrets

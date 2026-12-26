@@ -693,6 +693,32 @@
           ({{ forgejo_runner_overlaps }}), or the firewall opens a job
           cache ({{ forgejo_runner_cache_ports }})
 
+    - name: Every runner serves the owner's repositories only
+      ansible.builtin.assert:
+        that:
+          - forgejo_runner_unscoped | length == 0
+          - >-
+            forgejo_runner.runners | map(attribute='scope')
+            | map('split', '/') | map('first') | unique
+            == [forgejo.admin.name]
+        fail_msg: >-
+          A runner serves more than the repositories of
+          {{ forgejo.admin.name }}
+
+    - name: A runner without a scope is found
+      vars:
+        forgejo_runner:
+          runners:
+            - {name: open, scope: ""}
+            - {name: odd, scope: "owner/"}
+            - {name: owner, scope: owner}
+            - {name: single, scope: owner/repository}
+      ansible.builtin.assert:
+        that:
+          - forgejo_runner_unscoped == ['open', 'odd']
+        fail_msg: >-
+          Only open and odd lack a scope, not {{ forgejo_runner_unscoped }}
+
     - name: Read where the runner's Podman pulls images from
       ansible.builtin.slurp:
         src: "{{ rendered }}/roles_forgejo_runner_templates_registries.conf.j2"

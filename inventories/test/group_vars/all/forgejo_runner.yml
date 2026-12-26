@@ -26,7 +26,8 @@ forgejo_runner:
         start: 1000000
         count: 65536
       secret: deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
-      scope: ""
+      # Not the whole instance: see doc/FORGEJO.adoc.
+      scope: "{{ forgejo.admin.name }}"
       labels:
         - build
         - claude

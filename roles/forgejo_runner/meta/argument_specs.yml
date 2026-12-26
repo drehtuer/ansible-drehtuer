@@ -123,10 +123,10 @@ argument_specs:
                 type: str
                 required: true
                 description:
-                  - The one repository it serves, as owner/repository,
-                    or empty for the whole instance. Required if
-                    privileged. While Forgejo has no such repository,
-                    the runner is set up but not started.
+                  - The owner whose repositories it serves, or one
+                    repository as owner/repository. A privileged runner
+                    needs the latter. While Forgejo has no such
+                    repository, the runner is set up but not started.
               labels:
                 type: list
                 elements: str

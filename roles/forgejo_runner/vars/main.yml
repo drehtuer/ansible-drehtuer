@@ -47,6 +47,12 @@ forgejo_runner_overlaps: >-
   {%- endfor -%}
   {{ found }}
 
+# Runners whose scope is neither an owner nor owner/repository.
+forgejo_runner_unscoped: >-
+  {{ forgejo_runner.runners
+     | rejectattr('scope', 'match', '^[^/]+(/[^/]+)?$')
+     | map(attribute='name') | list }}
+
 # Whether Forgejo turned the registration down because the repository in
 # the runner's scope does not exist: on a new server, before the first
 # repository is created or restored.
