@@ -1,9 +1,14 @@
 # actionlint configuration, read by `invoke lint-workflows`
 # (https://github.com/rhysd/actionlint/blob/main/docs/config.md).
 #
-# The one setting: actionlint 1.7.12 predates GitHub's ubuntu-26.04
-# runner image and reports the label as unknown, so it is listed as an
-# extra label here. Drop the entry once an actionlint release knows it.
+# The one setting: runner labels actionlint does not know.
 self-hosted-runner:
   labels:
+    # GitHub's image is newer than actionlint 1.7.12. Drop the entry
+    # once an actionlint release knows it.
     - ubuntu-26.04
+    # Forgejo's runners, see doc/FORGEJO.adoc.
+    - build
+    - claude
+    - llm-local
+    - molecule

@@ -189,12 +189,19 @@ jobs:
       # setting from .github/actionlint.yaml and also runs shellcheck
       # over every `run:` block. zizmor audits the workflows, the
       # local action and .pre-commit-config.yaml, offline, with every
-      # audit on - see .claude/CLAUDE.adoc.
+      # audit on - see .claude/CLAUDE.adoc. Neither looks into
+      # .forgejo/ by itself, and zizmor skips it without a word when
+      # given the folder, so both get the files.
       - name: actionlint
-        run: actionlint
+        run: >-
+          actionlint -config-file .github/actionlint.yaml
+          .github/workflows/*.yml .forgejo/workflows/*.yml
 
       - name: zizmor
-        run: zizmor --offline .
+        run: >-
+          zizmor --offline
+          .github/workflows/*.yml .forgejo/workflows/*.yml
+          .github/actions .pre-commit-config.yaml
 
   security:
     name: Security
