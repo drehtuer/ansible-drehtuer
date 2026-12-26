@@ -7,6 +7,13 @@ The host SHALL run a second runner that serves only the label `molecule`. It SHA
 - **WHEN** the role has converged
 - **THEN** Forgejo lists two runners for the host, each running under its own user, and neither user can read the other's home or registration secret
 
+### Requirement: Runners serve only the owner's repositories
+Every runner SHALL be registered for the owner or for one of the owner's repositories, never for the whole instance, because any account can switch Actions on in a repository of its own, a fork included, and run workflows there without approval. The role SHALL refuse to run when a runner has no scope.
+
+#### Scenario: Workflow in the agent's fork
+- **WHEN** `agent` enables Actions in its fork and pushes a workflow with `runs-on: build`
+- **THEN** the job stays queued and no runner takes it
+
 ### Requirement: A privileged runner is registered for single repositories
 A runner whose job containers are privileged SHALL be registered with a repository scope, never for the whole instance or an owner, because a runner declares its own labels and a stolen registration could otherwise take jobs that hold other repositories' secrets. The role SHALL refuse to run when such a runner has no repository scope.
 

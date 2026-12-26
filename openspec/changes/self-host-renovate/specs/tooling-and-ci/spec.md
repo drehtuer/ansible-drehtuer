@@ -27,7 +27,7 @@ Renovate, run self-hosted against Forgejo with `.github/renovate.json5`, SHALL w
 Renovate SHALL run as a scheduled job of ansible-forgejo, from a Renovate image pinned by digest, with `platform: forgejo`. It SHALL use a `renovate` account that can push only `renovate/*` branches and open pull requests, and that cannot merge or push tags, and a read-only GitHub token for lookups. Both tokens SHALL be secrets of ansible-forgejo and never of a repository Renovate updates.
 
 #### Scenario: Workflow on an agent branch
-- **WHEN** a workflow on an `agent/*` branch of this repository lists the available secrets
+- **WHEN** a workflow of this repository lists the available secrets
 - **THEN** neither Renovate token is among them
 
 #### Scenario: Renovate pushes to main

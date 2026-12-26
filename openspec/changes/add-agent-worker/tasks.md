@@ -8,9 +8,9 @@
 ## 2. Forgejo side
 
 - [ ] 2.1 Add `forgejo.webhook.allowed_hosts` to `roles/forgejo` (`meta/argument_specs.yml`, `[webhook] ALLOWED_HOST_LIST` only when set) and set it to `127.0.0.9/32`. Extend `tests/static.yml` for both cases. Done when, on the lab, a webhook to a listener on `127.0.0.9` is delivered and one to `127.0.0.1` is refused in the delivery log.
-- [ ] 2.2 In ansible-forgejo, create the account `agent` with read access to each listed repository, its forks, and its token (`write:repository`, `write:issue`, limited to the listed repositories and the forks). Done when, with that token, a push to a listed repository is refused, a push to the fork works, and another private repository answers 404.
+- [ ] 2.2 In ansible-forgejo, once the runners serve only the owner's repositories (`move-ci-to-forgejo` task 3.1), create the account `agent` with read access to each listed repository, its forks, and its token (`write:repository`, `write:issue`, limited to the listed repositories and the forks). Done when, with that token, a push to a listed repository is refused, a push to the fork works, and another private repository answers 404.
 - [ ] 2.3 In ansible-forgejo, create the signed webhook (issue assignment events only) in each listed repository. Done when Forgejo's delivery log shows an `assigned` delivery for a test issue.
-- [ ] 2.4 Bring `move-ci-to-forgejo` in line: agent tasks on `carcosa` are this worker, not workflows, and `agent` works from a fork instead of `agent/*` branches. Keep the catch-all branch rule, which the job token and `renovate` still need. Check on the lab whether "Approve once" covers later pushes to the same pull request, and what the job token of an approved fork run may write. Record both in `design.md`. Done when `openspec validate --all --strict` passes and the two changes no longer contradict each other.
+- [x] 2.4 Bring `move-ci-to-forgejo` in line, and check on the lab what "Approve once" covers and what the job token of an approved fork run may write. Done with task 3.0 of that change; results in `design.md`.
 
 ## 3. Restricted keys in `users`
 

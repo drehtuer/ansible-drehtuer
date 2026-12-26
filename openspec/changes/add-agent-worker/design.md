@@ -137,13 +137,15 @@ For `renew-token`, the role also installs a pinned Claude Code on the host under
 
 **Measured on the lab:** with read access, `agent` could fork a private repository, push a branch that adds a workflow file to the fork, open the pull request and comment on the issue. Its push to the repository itself was rejected, and so was its attempt to merge. The pull request's workflow run was created blocked (`need_approval`). `add-forgejo` had already measured that an approved run from a fork gets no secret.
 
-So one property of Forgejo replaces the whole GitHub-side guard of the earlier plan: nothing the agent wrote runs on the runner before the owner has looked at it, and no secret is there when it does.
+So Forgejo replaces the whole GitHub-side guard of the earlier plan: nothing the agent wrote runs on the runner before the owner has looked at it, and no secret is there when it does.
 
-`move-ci-to-forgejo` plans something else: write access for `agent`, a branch rule for `agent/*` and protected file patterns. Its lab results show that `agent` cannot create a branch at all under those patterns, and that the job token needs a carefully named catch-all rule. A fork needs none of that for `agent`. The catch-all rule stays, because the job token and `renovate` still need it. That change has to be brought in line (task 2.4).
+**One condition: the runners serve only the owner's repositories.** `agent` owns its fork and can switch Actions on there. On the lab, a workflow it pushed to the fork then ran on the `build` runner at once, with no approval, because that runner was registered for the whole instance. Registered for the owner, it left the job queued. `move-ci-to-forgejo` task 3.1 changes that, and the account is created only afterwards.
+
+`move-ci-to-forgejo` planned write access for `agent`, a branch rule for `agent/*` and protected file patterns. It now plans the fork as well (its task 3.0). The catch-all rule stays, because the job token and `renovate` still need it.
 
 What the fork does not do:
-- **The approval is only as good as the look at the diff.** A changed workflow file is part of the pull request and runs as changed. The gate-integrity check cannot be relied on there, since the pull request can change the check. The owner looks at `.forgejo/` first, and approves with "Approve once". "Approve always" would trust the account for good.
-- **CI starts later than on a branch in the repository,** because it waits for the owner. Accepted: the guest has already run the tests. Whether "Approve once" also covers later pushes to the same pull request was not measured (task 2.4). If it does, the owner looks again before merging.
+- **The approval is only as good as the look at the diff.** A changed workflow file is part of the pull request and runs as changed. No check in the repository can be relied on there, since the pull request can change it. The Claude review can: it runs from ansible-forgejo and names changed gate files first. The owner looks at `.forgejo/` first, and approves with "Approve once". "Approve always" would trust the account for good.
+- **CI starts later than on a branch in the repository,** because it waits for the owner. Accepted: the guest has already run the tests. "Approve once" covers only the runs waiting at that moment, so every later push waits again (measured).
 
 ### What the application provides (hand-off to `agent-worker`)
 
