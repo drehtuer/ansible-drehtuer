@@ -26,16 +26,68 @@ STARTED="$(date +%s)"
 
 log() { printf '%s %s\n' "$(date -Is)" "$*"; }
 
+{% if backup.metrics.enabled %}
+# The space on the storage itself, which also holds its own snapshots
+# and whatever else is on it. In a file of its own and written on
+# every exit, a failed one included: a full storage fails the copy,
+# and that is when this number matters. If the storage does not
+# answer, the last values stay.
+write_storage() {
+  local out="${TEXTFILE_DIR}/backup_offsite_storage.prom" tmp
+  local size used free
+  [ -d "${TEXTFILE_DIR}" ] || return 0
+  # sftp prints a header, then the figures in KiB.
+  read -r size used free _ < <(
+    echo df \
+      | sftp -q -b - -F {{ backup.offsite.ssh_config_file | quote }} \
+        {{ backup.offsite.name | quote }} \
+      | grep -E '^ *[0-9]'
+  ) || return 1
+  tmp="$(mktemp "${out}.XXXXXX")"
+  {
+    echo "# HELP backup_offsite_storage_size_bytes Size of the off-site storage."
+    echo "# TYPE backup_offsite_storage_size_bytes gauge"
+    echo "backup_offsite_storage_size_bytes $((size * 1024))"
+    echo "# HELP backup_offsite_storage_used_bytes Space used on the off-site storage."
+    echo "# TYPE backup_offsite_storage_used_bytes gauge"
+    echo "backup_offsite_storage_used_bytes $((used * 1024))"
+    echo "# HELP backup_offsite_storage_free_bytes Space left on the off-site storage."
+    echo "# TYPE backup_offsite_storage_free_bytes gauge"
+    echo "backup_offsite_storage_free_bytes $((free * 1024))"
+  } > "${tmp}"
+  chmod 0644 "${tmp}"
+  mv "${tmp}" "${out}"
+}
+
+repository_bytes() {
+  restic "${SFTP[@]}" stats --mode raw-data --json \
+    | sed -n 's/.*"total_size":\([0-9]*\).*/\1/p'
+}
+
+# Now as well as at the end: the first copy runs for hours.
+write_storage || log "could not record the space on {{ backup.offsite.name }}"
+trap 'write_storage || true' EXIT
+
+{% endif %}
 # A copy cut off by a reboot leaves its lock behind. This removes
 # stale locks only, never one a running restic holds. The lock it
 # leaves on the local repository is backup-run's to remove.
 restic "${SFTP[@]}" unlock
 
+{% if backup.metrics.enabled %}
+# For the change this run makes. Never a reason not to copy.
+bytes_before="$(repository_bytes || true)"
+
+{% endif %}
 log "restic: copying to {{ backup.offsite.name }}"
 restic "${SFTP[@]}" copy \
   --retry-lock {{ backup_retry_lock }} \
   --tag scheduled
 
+{% if backup.metrics.enabled %}
+bytes_copied="$(repository_bytes || true)"
+
+{% endif %}
 # Reached only when the copy succeeded, because of `set -e`. The same
 # options as in backup-run, for the reasons given there.
 log "restic: applying retention on {{ backup.offsite.name }}"
@@ -57,17 +109,55 @@ log "done in $((FINISHED - STARTED))s"
 # As in backup-run: absent means no node_exporter, not a failure.
 [ -d "${TEXTFILE_DIR}" ] || exit 0
 
-snapshots="$(
-  restic "${SFTP[@]}" snapshots --json | grep -o '"short_id"' | wc -l
-)"
-repository_bytes="$(
-  restic "${SFTP[@]}" stats --mode raw-data --json \
-    | sed -n 's/.*"total_size":\([0-9]*\).*/\1/p'
-)"
+snapshot_list="$(restic "${SFTP[@]}" snapshots --json)"
+snapshots="$(grep -o '"short_id"' <<< "${snapshot_list}" | wc -l)"
+bytes_after="$(repository_bytes)"
+
+# One series per snapshot and figure. restic stores what the backup
+# did in the snapshot itself, and `copy` keeps it. Snapshots written
+# by a restic older than 0.17 have no summary, only a time.
+snapshot_metrics() {
+  python3 -I -c '
+import datetime
+import json
+import sys
+
+seconds = lambda text: datetime.datetime.fromisoformat(text).timestamp()
+metrics = {
+    "timestamp_seconds": "When the snapshot was taken.",
+    "size_bytes": "Size of the files in the snapshot.",
+    "added_bytes": "Compressed data the backup had to add.",
+    "duration_seconds": "How long restic took to make the snapshot.",
+    "files_new": "Files that were new in the snapshot.",
+    "files_changed": "Files that had changed in the snapshot.",
+}
+rows = {name: [] for name in metrics}
+for snapshot in json.load(sys.stdin):
+    values = {"timestamp_seconds": seconds(snapshot["time"])}
+    summary = snapshot.get("summary")
+    if summary:
+        values |= {
+            "size_bytes": summary["total_bytes_processed"],
+            "added_bytes": summary["data_added_packed"],
+            "duration_seconds": seconds(summary["backup_end"])
+            - seconds(summary["backup_start"]),
+            "files_new": summary["files_new"],
+            "files_changed": summary["files_changed"],
+        }
+    for name, value in values.items():
+        rows[name].append((snapshot["short_id"], value))
+for name, text in metrics.items():
+    metric = "backup_offsite_snapshot_" + name
+    print("# HELP", metric, text)
+    print("# TYPE", metric, "gauge")
+    for snapshot_id, value in rows[name]:
+        print("%s{snapshot=\"%s\"} %s" % (metric, snapshot_id, value))
+'
+}
 
 OUT="${TEXTFILE_DIR}/backup_offsite.prom"
 TMP="$(mktemp "${OUT}.XXXXXX")"
-trap 'rm -f "$TMP"' EXIT
+trap 'rm -f "$TMP"; write_storage || true' EXIT
 
 {
   echo "# HELP backup_offsite_last_success_timestamp_seconds When the last off-site copy finished."
@@ -81,10 +171,19 @@ trap 'rm -f "$TMP"' EXIT
   echo "backup_offsite_snapshots ${snapshots}"
   echo "# HELP backup_offsite_repository_bytes Deduplicated size of the off-site repository."
   echo "# TYPE backup_offsite_repository_bytes gauge"
-  echo "backup_offsite_repository_bytes ${repository_bytes:-0}"
+  echo "backup_offsite_repository_bytes ${bytes_after:-0}"
+  if [ -n "${bytes_before}" ] && [ -n "${bytes_copied}" ]; then
+    echo "# HELP backup_offsite_added_bytes What the last copy added to the off-site repository."
+    echo "# TYPE backup_offsite_added_bytes gauge"
+    echo "backup_offsite_added_bytes $((bytes_copied - bytes_before))"
+    echo "# HELP backup_offsite_removed_bytes What the retention then removed from it."
+    echo "# TYPE backup_offsite_removed_bytes gauge"
+    echo "backup_offsite_removed_bytes $((bytes_copied - bytes_after))"
+  fi
+  snapshot_metrics <<< "${snapshot_list}"
 } > "$TMP"
 
 chmod 0644 "$TMP"
 mv "$TMP" "$OUT"
-trap - EXIT
+trap 'write_storage || true' EXIT
 {% endif %}

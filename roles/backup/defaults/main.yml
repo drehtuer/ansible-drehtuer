@@ -161,5 +161,8 @@ backup:  # noqa: var-naming[no-role-prefix] - one dict per role
     # its own ownership. This role never creates it - the scripts skip
     # writing when it is absent, so a host without monitoring is not a
     # failure here.
+    #
+    # The off-site figures are drawn by roles/monitoring's backup
+    # dashboard, which this switch also removes.
     enabled: true
     textfile_dir: /var/lib/prometheus/node-exporter
