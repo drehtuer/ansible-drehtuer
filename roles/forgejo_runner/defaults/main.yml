@@ -23,7 +23,7 @@ forgejo_runner:  # noqa: var-naming[no-role-prefix] - one dict per role
     image: ghcr.io/drehtuer/ansible
     tag: latest
     digest: >-
-      sha256:89c68c5e941320a5082c12b1ad88dfe2f7877aca1e4102bc87b8737f39865e3c
+      sha256:43dae706258a07bcc4320d602bad651ca26e1a9f49d15117433acd52ad1fb9ac
   # Artifact Keeper (roles/artifact_keeper), by a name jobs can resolve.
   # The jobs and image pulls of every runner then go through it. Empty:
   # straight to the public registries.
