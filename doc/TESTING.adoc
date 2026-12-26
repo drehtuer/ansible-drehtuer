@@ -150,7 +150,8 @@ invoke check-ssh-keys
 ** a file mode that lets every user in, without the `# NOSONAR` that says someone checked for a credential;
 ** plain HTTP to another host;
 ** a certificate or package signature check that is switched off;
-** a suppression without a reason.
+** a suppression without a reason;
+** a secret in a workflow under `.forgejo/workflows/`.
 
 A finding is fixed, or suppressed on its line with the reason:
 
@@ -217,7 +218,7 @@ The Dev Container needs access to a Docker daemon for this — the host's own, r
 * `converge.yml` — the play that applies the role, with any variables it needs inline.
 * `prepare.yml` — refreshes the apt cache. The images ship with an empty one, and of the roles with a scenario only `apt` refreshes it itself, so a role installing a package it does not already have cannot resolve it. (Five roles do pass `update_cache` — `apt`, `dns`, `database`, `mail`, `spam` — and the inconsistency is itself an open item: the `settle-apt-cache-refresh-policy` change in `openspec/changes/`.)
 
-`invoke test-molecule` discovers scenarios rather than keeping a list. The CI matrix in `.github/workflows/test.yml` does keep a list, so add the role there too.
+`invoke test-molecule` discovers scenarios rather than keeping a list. The CI matrix in `test.yml` does keep a list, so add the role there too, in both `.github/workflows/` and `.forgejo/workflows/`.
 
 Two more patterns worth knowing about, both used to keep a role's *production* behavior completely unchanged while still letting it converge in a container:
 
@@ -490,4 +491,4 @@ invoke lint    # style and idiom
 invoke test    # static tests, then molecule
 ----
 
-CI runs both on every push to `main` and on every pull request: `.github/workflows/lint.yml` and `.github/workflows/test.yml`.
+CI runs both on every push to `main` and on every pull request: `lint.yml` and `test.yml` in `.github/workflows/`, and in `.forgejo/workflows/` once this repository is on Forgejo.

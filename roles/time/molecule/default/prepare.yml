@@ -10,3 +10,16 @@
       ansible.builtin.apt:
         update_cache: true
         cache_valid_time: 3600
+    # On Forgejo's runner a job may not set the host's clock, which is
+    # the only one there is, and a test should not do it anywhere. This
+    # stands in for `hwclock --systohc` and still fails if the role did
+    # not install the real one.
+    - name: Keep the scenario off the host's hardware clock
+      ansible.builtin.copy:
+        content: |
+          #!/bin/sh
+          exec /usr/sbin/hwclock --version
+        dest: /usr/local/sbin/hwclock
+        owner: root
+        group: root
+        mode: "0755"  # NOSONAR

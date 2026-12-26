@@ -42,7 +42,7 @@ mapfile -t staged < <(git diff --cached --name-only --diff-filter=ACMR)
 # first line is a sh/bash shebang - this hook among them. `*.sh.j2` is
 # neither: those are Jinja templates, which shellcheck cannot parse.
 # The same rule as `shell_files()` in tasks.py and the shellcheck job
-# in .github/workflows/lint.yml; keep all three in step.
+# in lint.yml, .github's and .forgejo's; keep all in step.
 shell_shebang='^#! ?/[^ ]*/(env +)?(ba)?sh( |$)'
 
 yaml_files=()
@@ -126,13 +126,18 @@ fi
 workflow_changed=0
 for file in "${staged[@]}"; do
   case "${file}" in
-    .github/workflows/* | .github/actions/* | .github/actionlint.yaml \
-      | .pre-commit-config.yaml) workflow_changed=1 ;;
+    .github/workflows/* | .forgejo/workflows/* | .github/actions/* \
+      | .github/actionlint.yaml | .pre-commit-config.yaml)
+      workflow_changed=1
+      ;;
   esac
 done
 if ((workflow_changed)); then
-  run_linter actionlint
-  run_linter zizmor --offline .
+  run_linter actionlint -config-file .github/actionlint.yaml \
+    .github/workflows/*.yml .forgejo/workflows/*.yml
+  run_linter zizmor --offline \
+    .github/workflows/*.yml .forgejo/workflows/*.yml \
+    .github/actions .pre-commit-config.yaml
 fi
 
 # The hygiene hooks of .pre-commit-config.yaml, on every staged file

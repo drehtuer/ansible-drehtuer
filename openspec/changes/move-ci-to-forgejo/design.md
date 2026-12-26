@@ -40,7 +40,9 @@ The workflows that need a secret live in ansible-forgejo: the Claude review, Son
 - `uses: ./.github/actions/toolchain` keeps working: the path is relative to the checkout. The `# zizmor: ignore[self-repository]` comments stay, as long as actionlint still cannot parse the `$/` form.
 - Forgejo reads `.forgejo/workflows/` and ignores `.github/workflows/` once the former exists. Confirmed on the lab (task 1.2): with a `push` workflow in each, only the one under `.forgejo/` ran.
 - Forgejo-only keys (`enable-openid-connect`) are not needed by any workflow here. If one ever is, actionlint will reject the key and the workflow needs a scoped exception with its reason.
-- `actionlint` gets `.forgejo/workflows/*.yml` as explicit arguments. `zizmor --offline` gets `.forgejo/workflows .github/actions .pre-commit-config.yaml`. The hook's trigger list gains `.forgejo/workflows/*`.
+- `actionlint` gets `.forgejo/workflows/*.yml` as explicit arguments. `zizmor --offline` gets the same files, `.github/actions` and `.pre-commit-config.yaml`. Given the folder `.forgejo/workflows`, zizmor 1.33.1 skips it without a word. The hook's trigger list gains `.forgejo/workflows/*`.
+- Forgejo shows the jobs of a matrix as "Molecule-1", "Molecule-2". The name is therefore spelled out as `Molecule (${{ matrix.role }})`. A required check is named after workflow, job and event: `Test / Molecule (apt) (pull_request)`.
+- Until task 5.2 the jobs exist twice, in `.github/workflows/` for GitHub and in `.forgejo/workflows/` for Forgejo. Renovate's `github-actions` manager reads both folders, so the image digest moves in both.
 
 ### Molecule in CI: a second runner, only for molecule
 
@@ -55,6 +57,7 @@ The molecule scenarios use the Docker driver with systemd-enabled, privileged co
 - *An unprivileged job container does not work.* Starting any container inside it fails with "crun: mount `proc` to `proc`: Operation not permitted": the kernel refuses a new `/proc` in a user namespace whose own `/proc` is partly masked, which is what makes a job container unprivileged. `/sys/fs/cgroup` is read-only there as well, which systemd could not live with.
 - *A privileged one does.* `molecule test` for `monitoring` passed in the shared `ansible` image, started privileged by the rootless Podman of the `runner` account, idempotence and verify included. It took five minutes on the lab guest, much of it for pulling the test image. That was a container started by hand.
 - *As a job of the molecule runner* it passes too, in four and a half minutes, with a memory peak of 3.1 GB, page cache included. The job runs as root in its container (`container.options: --user root`), because the image's own user cannot start containers there.
+- *All seven scenarios as jobs of `test.yml`* (Forgejo 15.0.15, two at a time as on `carcosa`): four to eight minutes each, with a peak of 7.5 GB for the whole slice, page cache included, and nothing killed. `time` failed at first: the role's `hwclock --systohc` may not set the host's clock from there, which is as it should be. Its `prepare.yml` now puts a stand-in in front of that command.
 - The shared image needs Podman, `netavark`, `aardvark-dns`, `crun`, `nftables` (without `nft` no container gets a network) and `fuse-overlayfs`. The last one is for storage: the kernel's own overlay refuses to work on the job container's file system. Podman picks it by itself once it is installed (task 2.11).
 - *What such a container reaches:* the host's disks, `/dev/kvm`, `/dev/mem` and the host's kernel settings are refused, and PostgreSQL, Redis, Prometheus, Forgejo and Artifact Keeper on loopback cannot be connected to. The device files are visible, but belong to an account that is not mapped.
 

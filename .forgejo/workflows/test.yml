@@ -1,0 +1,197 @@
+# Runs the same tests as `invoke test`, on the committed state.
+# See doc/TESTING.adoc for what each tier covers and why.
+#
+# Every job runs in the shared `ansible` build container with the
+# toolchain from uv.lock (.github/actions/toolchain), the same as the
+# Dev Container - one ansible-core, one molecule, one set of
+# collections, locally and here.
+#
+# Runs on Forgejo. Its twin in .github/workflows/ runs on GitHub until
+# the repository has moved (openspec/changes/move-ci-to-forgejo/); a
+# change to a job belongs in both.
+name: Test
+
+"on":
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+# A `container:` job runs `run:` steps with sh; the steps here are bash
+# (arrays, process substitution, `[[ ]]`).
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  static:
+    name: Static
+    runs-on: build
+    container:
+      # One unbreakable word on a line of its own, which yamllint
+      # allows past 80 columns.
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:91606baccfb7084aadcfc6ab41d01ab090132c12c7c3d1fbf990f9baa4370ab1
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        # Not `$/`: actionlint cannot parse it (rhysd/actionlint#711).
+        uses: ./.github/actions/toolchain  # zizmor: ignore[self-repository]
+        with:
+          collections: 'true'
+
+      # The static tests read inventories/test, which is deliberately
+      # not vault-encrypted, so no real vault password is needed. The
+      # file only has to exist because ansible.cfg points at it.
+      - name: Provide a placeholder vault password file
+        run: |
+          vault_file="${RUNNER_TEMP}/vault-password"
+          echo "not-the-real-vault-password" > "${vault_file}"
+          echo "ANSIBLE_VAULT_PASSWORD_FILE=${vault_file}" >> "${GITHUB_ENV}"
+
+      - name: Static tests
+        run: >-
+          ansible-playbook tests/static.yml
+          --inventory inventories/test/machines.yml
+
+  # promtool over the alert rules, see tests/alerts.yml. A job of its
+  # own for the same reason as the pinned checksums below: it downloads
+  # a release, and an outage there should not hold up the others.
+  alerts:
+    name: Alert rules
+    runs-on: build
+    container:
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:91606baccfb7084aadcfc6ab41d01ab090132c12c7c3d1fbf990f9baa4370ab1
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        # Not `$/`: actionlint cannot parse it (rhysd/actionlint#711).
+        uses: ./.github/actions/toolchain  # zizmor: ignore[self-repository]
+        with:
+          collections: 'true'
+
+      # The 130 MB release holding promtool. The key follows the pin.
+      - name: Cache promtool
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ansible-promtool
+          key: >-
+            promtool-${{ hashFiles(
+            'inventories/test/group_vars/all/monitoring.yml') }}
+
+      # Only has to exist, as in the static tests.
+      - name: Provide a placeholder vault password file
+        run: |
+          vault_file="${RUNNER_TEMP}/vault-password"
+          echo "not-the-real-vault-password" > "${vault_file}"
+          echo "ANSIBLE_VAULT_PASSWORD_FILE=${vault_file}" >> "${GITHUB_ENV}"
+
+      - name: Alert rules
+        run: >-
+          ansible-playbook tests/alerts.yml
+          --inventory inventories/test/machines.yml
+
+  # Renovate moves a release's version but cannot compute the checksum
+  # beside it; this fails its pull request until someone has. A job of
+  # its own, since it needs the network and the static tests do not -
+  # an upstream outage should not hold up the molecule scenarios.
+  pins:
+    name: Pinned checksums
+    runs-on: build
+    container:
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:91606baccfb7084aadcfc6ab41d01ab090132c12c7c3d1fbf990f9baa4370ab1
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # PyYAML comes with ansible-core.
+      - name: Toolchain
+        # Not `$/`: actionlint cannot parse it (rhysd/actionlint#711).
+        uses: ./.github/actions/toolchain  # zizmor: ignore[self-repository]
+
+      - name: Check pinned checksums against upstream
+        run: python3 tests/check_pins.py
+
+  molecule:
+    # Spelled out: Forgejo only numbers the jobs of a matrix.
+    name: Molecule (${{ matrix.role }})
+    runs-on: molecule
+    # The static tests are far quicker; no point spinning up
+    # containers if a template does not even render.
+    needs: static
+    strategy:
+      fail-fast: false
+      matrix:
+        role:
+          - apt
+          - cron
+          - users
+          - sshd
+          - time
+          - system
+          - monitoring
+    container:
+      image: >-
+        ghcr.io/drehtuer/ansible:latest@sha256:91606baccfb7084aadcfc6ab41d01ab090132c12c7c3d1fbf990f9baa4370ab1
+      # The image's own user cannot start containers here. Root is only
+      # root in the user namespace of the runner's account.
+      options: --user root
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No job gets an engine socket. This runner's containers are
+      # privileged, so the job starts a Podman of its own, and molecule's
+      # Docker driver talks to that. See doc/FORGEJO.adoc.
+      - name: Start Podman
+        run: |
+          socket="${RUNNER_TEMP}/podman.sock"
+          nohup podman system service --time=0 "unix://${socket}" \
+            > "${RUNNER_TEMP}/podman.log" 2>&1 &
+          for _ in {1..30}; do
+            [[ -S ${socket} ]] && break
+            sleep 1
+          done
+          export DOCKER_HOST="unix://${socket}"
+          docker version || { cat "${RUNNER_TEMP}/podman.log"; exit 1; }
+          echo "DOCKER_HOST=${DOCKER_HOST}" >> "${GITHUB_ENV}"
+
+      # molecule, its docker driver and ansible-core in one environment,
+      # with the collections the roles need - the same set as the Dev
+      # Container, from the same lock.
+      - name: Toolchain
+        # Not `$/`: actionlint cannot parse it (rhysd/actionlint#711).
+        uses: ./.github/actions/toolchain  # zizmor: ignore[self-repository]
+        with:
+          collections: 'true'
+
+      - name: Provide a placeholder vault password file
+        run: |
+          vault_file="${RUNNER_TEMP}/vault-password"
+          echo "not-the-real-vault-password" > "${vault_file}"
+          echo "ANSIBLE_VAULT_PASSWORD_FILE=${vault_file}" >> "${GITHUB_ENV}"
+
+      # `molecule test` includes an idempotence step: it converges
+      # twice and fails if the second run reports any change. That is
+      # the check that catches tasks which are not actually
+      # idempotent.
+      - name: molecule test
+        working-directory: roles/${{ matrix.role }}
+        run: molecule test

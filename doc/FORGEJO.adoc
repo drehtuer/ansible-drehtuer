@@ -115,6 +115,8 @@ steps:
       export DOCKER_HOST=unix:///run/podman/podman.sock
 ----
 
+`.forgejo/workflows/test.yml` does this for the scenarios of this repository, and keeps the engine for the job's later steps.
+
 === Looking after them
 
 The services are user units of each runner's account. For the first, `forgejo-runner.service` of `runner`; for molecule, `forgejo-runner-molecule.service` of `runner-molecule`:

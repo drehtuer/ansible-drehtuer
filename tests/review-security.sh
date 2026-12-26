@@ -7,8 +7,8 @@
 #   tests/review-security.sh [base]   compare with base, print findings
 #
 # In CI, REVIEWDOG_REPORTER names the reporter that posts the comments
-# (github-pr-review), which then takes the changed lines from the pull
-# request instead of from base.
+# (github-pr-review, on Forgejo gitea-pr-review), which then takes the
+# changed lines from the pull request instead of from base.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

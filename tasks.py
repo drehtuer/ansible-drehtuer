@@ -81,14 +81,18 @@ PLAYBOOKS_DIR = "playbooks"
 HOSTS_ALL = "all"
 LOG_DIR = "log"
 HOOKS_DIR = ".githooks"
+# GitHub's go once the CI has moved to Forgejo, see
+# openspec/changes/move-ci-to-forgejo/.
+WORKFLOW_DIRS = (".github/workflows", ".forgejo/workflows")
+ACTIONLINT_CONFIG = ".github/actionlint.yaml"
 # Every AsciiDoc page: doc/, README.adoc and
 # .claude/CLAUDE.adoc alike.
 DOCS_GLOB = "*.adoc"
 # A shell script is a tracked `*.sh`, or a tracked file with no
 # extension at all whose first line is a sh/bash shebang - the
 # hooks in .githooks/ are the case this exists for. The same rule is
-# spelled out again in .github/workflows/lint.yml and
-# .githooks/pre-commit; keep all three in step.
+# spelled out again in lint.yml, .github's and .forgejo's, and in
+# .githooks/pre-commit; keep all in step.
 SHELL_SUFFIX = ".sh"
 SHELL_SHEBANG = re.compile(r"^#! ?/[^ ]*/(env +)?(ba)?sh( |$)")
 # Rendered documentation. Named for what it holds rather than for the
@@ -556,8 +560,9 @@ def hygiene_lint_cmds() -> list[list[str]]:
 
 def workflow_lint_cmds() -> list[list[str]]:
     """
-    Commands to lint the GitHub Actions workflows
-    via `actionlint` and audit them via `zizmor`.
+    Commands to lint the GitHub and Forgejo
+    workflows via `actionlint` and audit them via
+    `zizmor`.
 
     actionlint checks what yamllint cannot:
     expressions, job wiring, the inputs of the
@@ -574,13 +579,18 @@ def workflow_lint_cmds() -> list[list[str]]:
     no `.github/zizmor.yml`; see
     .claude/CLAUDE.adoc.
 
-    Both walk the repository themselves, so there
-    is no file list. Neither has a `--fix` mode
-    used here, so this takes no flag.
+    Neither looks into `.forgejo/` by itself, and
+    zizmor skips it without a word when given the
+    folder, so both get the files. The same two
+    commands are in `.githooks/pre-commit` and
+    both `lint.yml`; keep all in step. Neither has
+    a `--fix` mode used here, so this takes no
+    flag.
     """
+    workflows = sorted(str(path) for folder in WORKFLOW_DIRS for path in Path(folder).glob("*.yml"))
     return [
-        [ACTIONLINT_BIN],
-        [ZIZMOR_BIN, "--offline", "."],
+        [ACTIONLINT_BIN, "-config-file", ACTIONLINT_CONFIG, *workflows],
+        [ZIZMOR_BIN, "--offline", *workflows, ".github/actions", ".pre-commit-config.yaml"],
     ]
 
 
