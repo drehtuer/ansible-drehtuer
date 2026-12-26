@@ -56,6 +56,7 @@
     optional:
       - {file: zones.rules.yml, text: NsdSignaturesExpiringSoon}
       - {file: services.rules.yml, text: WireGuardDown}
+      - {file: services.rules.yml, text: ServicesCollectorStale}
       - {file: backup.rules.yml, text: BackupOffsiteStale}
       - {file: prometheus.yml, text: "job_name: probe_https"}
       - {file: prometheus.yml, text: "job_name: forgejo"}
@@ -139,7 +140,8 @@
             variants: >-
               {{ (variants | default({})) | combine({item.key: {
                 'monitoring': monitoring | combine({
-                  'textfile': {'wireguard': {'enabled': item.value}},
+                  'textfile': {'wireguard': {'enabled': item.value},
+                    'services': {'enabled': item.value}},
                   'blackbox': {'enabled': item.value,
                     'dns': {
                       'authoritative': {'enabled': item.value},

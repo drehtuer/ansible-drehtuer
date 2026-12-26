@@ -103,7 +103,7 @@ invoke test-alerts
 `tests/alerts.yml` checks Prometheus' alert rules with Prometheus' own `promtool`, before a host sees them:
 
 * `promtool check rules` on every rule file, and `promtool check config` on `prometheus.yml` with those rules in place. The role runs the same two as `validate:` when it deploys; here a mistake fails the pull request instead.
-* `promtool test rules` on `tests/alerts/*.test.yml`. *A valid rule can still never fire* - a misspelled metric name is enough - and nothing else notices. The unit tests feed a rule made-up metrics and check that it fires on the fault, only after its waiting time, and stays quiet otherwise. They cover the rules where that is easiest to get wrong: zones, certificates, updates, Spamhaus and backups.
+* `promtool test rules` on `tests/alerts/*.test.yml`. *A valid rule can still never fire* - a misspelled metric name is enough - and nothing else notices. The unit tests feed a rule made-up metrics and check that it fires on the fault, only after its waiting time, and stays quiet otherwise. They cover the rules where that is easiest to get wrong: zones, certificates, updates, Spamhaus, backups and stopped services.
 
 Everything is rendered twice, once with every optional part on and once off, because the test inventory has only one side of each: DNSSEC, for one, is off there. The test also fails if the two do not differ where they should.
 

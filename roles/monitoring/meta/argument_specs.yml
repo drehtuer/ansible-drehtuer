@@ -209,6 +209,34 @@ argument_specs:
                     description:
                       - Root-only file holding the key, so that the
                         collector script itself carries no secret.
+              services:
+                type: dict
+                required: true
+                description:
+                  - Whether the services node_exporter cannot see are
+                    running, namely Docker containers and units of a
+                    user's own systemd.
+                options:
+                  enabled:
+                    type: bool
+                    required: true
+                    description: Whether to run it.
+                  interval:
+                    type: str
+                    required: true
+                    description: How often it runs.
+                  containers:
+                    type: list
+                    elements: str
+                    required: true
+                    description: Containers that must be running.
+                  user_units:
+                    type: dict
+                    required: true
+                    description:
+                      - Unit name without `.service`, to the account
+                        whose systemd runs it. One that is not enabled
+                        is left out.
               updates:
                 type: dict
                 required: true
@@ -911,6 +939,20 @@ argument_specs:
                     description:
                       - Failed Dovecot authentications per minute,
                         averaged over fifteen minutes.
+                  down_for:
+                    type: str
+                    required: true
+                    description:
+                      - How long a service may be down before a
+                        warning. Longer than a restart takes.
+                  units:
+                    type: list
+                    elements: str
+                    required: true
+                    description:
+                      - System services that must be running, without
+                        `.service`. `*` stands for a part that changes,
+                        such as a version.
               clock:
                 type: dict
                 required: true

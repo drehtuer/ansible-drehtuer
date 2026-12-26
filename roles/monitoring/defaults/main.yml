@@ -128,6 +128,19 @@ monitoring:  # noqa: var-naming[no-role-prefix] - one dict per role
       # collector, so a release upgrade needs no edit here.
       oval_base_url: https://security-metadata.canonical.com/oval
       cache_dir: /var/cache/prometheus-textfile-updates
+    # Whether the services node_exporter cannot see are running: Docker
+    # containers, and units of a user's own systemd. The system's units
+    # need no collector, see alerts.services.units.
+    services:
+      enabled: false
+      interval: 1min
+      # Container names that must be running.
+      containers: []
+      # Unit name (without .service) to the account whose systemd runs
+      # it. One that is not enabled is not expected to run and is left
+      # out: roles/forgejo_runner sets a runner up before the repository
+      # it serves exists.
+      user_units: {}
   # Per-service exporters. Everything here binds loopback, is scraped
   # over loopback, and is opened in no firewall - the same stance as
   # the servers above.
@@ -408,6 +421,14 @@ monitoring:  # noqa: var-naming[no-role-prefix] - one dict per role
       # Failed Dovecot authentications per minute, averaged over a
       # quarter of an hour.
       auth_failures_per_minute: 30
+      # How long a service may be down before ServiceNotRunning warns.
+      # Longer than any restart, an upgrade's included.
+      down_for: 10m
+      # System services that must be running, without `.service`. `*`
+      # stands for a part that changes, such as a version. Not listed:
+      # Prometheus and Alertmanager, which cannot report themselves
+      # (the Watchdog does), and the exporters, which TargetDown covers.
+      units: []
     zones:
       # How long a delegated nameserver may disagree with this host
       # before it counts as a failed transfer rather than one still in

@@ -67,6 +67,18 @@ monitoring:
       interval: 1h
       oval_base_url: https://security-metadata.canonical.com/oval
       cache_dir: /var/cache/prometheus-textfile-updates
+    # The containers and runners that must be running. See the role
+    # defaults.
+    services:
+      enabled: true
+      interval: 1min
+      containers: >-
+        {{ ['artifact-keeper-web', 'fail2ban-ui', 'grafana']
+           + (monitoring_extra_containers | default([])) }}
+      # The runners of roles/forgejo_runner, without their secrets.
+      user_units: >-
+        {{ dict(forgejo_runner.runners | map(attribute='service')
+                | zip(forgejo_runner.runners | map(attribute='user'))) }}
   # Per-service exporters, all on loopback. Ports are the exporters'
   # own defaults; what is wired here is which ones this host runs and
   # the two secrets that come from elsewhere rather than being
@@ -240,6 +252,17 @@ monitoring:
     services:
       deferred_queue: 50
       auth_failures_per_minute: 30
+      down_for: 10m
+      # What must be running on every host. See the role defaults for
+      # what is left out and why.
+      units: >-
+        {{ ['artifact-keeper', 'containerd', 'cron', 'docker', 'dovecot',
+            'fail2ban', 'forgejo', 'nginx', 'notify_push', 'nsd', 'ntpsec',
+            'php*-fpm', 'postfix', 'postgresql@*', 'redis-server',
+            'rspamd', 'rsyslog', 'ssh', 'systemd-networkd',
+            'systemd-resolved', 'unattended-upgrades', 'unbound',
+            'wg-quick@*']
+           + (monitoring_extra_units | default([])) }}
     zones:
       propagation_for: 1h
     probes:

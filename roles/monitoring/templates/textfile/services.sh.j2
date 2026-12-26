@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+{{ ansible_managed | comment }}
+#
+# Whether the services node_exporter cannot see are running. Its systemd
+# collector covers the system's units; Docker's containers are not units,
+# and a unit of a user's own systemd is not in the system's list.
+#
+# A container that is gone counts as down, the same as a stopped one. One
+# that Docker keeps restarting does too: its status is `restarting`, not
+# `running`.
+set -euo pipefail
+
+OUT="{{ monitoring.node_exporter.textfile_dir }}/services.prom"
+TMP="$(mktemp "${OUT}.XXXXXX")"
+trap 'rm -f "$TMP"' EXIT
+
+emit() { printf '%s\n' "$*" >> "$TMP"; }
+
+# container <name>
+container() {
+  local status up=0
+  # The timeout is for a Docker daemon that hangs: its containers may
+  # run, but nothing can be said about them.
+  status="$(timeout 15 docker container inspect \
+    --format '{% raw %}{{.State.Status}}{% endraw %}' "$1" 2>/dev/null)" || status=""
+  if [ "${status}" = running ]; then up=1; fi
+  emit "service_up{kind=\"container\",name=\"$1\"} ${up}"
+}
+
+# user_unit <unit> <account>
+user_unit() {
+  local home uid up=0
+  home="$(getent passwd "$2" | cut -d: -f6)" || home=""
+  # Set up but not enabled is a service that is not wanted yet.
+  if [ ! -L "${home}/.config/systemd/user/default.target.wants/$1.service" ]; then
+    return 0
+  fi
+  uid="$(id -u "$2")"
+  # setpriv rather than `systemctl -M` or runuser, which open a login
+  # session, and so log one, on every run.
+  if timeout 15 setpriv --reuid "$2" --regid "$2" --init-groups \
+    env XDG_RUNTIME_DIR="/run/user/${uid}" \
+    systemctl --user is-active --quiet "$1.service" 2>/dev/null; then
+    up=1
+  fi
+  emit "service_up{kind=\"user_unit\",name=\"$1\"} ${up}"
+}
+
+emit "# HELP service_up Whether a service that is expected to run does."
+emit "# TYPE service_up gauge"
+
+{% for name in monitoring.textfile.services.containers %}
+container {{ name | quote }}
+{% endfor %}
+{% for unit, account in monitoring.textfile.services.user_units.items() %}
+user_unit {{ unit | quote }} {{ account | quote }}
+{% endfor %}
+
+chmod 0644 "$TMP"
+mv "$TMP" "$OUT"
+trap - EXIT

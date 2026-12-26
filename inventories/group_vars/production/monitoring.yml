@@ -11,3 +11,12 @@ monitoring_watchdog_ping_url: !vault |
           66343732383765393238373531643934643238333061333531343861656231323033396139306631
           33373966646365656237616432643838646536666633663139383934393938376264626434313237
           653264306566653733316364663639643666
+
+# Services only this host runs, on top of the lists in
+# group_vars/all/monitoring.yml. Apart from the `monitoring` dict for the
+# same reason as above.
+monitoring_extra_units:
+  # Watches the RAID. The lab hosts have none.
+  - mdmonitor
+monitoring_extra_containers:
+  - valheim

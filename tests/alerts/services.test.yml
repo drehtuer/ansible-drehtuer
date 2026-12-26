@@ -1,0 +1,128 @@
+# See zones.test.yml for why these ask for `ALERTS`. The units are those
+# of inventories/test: nginx and php*-fpm.
+rule_files:
+  - services.rules.yml
+evaluation_interval: 1m
+
+tests:
+  - name: A service is stopped, another keeps running
+    interval: 1m
+    input_series:
+      - series: up{job="node"}
+        values: 1x40
+      - series: node_systemd_unit_state{state="active",name="nginx.service"}
+        values: 1x10 0x30
+      - series: >-
+          node_systemd_unit_state{state="active",name="php8.5-fpm.service"}
+        values: 1x40
+      - series: node_textfile_mtime_seconds{file="/x/services.prom"}
+        values: 0+60x40
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 20m
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 22m
+        exp_samples:
+          - labels: >-
+              ALERTS{alertname="ServiceNotRunning",alertstate="firing",
+              severity="warning",kind="unit",name="nginx"}
+            value: 1
+
+  - name: Restarts do not alert, however many
+    interval: 1m
+    input_series:
+      - series: up{job="node"}
+        values: 1x60
+      - series: node_systemd_unit_state{state="active",name="nginx.service"}
+        values: 1x10 0x2 1x10 0x5 1x40
+      - series: >-
+          node_systemd_unit_state{state="active",name="php8.5-fpm.service"}
+        values: 1x60
+      - series: service_up{kind="container",name="grafana"}
+        values: 1x10 0x3 1x50
+      - series: node_textfile_mtime_seconds{file="/x/services.prom"}
+        values: 0+60x60
+    promql_expr_test:
+      - expr: count_over_time(ALERTS{alertstate="firing"}[60m])
+        eval_time: 60m
+        exp_samples: []
+
+  - name: A service systemd no longer knows, and a stopped container
+    interval: 1m
+    input_series:
+      - series: up{job="node"}
+        values: 1x40
+      - series: node_systemd_unit_state{state="active",name="nginx.service"}
+        values: 1x40
+      - series: service_up{kind="container",name="grafana"}
+        values: 0x40
+      - series: service_up{kind="user_unit",name="forgejo-runner"}
+        values: 1x40
+      - series: node_textfile_mtime_seconds{file="/x/services.prom"}
+        values: 0+60x40
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 15m
+        exp_samples:
+          - labels: >-
+              ALERTS{alertname="ServiceNotRunning",alertstate="firing",
+              severity="warning",kind="unit",name="php*-fpm"}
+            value: 1
+          - labels: >-
+              ALERTS{alertname="ServiceNotRunning",alertstate="firing",
+              severity="warning",kind="container",name="grafana"}
+            value: 1
+
+  - name: node_exporter is down, which says nothing about the services
+    interval: 1m
+    input_series:
+      - series: up{job="node"}
+        values: 0x40
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 40m
+        exp_samples: []
+
+  - name: The collector stops
+    interval: 1m
+    input_series:
+      - series: up{job="node"}
+        values: 1x40
+      - series: node_systemd_unit_state{state="active",name="nginx.service"}
+        values: 1x40
+      - series: >-
+          node_systemd_unit_state{state="active",name="php8.5-fpm.service"}
+        values: 1x40
+      - series: service_up{kind="container",name="grafana"}
+        values: 1x40
+      - series: node_textfile_mtime_seconds{file="/x/services.prom"}
+        values: 0x40
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 30m
+        exp_samples:
+          - labels: >-
+              ALERTS{alertname="ServicesCollectorStale",
+              alertstate="firing",severity="warning",
+              file="/x/services.prom"}
+            value: 1
+
+  - name: The collector never wrote anything
+    interval: 1m
+    input_series:
+      - series: up{job="node"}
+        values: 1x40
+      - series: node_systemd_unit_state{state="active",name="nginx.service"}
+        values: 1x40
+      - series: >-
+          node_systemd_unit_state{state="active",name="php8.5-fpm.service"}
+        values: 1x40
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 30m
+        exp_samples:
+          - labels: >-
+              ALERTS{alertname="ServicesCollectorStale",
+              alertstate="firing",severity="warning"}
+            value: 1
