@@ -7,9 +7,9 @@
 # example of what the role expects.
 fail2ban_ui:
   image: swissmakers/fail2ban-ui
-  tag: v1.6.2
+  tag: v1.7.0
   digest: >-
-    sha256:f667a3c56921229cdb527524cfcd7d652c7c063cef68864ec2b809a57d5c3f75
+    sha256:b8c9c527ddcc86e65f5c09456034d1e351694245bd5cda3f1a3812a285806d08
   compose_dir: /etc/fail2ban-ui
   config_dir: /opt/fail2ban-ui
   port: 8090
