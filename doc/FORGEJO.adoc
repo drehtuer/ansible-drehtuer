@@ -72,7 +72,7 @@ Forgejo runs no jobs itself. Runners fetch them, outbound, and a workflow picks 
 | Jobs that call the local model. Waits in the queue while the workstation is off.
 |===
 
-`roles/forgejo_runner` runs the ones on this host, listed in `forgejo_runner.runners`. Each has an account, a home, a secret and limits of its own. The requirements are in the `forgejo-runner` spec (`openspec/changes/add-forgejo-runners/` until that change is archived).
+`roles/forgejo_runner` runs the ones on this host, listed in `forgejo_runner.runners`. Each has an account, a home, a secret and limits of its own. A runner takes jobs only from its `scope`: the repositories of the owner, or for `molecule` a single one. Without a scope it would serve the whole instance, and any other account could switch Actions on in a repository or fork of its own and run its workflows here, with nobody approving them. The role refuses a runner without one. The requirements are in the `forgejo-runner` spec (`openspec/changes/add-forgejo-runners/` until that change is archived).
 
 [source, bash]
 ----
