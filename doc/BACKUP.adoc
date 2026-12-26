@@ -267,7 +267,7 @@ Rejected: Google Drive (15 GB) and OneDrive (5 GB), too small and reached throug
 
 === Setting up the storage box
 
-. In the Hetzner console enable *SSH support* for the box, and its *automatic snapshots*. The snapshots cannot be written to over SSH, so they are what is left if someone on `carcosa` deletes the repository.
+. In the Hetzner console enable *SSH support* for the box, and its *automatic snapshots*: daily at 23:00 UTC, with all 10 slots (see <<box-snapshots>>). The snapshots cannot be written to over SSH, so they are what is left if someone on `carcosa` deletes the repository.
 . Install the public half of `backup.offsite.private_key` on the box. It adds to the keys already there:
 +
 ----
@@ -275,6 +275,17 @@ echo '<public key>' | ssh -p 23 <user>@<host> install-ssh-key
 ----
 . Set `backup.offsite.enabled` to `true` in `inventories/group_vars/production/backup.yml`, and run `backup.yml` and `monitoring.yml`.
 . Start the first copy in the morning, so that it has the day: `systemctl start --no-block backup-offsite.service`.
+
+[#box-snapshots]
+=== The storage box's own snapshots
+
+*Daily at 23:00 UTC, 10 slots*, set in the Hetzner console and not by this repository. Once the slots are full, a new snapshot replaces the oldest, so they reach back about 10 days.
+
+* **Daily, not weekly or monthly.** They only have to outlast the time it takes to notice a deleted or damaged repository; the long history is restic's retention. `BackupOffsiteStale` fires 36 hours after the last good copy, and a failed weekly check fires `SystemdUnitFailed`. The check reads only a sample of the data, so damage outside it can go unnoticed for longer than 10 days. A longer reach would also cost space: whatever restic prunes stays on the box until the last snapshot holding it is gone.
+* **23:00 UTC, because Hetzner's schedule is in UTC and `carcosa` runs on Europe/Berlin.** That is 00:00 in winter and 01:00 in summer, always before the backup at 02:30 and long after the previous night's copy has normally finished. 01:00 UTC would be 03:00 in summer, in the middle of the backup or the copy.
+* **A full box does not drop snapshots to make room**; writes fail instead. `BackupOffsiteLarge` counts the repository only, so look at the box's total usage in the console now and then.
+
+They are under `/home/.zfs/snapshot/<name>/`, one read-only folder each. To recover the repository, copy it out of there. The console's restore function rolls the whole box back and permanently deletes every newer snapshot. See https://docs.hetzner.com/de/storage/storage-box/snapshots/[Hetzner's documentation].
 
 === `nyarlathotep` as a third copy — considered, not chosen
 
@@ -398,6 +409,6 @@ Compared between the two guests, and identical: Nextcloud's `instanceid`, `secre
 [#not-covered]
 == What this deliberately does not cover
 
-* **Compromise with propagation.** An attacker on `carcosa` holds the key to `celaeno` and can delete the repository there, as the local one. What limits it is the box's automatic snapshots, which that key cannot write to; whether it could still remove them, Hetzner's documentation does not say. A deletion of Nextcloud's data also propagates to every sync client by design.
+* **Compromise with propagation.** An attacker on `carcosa` holds the key to `celaeno` and can delete the repository there, as the local one. What limits it is <<box-snapshots,the box's automatic snapshots>>, whose folders are read-only; whether that key could remove a snapshot some other way, Hetzner's documentation does not say. A deletion of Nextcloud's data also propagates to every sync client by design.
 * **The loss of the Hetzner account**, which holds the server and the box.
 * **No restore at `carcosa`'s size has been performed.** The order is <<rehearsal,rehearsed on the lab>> with little data.

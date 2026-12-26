@@ -4,7 +4,7 @@
 
 - [x] 1.1 Choose the off-site target and record it in `design.md` and `doc/BACKUP.adoc`
 - [x] 1.2 Generate the key and the repository password, vault-encrypted
-- [ ] 1.3 `invoke keepass-sync --apply`, so both are also in KeePass
+- [x] 1.3 `invoke keepass-sync --apply`, so both are also in KeePass
 
 ## 2. Implement
 
@@ -22,7 +22,7 @@
 
 ## 4. Production
 
-- [ ] 4.1 Enable automatic snapshots on `celaeno` and install the public key there
+- [x] 4.1 Enable automatic snapshots on `celaeno` and install the public key there
 - [ ] 4.2 Set `backup.offsite.enabled: true` for production; deploy `backup.yml`, then `monitoring.yml`
 - [ ] 4.3 Start the first copy in the morning; confirm it completes and that the next scheduled run copies on its own
 - [ ] 4.4 Restore a DKIM key from `celaeno` to a scratch directory and compare it with the live one
