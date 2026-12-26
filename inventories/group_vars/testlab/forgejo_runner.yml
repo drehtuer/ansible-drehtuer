@@ -16,7 +16,7 @@ forgejo_runner:
     image: ghcr.io/drehtuer/ansible
     tag: latest
     digest: >-
-      sha256:43dae706258a07bcc4320d602bad651ca26e1a9f49d15117433acd52ad1fb9ac
+      sha256:70373a5f9c612935e54279496cd10bdece5b6e72fd9fe097284099ed2d680afc
   package_cache:
     url: "https://{{ artifact_keeper.subdomain }}.{{ domain }}"
   runners:
