@@ -74,7 +74,7 @@ The worker's application lives in its own repository, `agent-worker`, because th
   - The `agent-attach` account and key in the users inventory.
   - `.github/renovate.json5`: the cloud image, the application release, Claude Code and `claude-agent-sdk`.
 - **Depends on** the live Forgejo. It does not need the runner: only the CI of the agent's pull requests does (`move-ci-to-forgejo`).
-- **Affects `move-ci-to-forgejo`,** which plans agent tasks as workflows and lets `agent` push `agent/*` branches in the repository itself. For the agent on `carcosa`, this change replaces both. See `design.md`, "The agent works from a fork".
+- **Needs `move-ci-to-forgejo` task 3.1:** the runners must serve only the owner's repositories before the account `agent` exists. See `design.md`, "The agent works from a fork".
 - **Outside this repository:**
   - The new `agent-worker` repository. It needs a first release before the role can deploy.
   - In ansible-forgejo: the account `agent` with read access to each listed repository, its forks, its token, and the webhook per repository.

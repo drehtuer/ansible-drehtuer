@@ -14,62 +14,52 @@ The repository's checks SHALL be workflows in `.forgejo/workflows/`, run by the 
 - **WHEN** a workflow uses `runs-on: llm-local` and the label is not declared
 - **THEN** `invoke lint-workflows` fails on the unknown label
 
-### Requirement: Agents push only agent branches
-The Forgejo bot account `agent` SHALL be able to push only branches matching `agent/*`, SHALL NOT be able to merge into `main` or push tags, and SHALL hold no Actions secret of this repository.
+### Requirement: Agents work from a fork
+The Forgejo bot account `agent` SHALL have read access only, and SHALL propose changes as pull requests from its own fork. No account but the owner, `renovate` and `pages` SHALL have write access to this repository.
 
-#### Scenario: Agent pushes to main
-- **WHEN** `agent` pushes a commit to `main`
+#### Scenario: Agent pushes to the repository
+- **WHEN** `agent` pushes a commit to any branch or tag of this repository
 - **THEN** Forgejo rejects the push
 
-#### Scenario: Agent creates another branch
-- **WHEN** `agent` pushes a new branch `fix/x` that adds `.forgejo/workflows/x.yml`
-- **THEN** Forgejo rejects the push, because a catch-all protection rule lets only the owner push branches that no other rule names, and no workflow run starts
+#### Scenario: Another account with write access
+- **WHEN** ansible-forgejo runs and finds an account with write access that it does not list
+- **THEN** the run fails and names the account
 
-### Requirement: Gate files are protected from agent pushes
-A push to an `agent/*` branch that adds, changes or deletes `.forgejo/workflows/**`, `.github/**`, `.yamllint`, `.ansible-lint`, `ruff.toml`, `pyproject.toml`, `.gitleaks.toml` or `.pre-commit-config.yaml` SHALL be rejected by Forgejo's protected file patterns, so a changed workflow never runs.
+### Requirement: Code from a fork runs only after approval
+A workflow run for a pull request from a fork SHALL start only after the owner has approved it, and every later push SHALL need a new approval. The owner SHALL approve with "Approve once", never with "Approve always".
 
-#### Scenario: Agent adds a workflow
-- **WHEN** `agent` pushes a branch that adds `.forgejo/workflows/exfil.yml`
-- **THEN** the push is rejected and no workflow run starts
+#### Scenario: Agent changes a workflow
+- **WHEN** `agent` opens a pull request from its fork that adds `.forgejo/workflows/exfil.yml`
+- **THEN** no run starts before the owner approves it, and an approved run gets no secret and cannot push
 
-### Requirement: Gate-integrity check
-A required check SHALL fail any pull request from an `agent/*` branch that changes the protected gate files or the code the checks run (`tasks.py`, `.githooks/**`, `tests/**`), so such a change reaches `main` only after the owner has read it and overridden the check. Pull requests from other branches (the owner's, Renovate's) SHALL pass it, since the owner reviews and merges them anyway.
+#### Scenario: Push after the approval
+- **WHEN** `agent` pushes again after the owner chose "Approve once"
+- **THEN** the new run waits for approval again
 
-#### Scenario: Agent loosens a check in tasks.py
-- **WHEN** a pull request from an `agent/*` branch changes `tasks.py`
-- **THEN** the gate-integrity check fails and the pull request needs the owner's override to merge
-
-#### Scenario: Renovate bumps a workflow pin
-- **WHEN** a pull request from a `renovate/*` branch changes an action's pin in `.forgejo/workflows/`
-- **THEN** the gate-integrity check passes and the pull request merges on the usual checks
-
-### Requirement: Gate-integrity override only on otherwise green pull requests
-The owner SHALL override a failing gate-integrity check only when every other required check on the pull request has passed, because Forgejo's admin merge waives all required checks on that pull request, not the gate-integrity check alone.
-
-#### Scenario: Gate file changed and a test failing
-- **WHEN** an `agent/*` pull request changes `tasks.py` and its test check fails
-- **THEN** the owner does not override, and the pull request waits until the test check passes
-
-### Requirement: Jobs holding a secret run only code from main
-A job given any Actions secret SHALL run only on a push to `main`, on a schedule, or on a manual dispatch whose job condition is `github.ref == 'refs/heads/main'`, never on a pull request, a tag or another branch, because workflows run repository code (`tasks.py`, hooks, scripts) that a branch can change without touching a workflow file.
-
-#### Scenario: Sonar on a pull request
-- **WHEN** a pull request is opened
-- **THEN** no job that references `SONAR_TOKEN` runs for it
-
-#### Scenario: Manual dispatch on a branch
-- **WHEN** the Sonar workflow is dispatched by hand for a branch other than `main`
-- **THEN** its job is skipped and the token is not used
-
-### Requirement: Valuable secrets stay out of this repository
-This repository SHALL hold no Actions secret except `SONAR_TOKEN`, which can only upload an analysis. The Claude token, Renovate's tokens, the `pages` token, the GitHub mirror and release tokens and every write token for Artifact Keeper SHALL live in ansible-forgejo or in Forgejo's mirror settings.
+### Requirement: This repository holds no secret
+This repository SHALL hold no Actions secret, and no workflow in it SHALL use one, because code in a pull request job can start a workflow of its own with the automatic job token. The automatic job token is not a secret in this sense.
 
 #### Scenario: Listing the repository's secrets
 - **WHEN** the repository's Actions secrets are listed on Forgejo
-- **THEN** `SONAR_TOKEN` is the only entry
+- **THEN** the list is empty
+
+#### Scenario: A workflow names a secret
+- **WHEN** a workflow in `.forgejo/workflows/` uses `secrets.SONAR_TOKEN`
+- **THEN** `invoke lint-security` fails
+
+#### Scenario: Job starts its own workflow
+- **WHEN** code in a pull request job pushes a workflow to `renovate/x` and dispatches it
+- **THEN** that run finds no secret
+
+### Requirement: Secrets live in ansible-forgejo
+The Claude token, `SONAR_TOKEN`, Renovate's tokens, the `pages` token, the GitHub mirror and release tokens and every write token for Artifact Keeper SHALL live in ansible-forgejo or in Forgejo's mirror settings.
+
+#### Scenario: Sonar scan
+- **WHEN** `main` is scanned
+- **THEN** the job runs in ansible-forgejo, and no job of this repository sees `SONAR_TOKEN`
 
 ### Requirement: Merging requires the checks and the owner
-`main` SHALL be protected on Forgejo so that a merge requires the lint, test, security, pull request security and gate-integrity checks to pass, and only the owner can merge. The one exception is the owner's override of a failing gate-integrity check, under the condition "Gate-integrity override only on otherwise green pull requests" states. Tags SHALL be protected so that only the owner creates them.
+`main` SHALL be protected on Forgejo so that a merge requires the lint, test, security and pull request security checks to pass, and only the owner can push or merge. The owner SHALL override a failing check only when every other required check has passed, because Forgejo's admin merge waives all of them. Tags SHALL be protected so that only the owner creates them.
 
 #### Scenario: Failing check
 - **WHEN** a pull request has a failing required check and is not being overridden by the owner
@@ -77,6 +67,12 @@ This repository SHALL hold no Actions secret except `SONAR_TOKEN`, which can onl
 
 ### Requirement: Pull requests get a Claude review
 Every pull request that is not a draft SHALL get one review from the Claude review in ansible-forgejo, which reads the diff from git, runs Claude's commands sandboxed with the environment scrubbed, and posts its findings as one pull request review. The review SHALL run from ansible-forgejo's own workflow, never from a workflow on the pull request's ref.
+
+The review SHALL begin with the gate files the pull request changes: the workflows, the code the checks run and the linters' configuration.
+
+#### Scenario: Agent loosens a check in tasks.py
+- **WHEN** a pull request from a fork changes `tasks.py`
+- **THEN** the review names the file at the top, whether or not the owner has approved a workflow run
 
 #### Scenario: Pull request changes the review prompt
 - **WHEN** a pull request edits text that looks like review instructions
@@ -90,10 +86,14 @@ A workflow in ansible-forgejo SHALL check out this repository's `main`, run `inv
 - **THEN** within 15 minutes the `gh-pages` branch on Forgejo and on GitHub gains a commit with the rendered page, and the GitHub Pages site shows it
 
 ### Requirement: No protection rule trusts the job token
-No branch or tag protection rule SHALL allow a write by Forgejo's automatic job token. A pull request job from a branch of this repository may hold that token with write access, so whatever it is allowed to write, an agent branch's code can write. The token is not an Actions secret under "Jobs holding a secret run only code from main", and a pull request job may use it, for instance to post review comments.
+No branch or tag protection rule SHALL allow a write by Forgejo's automatic job token. A job on a branch of this repository holds that token with write access, and it can write to `renovate/*`, which has no rule. Every other branch and every tag SHALL be covered by a rule.
 
-#### Scenario: Agent branch code pushes gh-pages
-- **WHEN** code run by a pull request job from an `agent/*` branch pushes to `gh-pages` with the job's token
+#### Scenario: Pull request code pushes gh-pages
+- **WHEN** code run by a pull request job from a branch of this repository pushes to `gh-pages` with the job's token
+- **THEN** Forgejo rejects the push
+
+#### Scenario: Pull request code creates a branch
+- **WHEN** the same code pushes a new branch `fix/x`
 - **THEN** Forgejo rejects the push
 
 ## MODIFIED Requirements
@@ -117,7 +117,7 @@ The same checks, the security checks of `lint-security` included, SHALL run thro
 - **THEN** `.githooks/pre-commit` is included and every `*.sh.j2` is skipped
 
 ### Requirement: Static analysis by SonarQube Cloud
-`.forgejo/workflows/sonar.yml` SHALL scan `main` on every push with SonarQube Cloud, configured by `sonar-project.properties`, and SHALL wait for the quality gate so a rejected report or a failed gate fails the check. Coverage SHALL be excluded, since no test layer produces a report. Pull requests are not scanned by Sonar; the pull request security checks cover them.
+A workflow in ansible-forgejo SHALL scan this repository's `main` with SonarQube Cloud within 15 minutes of a change, configured by `sonar-project.properties`, and SHALL wait for the quality gate so a rejected report or a failed gate fails the run. Coverage SHALL be excluded, since no test layer produces a report. Pull requests are not scanned by Sonar; the pull request security checks cover them.
 
 #### Scenario: Pull request from a fork
 - **WHEN** a pull request comes from a fork
@@ -129,7 +129,7 @@ The same checks, the security checks of `lint-security` included, SHALL run thro
 
 #### Scenario: Merge to main
 - **WHEN** a pull request is merged to `main`
-- **THEN** the scan runs on `main` and fails the check if the quality gate fails
+- **THEN** the scan runs on `main` and fails if the quality gate fails
 
 ### Requirement: Secret scanning of the whole history
 `.forgejo/workflows/security.yml` SHALL run `gitleaks git --redact` over a full-depth checkout on pushes to `main`, pull requests, weekly and on demand. Exceptions SHALL live in `.gitleaks.toml` as exact values with their reasons, never as paths or disabled rules.
