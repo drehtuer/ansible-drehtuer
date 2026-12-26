@@ -84,3 +84,6 @@ monitoring_collectors:
   - name: updates
     enabled: "{{ monitoring.textfile.updates.enabled }}"
     interval: "{{ monitoring.textfile.updates.interval }}"
+  - name: services
+    enabled: "{{ monitoring.textfile.services.enabled }}"
+    interval: "{{ monitoring.textfile.services.interval }}"

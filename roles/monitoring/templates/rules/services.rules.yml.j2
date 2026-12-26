@@ -166,3 +166,63 @@ groups:
             with dovecot_auth_success_total before reading it as an
             attack: a broken client retries just as fast.
 {% endraw %}
+{% for unit in s.units %}
+
+      # `absent` rather than `== 0`: a unit that was disabled as well as
+      # stopped, or whose package is gone, has no series at all. Only
+      # while node_exporter answers, or its own outage would report
+      # every service as down.
+      - alert: ServiceNotRunning
+        expr: >-
+          absent(node_systemd_unit_state{state="active",
+          name=~"{{ unit | replace('*', '.*') }}[.]service"} == 1)
+          and on() up{job="node"} == 1
+        for: {{ s.down_for }}
+        labels:
+          severity: warning
+          kind: unit
+          name: "{{ unit }}"
+{% raw %}        annotations:
+          summary: "{{ $labels.name }} is not running"
+          description: >-
+{% endraw %}
+            It has been down for {{ s.down_for }}, longer than a restart
+            takes. Check `systemctl status '{{ unit }}.service'` and its
+            journal.
+{% endfor %}
+{% if monitoring.textfile.services.enabled %}
+
+      # The same for what node_exporter cannot see, from the services
+      # collector.
+      - alert: ServiceNotRunning
+        expr: service_up == 0
+        for: {{ s.down_for }}
+        labels:
+          severity: warning
+{% raw %}        annotations:
+          summary: "{{ $labels.name }} is not running"
+          description: >-
+            The {{ $labels.kind }} {{ $labels.name }} has been down for
+            longer than a restart takes. Check `docker ps -a`, or for a
+            user_unit the journal of its account.
+{% endraw %}
+
+      # node_exporter serves the collector's file whatever its age, so
+      # without this a stopped collector would go on reporting that
+      # everything runs.
+      - alert: ServicesCollectorStale
+        expr: >-
+          time() - node_textfile_mtime_seconds{file=~".*/services[.]prom"}
+          > 600
+          or absent(node_textfile_mtime_seconds{file=~".*/services[.]prom"})
+          and on() up{job="node"} == 1
+        for: 10m
+        labels:
+          severity: warning
+{% raw %}        annotations:
+          summary: The services collector has stopped updating
+          description: >-
+            Containers and runners are not being watched. Check
+            prometheus-textfile-services.timer and its journal.
+{% endraw %}
+{% endif %}
