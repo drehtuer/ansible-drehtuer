@@ -61,7 +61,7 @@ The molecule scenarios use the Docker driver with systemd-enabled, privileged co
 **What the privilege costs.** A privileged container is a much weaker wall between the job and the account that runs it. Assume a hostile job gets out and becomes that account. It then has:
 
 - *The runner's registration.* A runner tells Forgejo its labels itself, so whoever holds the registration can also claim `build` and `claude`. Measured: a registration made for `molecule` declared other labels and was given a job for one of them. Limited to one repository (`--scope <owner>/<repo>`), it got that repository's job, while the same job in another repository stayed queued. So the molecule runner is always registered for single repositories, never for the whole instance. Otherwise it could take ansible-forgejo's jobs, which hold the Claude token.
-- *This repository's jobs,* even so: it could report a check as passed that never ran. Nothing prevents that. It is accepted, because `main` is merged by the owner after reading the change, and the token can only upload an analysis.
+- *This repository's jobs,* even so: it could report a check as passed that never ran. Nothing prevents that. It is accepted, because `main` is merged by the owner after reading the change, and this repository holds no secret to take.
 - *The kernel's interface to root in a user namespace,* which is a larger target than an unprivileged container's. This is the reason for not giving the privilege to the first runner.
 
 It does not have the first runner's account, its registration, its images or its cache.
