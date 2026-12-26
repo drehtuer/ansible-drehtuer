@@ -1,0 +1,546 @@
+{#
+  The storage off this host that holds the copy of the backup. Deployed
+  only where backup.offsite.enabled is on.
+
+  Everything here is written by /usr/local/bin/backup-offsite and
+  backup-run when they finish, so it changes once a night. The space on
+  the storage is also written before a copy and after a failed one.
+
+  The bars are gated on the success timestamp: the metrics keep their
+  value until the next run, and ungated each would be drawn all day.
+
+  Status colours mean state only, and only where an alert or a full
+  disk stands behind them; plain figures are blue.
+
+  The datasource uid is templated so it cannot drift from the
+  provisioned datasource.
+#}
+{% set ds = '{"type": "prometheus", "uid": "' ~ monitoring.grafana.datasource_uid ~ '"}' %}
+{
+  "uid": "backup-offsite",
+  "title": "Backup storage {{ backup.offsite.name }}",
+  "tags": ["ansible"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "5m",
+  "time": {"from": "now-30d", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Copy",
+      "description": "The backup-offsite unit right now. It is started by each successful backup and is idle the rest of the day. After a failure, see journalctl -u backup-offsite.service.",
+      "datasource": {{ ds }},
+      "gridPos": {"h": 5, "w": 4, "x": 0, "y": 0},
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {"text": "idle", "color": "green", "index": 0},
+                "1": {"text": "running", "color": "blue", "index": 1},
+                "2": {"text": "failed", "color": "red", "index": 2}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {{ ds }},
+          "expr": "(node_systemd_unit_state{name=\"backup-offsite.service\",state=\"failed\"} == 1) * 2 or (node_systemd_unit_state{name=\"backup-offsite.service\",state=\"activating\"} == 1) or (node_systemd_unit_state{name=\"backup-offsite.service\",state=\"inactive\"} == 1) * 0",
+          "legendFormat": "copy",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Last copy",
+      "description": "Time since the last copy that succeeded. BackupOffsiteStale alerts at the amber threshold.",
+      "datasource": {{ ds }},
+      "gridPos": {"h": 5, "w": 4, "x": 4, "y": 0},
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "mappings": [
+            {"type": "value", "options": {"-1": {"text": "never", "color": "orange", "index": 0}}}
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{"color": "green", "value": null}, {"color": "orange", "value": {{ monitoring.alerts.backup.stale_hours * 3600 }}}]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {{ ds }},
+          "expr": "max(time() - backup_offsite_last_success_timestamp_seconds) or vector(-1)",
+          "legendFormat": "last copy",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Last verified",
+      "description": "Time since restic check last passed on the off-site repository, which runs weekly. BackupOffsiteUnverified alerts at the amber threshold. Reads never until the first check has passed.",
+      "datasource": {{ ds }},
+      "gridPos": {"h": 5, "w": 4, "x": 8, "y": 0},
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "mappings": [
+            {"type": "value", "options": {"-1": {"text": "never", "color": "orange", "index": 0}}}
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{"color": "green", "value": null}, {"color": "orange", "value": {{ monitoring.alerts.backup.unverified_days * 86400 }}}]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {{ ds }},
+          "expr": "max(time() - backup_offsite_check_last_success_timestamp_seconds) or vector(-1)",
+          "legendFormat": "last verified",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Snapshots",
+      "description": "Restic snapshots that can be restored from {{ backup.offsite.name }}, all of them listed below. The storage box's own snapshots are not included.",
+      "datasource": {{ ds }},
+      "gridPos": {"h": 5, "w": 4, "x": 12, "y": 0},
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {"unit": "short", "color": {"mode": "fixed", "fixedColor": "blue"}},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {{ ds }},
+          "expr": "backup_offsite_snapshots",
+          "legendFormat": "snapshots",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Space used",
+      "description": "Share of {{ backup.offsite.name }} that is no longer free. Measured before and after every copy, also a failed one.",
+      "datasource": {{ ds }},
+      "gridPos": {"h": 5, "w": 4, "x": 16, "y": 0},
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 0.8}, {"color": "red", "value": 0.9}]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {{ ds }},
+          "expr": "1 - backup_offsite_storage_free_bytes / backup_offsite_storage_size_bytes",
+          "legendFormat": "used",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Space free",
+      "description": "What is left on {{ backup.offsite.name }}. A full box makes the copies fail.",
+      "datasource": {{ ds }},
+      "gridPos": {"h": 5, "w": 4, "x": 20, "y": 0},
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {"unit": "bytes", "decimals": 1, "color": {"mode": "fixed", "fixedColor": "blue"}},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {{ ds }},
+          "expr": "backup_offsite_storage_free_bytes",
+          "legendFormat": "free",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Disk usage",
+      "description": "Everything on {{ backup.offsite.name }} against its size, and the restic repository alone. A gap between the two that keeps growing is data outside the repository.",
+      "datasource": {{ ds }},
+      "gridPos": {"h": 9, "w": 16, "x": 0, "y": 5},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {"drawStyle": "line", "lineInterpolation": "stepAfter", "lineWidth": 2, "fillOpacity": 0}
+        },
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "size"},
+            "properties": [
+              {"id": "color", "value": {"mode": "fixed", "fixedColor": "text"}}
+            ]
+          },
+          {
+            "matcher": {"id": "byName", "options": "used"},
+            "properties": [
+              {"id": "color", "value": {"mode": "fixed", "fixedColor": "blue"}}
+            ]
+          },
+          {
+            "matcher": {"id": "byName", "options": "repository"},
+            "properties": [
+              {"id": "color", "value": {"mode": "fixed", "fixedColor": "orange"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {"displayMode": "list", "placement": "bottom", "showLegend": true},
+        "tooltip": {"mode": "multi", "sort": "none"}
+      },
+      "targets": [
+        {"refId": "A", "datasource": {{ ds }}, "expr": "backup_offsite_storage_size_bytes", "legendFormat": "size"},
+        {"refId": "B", "datasource": {{ ds }}, "expr": "backup_offsite_storage_used_bytes", "legendFormat": "used"},
+        {"refId": "C", "datasource": {{ ds }}, "expr": "backup_offsite_repository_bytes", "legendFormat": "repository"}
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Snapshots over time",
+      "description": "It grows until the retention is filled, then levels off. A sudden drop is snapshots being deleted.",
+      "datasource": {{ ds }},
+      "gridPos": {"h": 9, "w": 8, "x": 16, "y": 5},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "custom": {"drawStyle": "line", "lineInterpolation": "stepAfter", "lineWidth": 2, "fillOpacity": 0}
+        },
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "snapshots"},
+            "properties": [
+              {"id": "color", "value": {"mode": "fixed", "fixedColor": "blue"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {"displayMode": "list", "placement": "bottom", "showLegend": false},
+        "tooltip": {"mode": "multi", "sort": "none"}
+      },
+      "targets": [{"refId": "A", "datasource": {{ ds }}, "expr": "backup_offsite_snapshots", "legendFormat": "snapshots"}]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Change of the repository per copy",
+      "description": "What each copy added, and below zero what the retention then removed. One bar per run, drawn within 3 hours after it finished (later on a long range). Only successful runs report.",
+      "datasource": {{ ds }},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 14},
+      "fieldConfig": {
+        "defaults": {"unit": "bytes", "custom": {"drawStyle": "bars", "lineWidth": 1, "fillOpacity": 100, "barWidthFactor": 1}},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "added"},
+            "properties": [
+              {"id": "color", "value": {"mode": "fixed", "fixedColor": "blue"}}
+            ]
+          },
+          {
+            "matcher": {"id": "byName", "options": "removed"},
+            "properties": [
+              {"id": "color", "value": {"mode": "fixed", "fixedColor": "orange"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {"displayMode": "list", "placement": "bottom", "showLegend": true},
+        "tooltip": {"mode": "multi", "sort": "none"}
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {{ ds }},
+          "expr": "backup_offsite_added_bytes and on (instance) (time() - backup_offsite_last_success_timestamp_seconds < $__interval_ms / 1000)",
+          "legendFormat": "added",
+          "interval": "3h"
+        },
+        {
+          "refId": "B",
+          "datasource": {{ ds }},
+          "expr": "-backup_offsite_removed_bytes and on (instance) (time() - backup_offsite_last_success_timestamp_seconds < $__interval_ms / 1000)",
+          "legendFormat": "removed",
+          "interval": "3h"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Duration of the copy",
+      "description": "Copying to {{ backup.offsite.name }} and applying the retention there. One bar per run, drawn within 3 hours after it finished (later on a long range). Only successful runs report.",
+      "datasource": {{ ds }},
+      "gridPos": {"h": 8, "w": 6, "x": 12, "y": 14},
+      "fieldConfig": {
+        "defaults": {"unit": "s", "min": 0, "custom": {"drawStyle": "bars", "lineWidth": 1, "fillOpacity": 100, "barWidthFactor": 1}},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "copy"},
+            "properties": [
+              {"id": "color", "value": {"mode": "fixed", "fixedColor": "blue"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {"displayMode": "list", "placement": "bottom", "showLegend": false},
+        "tooltip": {"mode": "multi", "sort": "none"}
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {{ ds }},
+          "expr": "backup_offsite_duration_seconds and on (instance) (time() - backup_offsite_last_success_timestamp_seconds < $__interval_ms / 1000)",
+          "legendFormat": "copy",
+          "interval": "3h"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Duration of the local backup",
+      "description": "Database dumps, snapshot and retention on this host, before the copy starts. One bar per run, drawn within 3 hours after it finished (later on a long range). Only successful runs report.",
+      "datasource": {{ ds }},
+      "gridPos": {"h": 8, "w": 6, "x": 18, "y": 14},
+      "fieldConfig": {
+        "defaults": {"unit": "s", "min": 0, "custom": {"drawStyle": "bars", "lineWidth": 1, "fillOpacity": 100, "barWidthFactor": 1}},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "backup"},
+            "properties": [
+              {"id": "color", "value": {"mode": "fixed", "fixedColor": "blue"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {"displayMode": "list", "placement": "bottom", "showLegend": false},
+        "tooltip": {"mode": "multi", "sort": "none"}
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {{ ds }},
+          "expr": "backup_duration_seconds and on (instance) (time() - backup_last_success_timestamp_seconds < $__interval_ms / 1000)",
+          "legendFormat": "backup",
+          "interval": "3h"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Snapshots on {{ backup.offsite.name }}",
+      "description": "Every snapshot that can be restored, newest first. Size is what a restore would write. Added is the compressed data that backup had to store because no earlier snapshot held it. Duration is restic's part of the backup on this host, without the dumps and the copy.",
+      "datasource": {{ ds }},
+      "gridPos": {"h": 12, "w": 24, "x": 0, "y": 22},
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {"show": false, "reducer": ["sum"], "fields": ""}
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {"align": "auto", "cellOptions": {"type": "auto"}}
+        },
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "taken"},
+            "properties": [{"id": "unit", "value": "dateTimeAsLocal"}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "size"},
+            "properties": [{"id": "unit", "value": "bytes"}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "added"},
+            "properties": [{"id": "unit", "value": "bytes"}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "new files"},
+            "properties": [{"id": "unit", "value": "short"}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "changed files"},
+            "properties": [{"id": "unit", "value": "short"}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "duration"},
+            "properties": [{"id": "unit", "value": "s"}]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {{ ds }},
+          "expr": "max by (snapshot) (backup_offsite_snapshot_timestamp_seconds) * 1000",
+          "legendFormat": "",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {{ ds }},
+          "expr": "max by (snapshot) (backup_offsite_snapshot_size_bytes)",
+          "legendFormat": "",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "datasource": {{ ds }},
+          "expr": "max by (snapshot) (backup_offsite_snapshot_added_bytes)",
+          "legendFormat": "",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "datasource": {{ ds }},
+          "expr": "max by (snapshot) (backup_offsite_snapshot_files_new)",
+          "legendFormat": "",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "E",
+          "datasource": {{ ds }},
+          "expr": "max by (snapshot) (backup_offsite_snapshot_files_changed)",
+          "legendFormat": "",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "F",
+          "datasource": {{ ds }},
+          "expr": "max by (snapshot) (backup_offsite_snapshot_duration_seconds)",
+          "legendFormat": "",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {"id": "merge", "options": {}},
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {"Time": true},
+            "indexByName": {"Value #A": 0, "snapshot": 1, "Value #B": 2, "Value #C": 3, "Value #D": 4, "Value #E": 5, "Value #F": 6},
+            "renameByName": {
+              "Value #A": "taken",
+              "Value #B": "size",
+              "Value #C": "added",
+              "Value #D": "new files",
+              "Value #E": "changed files",
+              "Value #F": "duration"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [{"field": "taken", "desc": true}]
+          }
+        }
+      ]
+    }
+  ]
+}

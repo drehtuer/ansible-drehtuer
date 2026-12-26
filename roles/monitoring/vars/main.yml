@@ -87,3 +87,11 @@ monitoring_collectors:
   - name: services
     enabled: "{{ monitoring.textfile.services.enabled }}"
     interval: "{{ monitoring.textfile.services.interval }}"
+
+# Whether this host writes the metrics the backup dashboard draws.
+# roles/backup's variables, which a host without that role lacks.
+monitoring_offsite_metrics: >-
+  {{ ((backup | default({})).offsite | default({})).enabled
+     | default(false)
+     and ((backup | default({})).metrics | default({})).enabled
+     | default(false) }}
