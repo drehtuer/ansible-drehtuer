@@ -110,12 +110,15 @@ container:
   options: --user root
 steps:
   - run: |
-      mkdir -p /run/podman
+      mkdir -p /run/podman /var/lib/containers
+      mount -t tmpfs -o size=3g,mode=0700 tmpfs /var/lib/containers
       podman system service --time=0 unix:///run/podman/podman.sock &
       export DOCKER_HOST=unix:///run/podman/podman.sock
 ----
 
 `.forgejo/workflows/test.yml` does this for the scenarios of this repository, and keeps the engine for the job's later steps.
+
+The `mount` puts the images and containers of the job in memory, because the host's hard disks are too slow for them. It counts against the runner's memory limit. A scenario that needs more than 3 GB fails with "No space left on device": raise `size`, and the runner's `memory_max` with it.
 
 === Looking after them
 
