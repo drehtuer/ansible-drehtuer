@@ -2,8 +2,9 @@
 # Prepares what a git worktree lacks inside the Dev Container: the
 # vault password and the git folder, which both lie in the main
 # checkout. devcontainer.json cannot name that one, so this script puts
-# three entries into a folder it can name, ~/.devcontainer-ansible/<name
-# of the checkout>/, and devcontainer.json mounts them:
+# three entries into a folder it can name, ~/.devcontainer-ansible/
+# followed by the checkout's whole path, so that no two checkouts share
+# one, and devcontainer.json mounts them:
 #
 # - vault       link to vault/ of the main checkout, for secret.txt,
 #               which git ignores and a worktree therefore never has.
@@ -23,7 +24,7 @@ set -euo pipefail
 git_target=/home/builder/git-common
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-dir="${HOME}/.devcontainer-ansible/$(basename "${repo}")"
+dir="${HOME}/.devcontainer-ansible${repo}"
 
 git_common="$(git -C "${repo}" rev-parse \
   --path-format=absolute --git-common-dir)"

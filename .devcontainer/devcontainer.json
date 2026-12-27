@@ -104,9 +104,9 @@
     // worktree-dirs.sh, which says how. Writable: changing the vault
     // password (doc/RUNBOOK.adoc) swaps the file in here, and git
     // writes to its folder.
-    "source=${localEnv:HOME}/.devcontainer-ansible/${localWorkspaceFolderBasename}/vault,target=${localWorkspaceFolder}/vault,type=bind",
-    "source=${localEnv:HOME}/.devcontainer-ansible/${localWorkspaceFolderBasename}/git-common,target=/home/builder/git-common,type=bind",
-    "source=${localEnv:HOME}/.devcontainer-ansible/${localWorkspaceFolderBasename}/git,target=${localWorkspaceFolder}/.git,type=bind",
+    "source=${localEnv:HOME}/.devcontainer-ansible${localWorkspaceFolder}/vault,target=${localWorkspaceFolder}/vault,type=bind",
+    "source=${localEnv:HOME}/.devcontainer-ansible${localWorkspaceFolder}/git-common,target=/home/builder/git-common,type=bind",
+    "source=${localEnv:HOME}/.devcontainer-ansible${localWorkspaceFolder}/git,target=${localWorkspaceFolder}/.git,type=bind",
     // The host's docker socket, so molecule's docker driver can talk to
     // the host's daemon directly; no daemon runs in the container.
     "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind",
