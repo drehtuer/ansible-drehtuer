@@ -13,7 +13,7 @@ driver:
 platforms:
   - name: ansible-test-cron
     image: >-
-      geerlingguy/docker-ubuntu2604-ansible:latest@sha256:c19147b326a2ac7ef53c48da97354cee5fc705d396e038595a653fc46c238b6a
+      geerlingguy/docker-ubuntu2604-ansible:latest@sha256:375176d8ed6c35ee460317ef331f16c3071814c38f55047c2507afec56d7172d
     pre_build_image: true
     command: /lib/systemd/systemd
     privileged: true
