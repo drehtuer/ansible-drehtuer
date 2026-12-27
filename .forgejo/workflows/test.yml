@@ -160,8 +160,15 @@ jobs:
       # No job gets an engine socket. This runner's containers are
       # privileged, so the job starts a Podman of its own, and molecule's
       # Docker driver talks to that. See doc/FORGEJO.adoc.
+      #
+      # Its storage is in memory. The disks of the host are slow, and
+      # packages are installed with a sync per file. The size is a cap:
+      # it keeps the two jobs that run at once below the memory limit of
+      # the runner, with room for their processes.
       - name: Start Podman
         run: |
+          mkdir -p /var/lib/containers
+          mount -t tmpfs -o size=3g,mode=0700 tmpfs /var/lib/containers
           socket="${RUNNER_TEMP}/podman.sock"
           nohup podman system service --time=0 "unix://${socket}" \
             > "${RUNNER_TEMP}/podman.log" 2>&1 &

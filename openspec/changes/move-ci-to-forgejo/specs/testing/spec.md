@@ -1,3 +1,12 @@
+## ADDED Requirements
+
+### Requirement: Molecule jobs keep container storage in memory
+The container engine of a molecule job SHALL keep its images and containers in memory, with a size limit that keeps the jobs running at once below the runner's memory limit.
+
+#### Scenario: Two scenarios at once
+- **WHEN** two scenarios run at once in CI
+- **THEN** the storage of each engine is a memory file system, and no process is killed for lack of memory
+
 ## MODIFIED Requirements
 
 ### Requirement: CI runs the molecule scenarios
