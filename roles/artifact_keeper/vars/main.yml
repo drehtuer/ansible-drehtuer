@@ -17,6 +17,10 @@ artifact_keeper_api: "http://127.0.0.1:{{ artifact_keeper.port }}/api/v1"
 # one, and a build asking for one of our own packages would silently
 # get whatever upstream has under that name. Only the tunnel and the
 # host itself reach any of it.
+#
+# `cache_ttl` is in seconds. A path Artifact Keeper does not know to be
+# fixed is checked upstream again after five minutes, and no longer
+# served once upstream has been away for an hour.
 artifact_keeper_remotes:
   - key: maven-central
     format: maven
@@ -42,6 +46,17 @@ artifact_keeper_remotes:
   - key: crates-io
     format: cargo
     upstream: https://index.crates.io
+  - key: galaxy
+    format: ansible
+    upstream: https://galaxy.ansible.com
+  # The archives GitHub makes of release tags, for the collections in
+  # requirements.yml. Kept for ten years, the longest it takes: a tag
+  # is not supposed to move, and this has to work without GitHub. So
+  # never fetch a branch through it, which would stay as it was.
+  - key: github
+    format: generic
+    upstream: https://codeload.github.com
+    cache_ttl: 315360000
 
 artifact_keeper_hosted:
   - key: maven-internal
@@ -54,6 +69,8 @@ artifact_keeper_hosted:
     format: docker
   - key: cargo-internal
     format: cargo
+  - key: ansible-internal
+    format: ansible
 
 # What clients use. Hosted first, then the upstreams in this order.
 artifact_keeper_virtuals:
@@ -72,6 +89,9 @@ artifact_keeper_virtuals:
   - key: cargo
     format: cargo
     members: [cargo-internal, crates-io]
+  - key: ansible
+    format: ansible
+    members: [ansible-internal, galaxy]
 
 # The two kinds of job that may publish, by the claims of the job's
 # token.

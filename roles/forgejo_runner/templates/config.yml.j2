@@ -29,6 +29,10 @@ runner:
     # installs nowhere else.
     NPM_CONFIG_OMIT_LOCKFILE_REGISTRY_RESOLVED: "true"
     PIP_INDEX_URL: "{{ forgejo_runner.package_cache.url }}/pypi/pypi/simple"
+    # Only for collections named without a source. The ones this
+    # repository pins come from GitHub's archives, see
+    # .github/actions/toolchain/install_collections.py.
+    ANSIBLE_GALAXY_SERVER: "{{ forgejo_runner.package_cache.url }}/ansible/ansible"
 {% endif %}
 
 cache:

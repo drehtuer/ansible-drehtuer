@@ -34,6 +34,7 @@
   become: false
   # Role variables that templates of that role use.
   vars_files:
+    - ../roles/artifact_keeper/vars/main.yml
     - ../roles/backup/vars/main.yml
     - ../roles/forgejo_runner/vars/main.yml
   vars:
@@ -597,6 +598,12 @@
             | length == 0
           - "'\"attachment\" always' in vhost"
           - "'\"sandbox\" always' in vhost"
+          # A package path missing here goes to the web interface.
+          - >-
+            artifact_keeper_virtuals | map(attribute='format')
+            | difference(['docker'])
+            | reject('in', vhost | regex_search('location ~ (.+) {'))
+            | list | length == 0
         fail_msg: >-
           Artifact Keeper must listen on loopback and the tunnel only,
           and serve package files as downloads.
@@ -742,12 +749,14 @@
           - envs.ARTIFACT_KEEPER_MIRROR_OF == '*'
           - envs.NPM_CONFIG_REGISTRY == cache ~ '/npm/npm/'
           - envs.PIP_INDEX_URL == cache ~ '/pypi/pypi/simple'
+          - envs.ANSIBLE_GALAXY_SERVER == cache ~ '/ansible/ansible'
           - envs | select('match', 'UV_') | list | length == 0
           - "'location = \"artifacts.' ~ domain ~ '/docker-hub\"' in registries"
           - "'location = \"artifacts.' ~ domain ~ '/ghcr\"' in registries"
         fail_msg: >-
           {{ forgejo_runner_item.service }} must send npm, pip, Gradle,
-          Maven and image pulls to Artifact Keeper, and leave uv alone.
+          Maven, ansible-galaxy and image pulls to Artifact Keeper, and
+          leave uv alone.
       loop: "{{ forgejo_runner.runners }}"
       loop_control: *runner_loop
 

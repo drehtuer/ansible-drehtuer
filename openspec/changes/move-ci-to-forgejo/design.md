@@ -59,7 +59,7 @@ The molecule scenarios use the Docker driver with systemd-enabled, privileged co
 - *As a job of the molecule runner* it passes too, in four and a half minutes, with a memory peak of 3.1 GB, page cache included. The job runs as root in its container (`container.options: --user root`), because the image's own user cannot start containers there.
 - *All seven scenarios as jobs of `test.yml`* (Forgejo 15.0.15, two at a time as on `carcosa`): four to eight minutes each, with a peak of 7.5 GB for the whole slice, page cache included, and nothing killed. `time` failed at first: the role's `hwclock --systohc` may not set the host's clock from there, which is as it should be. Its `prepare.yml` now puts a stand-in in front of that command.
 - The shared image needs Podman, `netavark`, `aardvark-dns`, `crun`, `nftables` (without `nft` no container gets a network) and `fuse-overlayfs`. The last one is for storage: the kernel's own overlay refuses to work on the job container's file system. Podman picks it by itself once it is installed (task 2.11).
-- *Where the storage is* decides how long a scenario takes on `carcosa`, whose hard disks were up to 98 % busy during the first run there: 5 to 20 minutes per job. On the lab guest, with its disk held to 200 operations and 150 MB a second and `carcosa`'s limits, `molecule test` took 278 s for `cron` and 546 s for `monitoring`, running at once. With the storage in memory it took 131 s and 238 s, and the kernel's own overlay works there, so `fuse-overlayfs` is not used. The storage held at most 1.7 GB per job. All seven scenarios pass with a cap of 3 GB each, and nothing was killed at the runner's 8 GB (task 2.13).
+- *Where the storage is* decides how long a scenario takes on `carcosa`, whose hard disks were up to 98 % busy during the first run there: 5 to 20 minutes per job. On the lab guest, with its disk held to 200 operations and 150 MB a second and `carcosa`'s limits, `molecule test` took 278 s for `cron` and 546 s for `monitoring`, running at once. With the storage in memory it took 131 s and 238 s, and the kernel's own overlay works there, so `fuse-overlayfs` is not used. The storage held at most 1.7 GB per job. All seven scenarios pass with a cap of 3 GB each, and nothing was killed at the runner's 8 GB (task 2.16).
 - *What such a container reaches:* the host's disks, `/dev/kvm`, `/dev/mem` and the host's kernel settings are refused, and PostgreSQL, Redis, Prometheus, Forgejo and Artifact Keeper on loopback cannot be connected to. The device files are visible, but belong to an account that is not mapped.
 
 **What the privilege costs.** A privileged container is a much weaker wall between the job and the account that runs it. Assume a hostile job gets out and becomes that account. It then has:
@@ -167,6 +167,23 @@ What remains, and is accepted:
 An Opengrep rule over `.forgejo/workflows/` (in `tests/opengrep/local/`) reports any use of `secrets.*` except the automatic token, so a secret does not come back unnoticed.
 
 **Fork pull requests, measured on the lab Forgejo (`add-forgejo` task 6.2).** A `pull_request` run from a fork by a user the repository does not trust is created blocked, `need_approval`, and runs only after someone with write access chooses "Approve once" or "Approve always" on the pull request. Once approved it runs *without* the repository's secrets: `${{ secrets.MYSECRET != '' }}` was `false` there and `true` for the same workflow on a same-repository pull request. Note the second half: a same-repository branch's pull request gets every secret, which is why none is stored here.
+
+### Ansible collections: from the cache, by the tags in requirements.yml
+
+`requirements.yml` names the collections by GitHub repository and release tag since Galaxy went down on 2026-12-26. The runners should not depend on GitHub either. git cannot go through Artifact Keeper, and `ANSIBLE_GALAXY_SERVER` has no say over an entry with a git address.
+
+GitHub offers every tag as an archive, and Artifact Keeper can cache those as plain files. So on a runner, `install_collections.py` in the toolchain action turns each entry into the address of its archive in the cache, unpacks it and installs from the folder. The result is the same as from the clone.
+
+- One list of versions: `requirements.yml`, which Renovate updates as before.
+- GitHub's CI, the Dev Container and a rebuild of `carcosa` have no `ARTIFACT_KEEPER_URL` and clone from GitHub as before. The host that runs the cache can be rebuilt without it.
+- A new version is fetched by the first job that asks for it. If that fails, the job fails: like npm and pip, it does not go around the cache, or a broken cache would go unnoticed.
+- Artifact Keeper does not know that a tag is fixed. Left alone, it asks GitHub again after five minutes and stops serving its copy after an hour's outage. The remote therefore keeps what it has for ten years, the longest it accepts. The eviction after 180 days without a download still applies.
+
+On the lab, with GitHub and Galaxy blocked for the job and for Artifact Keeper, all five collections were installed from the cache, and a version it did not have failed with its address. With GitHub reachable, the same script without `ARTIFACT_KEEPER_URL` installed exactly the same files. With the upstream blocked, a copy past its lifetime was refused, and served again once the lifetime was ten years.
+
+Not chosen: publishing the collections into `ansible-internal`. It needs a job with write access, a list of which repository holds which collection (`community.library_inventory_filtering` holds `community.library_inventory_filtering_v1`), and a second source for a new version until that job has run.
+
+Galaxy is cached as well, for collections named without a source: `ansible/ansible`, which `ANSIBLE_GALAXY_SERVER` points at. Nothing here uses it today.
 
 ### Documentation site
 

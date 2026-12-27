@@ -72,6 +72,8 @@ forgejo_runner:
       privileged: true
       capacity: 1
       limits:
-        memory_max: 3G
+        # As much per job as on carcosa. The job's containers are in
+        # memory and may take 3 GB of it.
+        memory_max: 4G
         memory_swap_max: "0"
         cpu_quota: 300%
