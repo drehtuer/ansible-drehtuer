@@ -96,6 +96,25 @@ No branch or tag protection rule SHALL allow a write by Forgejo's automatic job 
 - **WHEN** the same code pushes a new branch `fix/x`
 - **THEN** Forgejo rejects the push
 
+### Requirement: Runner jobs install the collections from the cache
+On a Forgejo runner with a package cache, a job SHALL install the collections of `requirements.yml` from Artifact Keeper's copy of the pinned release tags, so that it needs neither GitHub nor Galaxy for a version the cache has. `requirements.yml` SHALL stay the only list of versions. Without a package cache (GitHub's CI, the Dev Container, a rebuild of the host) it SHALL be installed as it is, from GitHub.
+
+#### Scenario: GitHub and Galaxy are down
+- **WHEN** a job on a runner installs the collections, the cache has the pinned versions, and neither the job nor Artifact Keeper reaches GitHub or Galaxy
+- **THEN** every collection is installed
+
+#### Scenario: Renovate moves a collection
+- **WHEN** a pull request pins a version the cache does not have
+- **THEN** its first job makes Artifact Keeper fetch and keep that version, with nothing to publish by hand
+
+#### Scenario: Version cannot be fetched
+- **WHEN** the cache does not have a pinned version and GitHub does not answer
+- **THEN** the job fails and names the archive it could not get
+
+#### Scenario: Job on GitHub
+- **WHEN** the same commit is tested on GitHub
+- **THEN** the collections are cloned from GitHub, and the cache is not asked
+
 ## MODIFIED Requirements
 
 ### Requirement: Linting runs in three places

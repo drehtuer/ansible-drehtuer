@@ -13,6 +13,10 @@
 # than from Galaxy: an install that asks Galaxy fails every CI job
 # when Galaxy is down, as it was from 2026-12-26. A dependency that is
 # not listed here would still be looked up on Galaxy, so list it.
+#
+# The Forgejo runners take the same tags from Artifact Keeper instead,
+# see .github/actions/toolchain/install_collections.py. That works for
+# repositories on GitHub only.
 collections:
   - name: https://github.com/ansible-collections/community.general.git
     type: git

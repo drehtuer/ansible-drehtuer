@@ -37,7 +37,17 @@ The account `admin` has the vaulted `artifact_keeper.secrets.admin_password`. Th
 | `oci/<image>`
 | `oci-internal`
 | `docker-hub`, `ghcr`
+
+| `ansible/ansible`
+| `ansible-internal`
+| `galaxy`
+
+| `api/v1/repositories/github/download/<owner>/<repository>/tar.gz/refs/tags/<tag>`
+| -
+| `github`
 |===
+
+`github` holds the archives GitHub makes of release tags. It is for tags only: what it has fetched once it keeps for ten years without asking again, so a branch would stay as it was on the first day.
 
 Images can also be pulled through one upstream, for example `artifacts.<domain>/docker-hub/library/alpine`.
 
@@ -59,6 +69,12 @@ A project needs no settings of its own. `forgejo_runner.package_cache.url` makes
 | Gradle, Maven
 | Through the cache in our `android` image, which carries the settings (https://github.com/drehtuer/BuildContainers[BuildContainers]). In another image they use the public repositories.
 
+| The collections of this repository
+| From `github`, by the tags in `requirements.yml` (see <<Ansible collections>>).
+
+| `ansible-galaxy`
+| Through the cache for a collection named without a source.
+
 | Job images
 | Docker Hub and `ghcr.io` through the cache, and directly when it does not answer.
 
@@ -69,7 +85,13 @@ A project needs no settings of its own. `forgejo_runner.package_cache.url` makes
 | Not yet: no image of ours has Rust.
 |===
 
-While Artifact Keeper is down, npm, pip, Gradle and Maven fail on the runners. To send the jobs to the public registries meanwhile, set `forgejo_runner.package_cache.url` to `""` and run `playbooks/forgejo_runner.yml`.
+While Artifact Keeper is down, npm, pip, Gradle, Maven and the installation of Ansible collections fail on the runners. To send the jobs to the public registries meanwhile, set `forgejo_runner.package_cache.url` to `""` and run `playbooks/forgejo_runner.yml`.
+
+=== Ansible collections
+
+`requirements.yml` names each collection by its GitHub repository and release tag, and is the only list of versions. GitHub's CI, the Dev Container and a rebuild of this host clone from there, since they cannot reach the cache. On a runner, `.github/actions/toolchain/install_collections.py` fetches the archive of the same tag from `github` instead and installs from that.
+
+The first job that needs a new version, usually the one on Renovate's pull request, makes Artifact Keeper fetch it from GitHub. From then on neither GitHub nor Galaxy is needed. If GitHub is down at that first time, the job fails and names the archive.
 
 == Publishing
 
