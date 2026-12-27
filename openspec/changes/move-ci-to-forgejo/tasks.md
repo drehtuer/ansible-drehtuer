@@ -55,7 +55,7 @@
 - [ ] 6.3 A pull request from a fork gets one Claude review within ten minutes of its head commit. Verify: the review is on the pull request, posted by the ansible-forgejo workflow.
 - [ ] 6.4 After a merge, Sonar reports an analysis of `main`. Verify: SonarQube Cloud shows the analysis for the merged commit, from the workflow in ansible-forgejo.
 - [ ] 6.5 The GitHub mirror receives `main`, the tags and `gh-pages` and runs no Actions. The GitHub Pages site shows the change from 6.1 if it touched `doc/`. Verify: the mirror's commit list and Actions tab, and the Pages site.
-- [ ] 6.6 Run `playbooks/artifact_keeper.yml`, then `playbooks/forgejo_runner.yml` on `carcosa`, in this order: the runner must not name a repository that does not exist yet. No maintenance window. Verify: a lint job on `carcosa`'s Forgejo installs its collections through Artifact Keeper (its access log).
+- [ ] 6.6 (`playbooks/artifact_keeper.yml` from the branch, before it is merged: the toolchain action needs the `github` repository as soon as `ARTIFACT_KEEPER_URL` is set, which it is already) Run `playbooks/artifact_keeper.yml`, then `playbooks/forgejo_runner.yml` on `carcosa`, in this order: the runner must not name a repository that does not exist yet. No maintenance window. Verify: a lint job on `carcosa`'s Forgejo installs its collections through Artifact Keeper (its access log).
 
 ## Workflow follow-up
 
