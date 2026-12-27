@@ -263,7 +263,7 @@ unset ANSIBLE_VAULT_PASSWORD_FILE
 mv vault/secret.txt vault/old.txt && mv vault/new.txt vault/secret.txt
 ----
 . Run `invoke keepass-sync --apply`, which stores the new vault password too, then commit and merge.
-. Copy the new `vault/secret.txt` to every other checkout, and delete `vault/old.txt`.
+. Copy the new `vault/secret.txt` to every other clone (git worktrees share the main checkout's), and delete `vault/old.txt`.
 
 *To go back* before the merge: `git restore inventories roles`, and swap the two files back. Nothing has to be deployed, because the values themselves did not change.
 

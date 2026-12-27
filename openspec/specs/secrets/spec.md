@@ -20,6 +20,10 @@ The vault password SHALL be read from `vault/secret.txt`, named by `vault_passwo
 - **WHEN** `invoke run-playbook` loads an inventory with vaulted values
 - **THEN** they are decrypted with the password from `vault/secret.txt`
 
+#### Scenario: Running from a git worktree
+- **WHEN** the Dev Container starts in a git worktree, which has no `vault/secret.txt` of its own
+- **THEN** the main checkout's `vault/` is mounted there, and vaulted values decrypt as in the main checkout
+
 ### Requirement: Every secret also kept in KeePass
 Every vault-encrypted value and file in the repository SHALL also be kept in a KeePass database outside the repository: production secrets, those of `group_vars/all/` and the vault password in `carcosa.kdbx`; the testlab ones (`group_vars/testlab/`, the testlab hosts' `host_vars/` and SSH host keys) in `testlab.kdbx`. A secret added, changed or removed in the repository SHALL be changed in KeePass in the same step.
 

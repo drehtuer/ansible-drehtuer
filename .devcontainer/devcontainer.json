@@ -11,9 +11,12 @@
     "dockerfile": "Dockerfile"
   },
   "remoteUser": "builder",
-  // Runs on the host before the container starts: prepares the KeePass
-  // folder mounted below (keepass-dir.sh).
-  "initializeCommand": "bash ${localWorkspaceFolder}/.devcontainer/keepass-dir.sh",
+  // Run on the host before the container starts: prepare the KeePass
+  // and vault folders mounted below.
+  "initializeCommand": {
+    "keepass": "bash ${localWorkspaceFolder}/.devcontainer/keepass-dir.sh",
+    "vault": "bash ${localWorkspaceFolder}/.devcontainer/vault-dir.sh"
+  },
   // The workspace sits at the same path as on the host. molecule's
   // docker driver talks to the host's daemon through the socket below,
   // and any path it hands that daemon has to mean the same thing on
@@ -95,6 +98,11 @@
     // file: KeePass saves by replacing the file, which a single-file
     // bind would not see.
     "source=${localEnv:HOME}/.keepass-ansible,target=/home/builder/keepass,type=bind",
+    // The vault password (vault/secret.txt) of the main checkout, so
+    // playbooks also run from a git worktree, which has none. The host
+    // side is a link made by vault-dir.sh. Writable, because changing
+    // the password (doc/RUNBOOK.adoc) swaps the file in here.
+    "source=${localEnv:HOME}/.vault-ansible-drehtuer,target=${localWorkspaceFolder}/vault,type=bind",
     // The host's docker socket, so molecule's docker driver can talk to
     // the host's daemon directly; no daemon runs in the container.
     "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind",
