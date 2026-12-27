@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Run Artifact Keeper on this host as the package cache for CI (Maven, PyPI, npm, container images, Cargo) and as the internal registry for the owner's own packages, reachable only from the host itself and through the WireGuard tunnel.
+Run Artifact Keeper on this host as the package cache for CI (Maven, PyPI, npm, container images, Cargo, Ansible collections) and as the internal registry for the owner's own packages, reachable only from the host itself and through the WireGuard tunnel.
 
 ## ADDED Requirements
 
@@ -72,7 +72,7 @@ Every path that serves stored or cached package files SHALL carry `X-Content-Typ
 - **THEN** the browser downloads it instead of rendering it, and no script in it runs
 
 ### Requirement: Remote, hosted and virtual repositories
-The instance SHALL have one remote (proxy) repository per upstream: Maven Central, Google's Maven repository, the Gradle Plugin Portal, PyPI, the npm registry, Docker Hub, `ghcr.io` and crates.io. It SHALL have a hosted repository per format for the owner's packages and a virtual repository per format that serves hosted before remote, which clients use. All of them SHALL be readable without signing in, so that a build is never given an upstream package in place of a hosted one it may not read.
+The instance SHALL have one remote (proxy) repository per upstream listed in `artifact_keeper_remotes`. For each package format it SHALL have a hosted repository for the owner's packages and a virtual repository that serves hosted before remote, which clients use; GitHub's archives of release tags have only the remote. All of them SHALL be readable without signing in, so that a build is never given an upstream package in place of a hosted one it may not read.
 
 #### Scenario: First and second fetch
 - **WHEN** a build requests a package through a virtual repository twice
@@ -81,6 +81,13 @@ The instance SHALL have one remote (proxy) repository per upstream: Maven Centra
 #### Scenario: Own package shadows nothing silently
 - **WHEN** a hosted package and an upstream package share a name
 - **THEN** the virtual repository serves the hosted one, as its resolution order states
+
+### Requirement: Release tags stay available without GitHub
+The remote repository for GitHub's archives SHALL keep a fetched archive without checking it upstream again (`cache_ttl` in `artifact_keeper_remotes`), until the eviction policy removes it.
+
+#### Scenario: GitHub is down
+- **WHEN** a client requests an archive that was fetched before, and GitHub does not answer
+- **THEN** Artifact Keeper serves it, however long ago it was fetched
 
 ### Requirement: Eviction applies to remote repositories only
 Each remote repository SHALL have a lifecycle policy `no_downloads_days` of `artifact_keeper.cache.max_idle_days` (180). No lifecycle policy SHALL be global, and no lifecycle policy SHALL be assigned to a hosted repository.
@@ -123,7 +130,7 @@ When the pinned version differs from the installed one, the role SHALL dump the 
 - **THEN** a dump named after the installed and the pinned version exists before the service restarts on the new binary
 
 ### Requirement: Runner jobs resolve through the cache
-Where `forgejo_runner.package_cache.url` is set, the runner SHALL point npm, pip, Gradle and Maven in its jobs at the virtual repositories, through variables it sets for every job. Projects SHALL NOT need their own cache settings. Settings carried by a job image SHALL do nothing without those variables, because GitHub and the Dev Containers use the same images and cannot reach the cache.
+Where `forgejo_runner.package_cache.url` is set, the runner SHALL point npm, pip, Gradle, Maven and `ansible-galaxy` in its jobs at the virtual repositories, through variables it sets for every job. Projects SHALL NOT need their own cache settings. Settings carried by a job image SHALL do nothing without those variables, because GitHub and the Dev Containers use the same images and cannot reach the cache.
 
 #### Scenario: Unchanged project
 - **WHEN** an Android project with no cache settings builds on a Forgejo runner

@@ -33,7 +33,7 @@ server {
   # the signed-in web interface, so a cached HTML or SVG file must
   # never run as a page. The backend sets some of these itself; its
   # copies are dropped so that each header is sent once, from here.
-  location ~ ^/((maven|pypi|npm|cargo|v2)(/|$)|api/v1/repositories/[^/]+/(download|artifacts|versions|oci)/) {
+  location ~ ^/((maven|pypi|npm|cargo|ansible|v2)(/|$)|api/v1/repositories/[^/]+/(download|artifacts|versions|oci)/) {
     proxy_pass {{ backend }};
 
     proxy_hide_header Strict-Transport-Security;

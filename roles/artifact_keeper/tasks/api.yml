@@ -92,6 +92,35 @@
              | selectattr('repo_type', 'in', ['local', 'staging'])
              | map(attribute='id') }}
 
+    - name: Read how long the caches keep what may change
+      ansible.builtin.uri:
+        url: >-
+          {{ artifact_keeper_api }}/repositories/{{ item.key }}/cache-ttl
+      loop: >-
+        {{ artifact_keeper_remotes | selectattr('cache_ttl', 'defined') }}
+      loop_control:
+        label: "{{ item.key }}"
+      # Not there yet in a check run before the first real one.
+      when: item.key in artifact_keeper_ids
+      register: artifact_keeper_ttls
+      check_mode: false
+
+    - name: Set how long the caches keep what may change
+      ansible.builtin.uri:
+        url: >-
+          {{ artifact_keeper_api }}/repositories/{{
+          item.item.key }}/cache-ttl
+        method: PUT
+        body:
+          cache_ttl_seconds: "{{ item.item.cache_ttl | int }}"
+      loop: "{{ artifact_keeper_ttls.results }}"
+      loop_control:
+        label: "{{ item.item.key }}"
+      when:
+        - item is not skipped
+        - item.json.cache_ttl_seconds != item.item.cache_ttl
+      changed_when: true
+
     - name: List the lifecycle policies
       ansible.builtin.uri:
         url: "{{ artifact_keeper_api }}/admin/lifecycle"
