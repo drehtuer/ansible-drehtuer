@@ -91,6 +91,17 @@ The `nginx-http-auth` jail SHALL read `/var/log/nginx/error.log` and the `nginx-
 - **WHEN** an address requests more than 20 missing paths within ten minutes
 - **THEN** `nginx-404` bans it from HTTPS for an hour
 
+### Requirement: Forgejo API lookups not counted
+The `nginx-404` filter SHALL ignore 404 answers to paths below `/api/v1/` on the Forgejo name (`git.<domain>`), because its API clients regularly look up objects that do not exist and the name answers on the WireGuard tunnel only. Any other missing page on that name, and the same path on any other name, SHALL count.
+
+#### Scenario: Dry run of ansible-forgejo
+- **WHEN** a client on the tunnel gets more than 20 404s below `/api/v1/` of `git.<domain>` within ten minutes
+- **THEN** `nginx-404` does not ban it
+
+#### Scenario: Same path on a public name
+- **WHEN** an address gets more than 20 404s below `/api/v1/` of another name within ten minutes
+- **THEN** `nginx-404` bans it
+
 ### Requirement: Log files are created by other roles
 The role SHALL NOT create the log files its file-backed jails read: `/var/log/nginx/error.log` and `access.log` come from the `http` role and `/var/log/dovecot.log` from the `imap` role. A missing log file SHALL skip only the jail that reads it, never stop fail2ban as a whole, and the skipped jail SHALL be started by the first run of the role after its log exists.
 
