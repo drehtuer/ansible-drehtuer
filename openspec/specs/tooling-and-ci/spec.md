@@ -24,6 +24,10 @@ Tool versions SHALL come from lock files in the repository, installed the same w
 - **WHEN** `uv sync --frozen --no-build` installs the Python toolchain
 - **THEN** every package is installed from a wheel, except `actionlint-py`, the one package `pyproject.toml` allows to build because it ships no wheel
 
+#### Scenario: Ansible Galaxy is down
+- **WHEN** the collections are installed while galaxy.ansible.com does not answer
+- **THEN** the install succeeds, since every collection and every dependency of one is listed in `requirements.yml` with a GitHub source
+
 #### Scenario: Tool missing
 - **WHEN** an `invoke` task needs a tool that is not installed
 - **THEN** it exits with a hint to run `uv sync --frozen --no-build && npm ci` in the Dev Container
