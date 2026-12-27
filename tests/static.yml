@@ -751,6 +751,34 @@
       loop: "{{ forgejo_runner.runners }}"
       loop_control: *runner_loop
 
+    # Read as fail2ban does: the timestamp is gone, <HOST> an address.
+    - name: Forgejo API lookups are the only 404s fail2ban leaves out
+      ansible.builtin.assert:
+        that:
+          - api is search(counted)
+          - api is search(ignored)
+          - page is not search(ignored)
+          - other is not search(ignored)
+          - forged is not search(ignored)
+        fail_msg: >-
+          roles/fail2ban/files/filter.d/nginx-404.conf has to ignore
+          /api/v1/ on the Forgejo name, and nothing else.
+        quiet: true
+      vars:
+        conf: "{{ lookup('ansible.builtin.file', playbook_dir
+          ~ '/../roles/fail2ban/files/filter.d/nginx-404.conf') }}"
+        counted: "{{ conf | regex_search('(?m)^failregex = (.*)$', '\\1')
+          | first | replace('<HOST>', '\\S+') }}"
+        ignored: "{{ conf | regex_search('(?m)^ignoreregex = (.*)$', '\\1')
+          | first | replace('<HOST>', '\\S+') }}"
+        start: '192.0.2.1 - - [] "GET '
+        end: ' HTTP/1.1" 404 9 "-" "agent" host='
+        vhost: "{{ forgejo.subdomain }}.test.invalid"
+        api: "{{ start ~ '/api/v1/users/x' ~ end ~ vhost }}"
+        page: "{{ start ~ '/wp-login.php' ~ end ~ vhost }}"
+        other: "{{ start ~ '/api/v1/users/x' ~ end ~ 'www.test.invalid' }}"
+        # The client chooses its agent, nginx writes the last field.
+        forged: "{{ other | replace('agent', 'host=' ~ vhost) }}"
     - name: Report
       ansible.builtin.debug:
         msg: >-
