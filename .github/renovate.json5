@@ -180,6 +180,14 @@
       enabled: false,
     },
     {
+      // requirements.yml names the collections by the clone URL of
+      // their GitHub repository. Renovate picks github-tags for those
+      // but hands it the whole URL, where it expects owner/repo;
+      // git-tags takes a clone URL.
+      matchManagers: ['ansible-galaxy'],
+      overrideDatasource: 'git-tags',
+    },
+    {
       // The same image in all seven molecule scenarios: one pull
       // request, so they never run on different digests.
       groupName: 'molecule image',

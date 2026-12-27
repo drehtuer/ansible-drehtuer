@@ -6,7 +6,7 @@ How this repository is tested, what each layer actually catches, and what it del
 Nothing here replaces reading the output of a real run. The point of the automated layers is to make the *first* real run boring.
 
 Every layer below runs with one toolchain: `ansible-core`, the linters
-and molecule from `uv.lock`, in one environment, and the three
+and molecule from `uv.lock`, in one environment, and the
 collections pinned in `requirements.yml`, installed into
 `~/.ansible/collections` - the path `ansible.cfg` names, and one of
 the paths molecule's generated configuration searches too. The Dev
