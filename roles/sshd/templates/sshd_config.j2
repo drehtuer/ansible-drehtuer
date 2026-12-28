@@ -90,14 +90,14 @@ Subsystem sftp /usr/lib/openssh/sftp-server
 # `forgejo keys` prints the matching key with a forced command and
 # `restrict`, so a key runs `forgejo serv` and nothing else.
 Match User {{ forgejo.user }} LocalAddress {{ dns.vpn.server.ip4 }},{{ dns.vpn.server.ip6 }}
-    AuthorizedKeysCommand {{ forgejo.binary }} keys --config {{ forgejo.config_dir }}/app.ini --expected {{ forgejo.user }} --username %u --type %t --content %k
-    AuthorizedKeysCommandUser {{ forgejo.user }}
+  AuthorizedKeysCommand {{ forgejo.binary }} keys --config {{ forgejo.config_dir }}/app.ini --expected {{ forgejo.user }} --username %u --type %t --content %k
+  AuthorizedKeysCommandUser {{ forgejo.user }}
 Match User {{ forgejo.user }}
-    # No key file: Forgejo's database is the only source.
-    AuthorizedKeysFile none
-    DisableForwarding yes
-    PermitTTY no
-    PermitUserRC no
-    # git's protocol version 2 is negotiated through it.
-    AcceptEnv GIT_PROTOCOL
+  # No key file: Forgejo's database is the only source.
+  AuthorizedKeysFile none
+  DisableForwarding yes
+  PermitTTY no
+  PermitUserRC no
+  # git's protocol version 2 is negotiated through it.
+  AcceptEnv GIT_PROTOCOL
 {% endif %}

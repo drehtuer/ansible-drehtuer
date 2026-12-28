@@ -484,10 +484,16 @@ git_keys() {
 }
 wg_ip4="$(ip -4 -o addr show dev wg0 2>/dev/null \
           | awk '{sub("/.*", "", $4); print $4; exit}')"
-git_keys "${wg_ip4:-none}" \
-  && echo "ok   git over SSH on the tunnel address" || echo "FAIL no git over SSH on the tunnel address"
-git_keys 127.0.0.1 \
-  && echo "FAIL git over SSH outside the tunnel" || echo "ok   no git over SSH outside the tunnel"
+if git_keys "${wg_ip4:-none}"; then
+  echo "ok   git over SSH on the tunnel address"
+else
+  echo "FAIL no git over SSH on the tunnel address"
+fi
+if git_keys 127.0.0.1; then
+  echo "FAIL git over SSH outside the tunnel"
+else
+  echo "ok   no git over SSH outside the tunnel"
+fi
 REMOTE
 )" && status=0 || status=$?
 
