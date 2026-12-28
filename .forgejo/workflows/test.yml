@@ -163,7 +163,7 @@ jobs:
       #
       # Its storage is in memory. The disks of the host are slow, and
       # packages are installed with a sync per file. The size is a cap:
-      # it keeps the two jobs that run at once below the memory limit of
+      # it keeps the jobs that run at once below the memory limit of
       # the runner, with room for their processes.
       - name: Start Podman
         run: |

@@ -24,9 +24,14 @@ DOMAIN = {{ f.subdomain }}.{{ domain }}
 ; consumer's trust configuration.
 ROOT_URL = https://{{ f.subdomain }}.{{ domain }}/
 APP_DATA_PATH = {{ data }}
-; Git over HTTPS only: no SSH clone URL, no built-in SSH server.
-DISABLE_SSH = true
+; Git over SSH through the system sshd, which asks `forgejo keys` for
+; each key (roles/sshd). No built-in SSH server, which would be a
+; second one to harden, and no authorized_keys file, which sshd is
+; told to ignore.
+DISABLE_SSH = false
 START_SSH_SERVER = false
+SSH_PORT = 22
+SSH_CREATE_AUTHORIZED_KEYS_FILE = false
 LFS_START_SERVER = true
 LFS_JWT_SECRET = {{ f.secrets.lfs_jwt_secret }}
 ; No CDN or Gravatar lookups from a closed instance.

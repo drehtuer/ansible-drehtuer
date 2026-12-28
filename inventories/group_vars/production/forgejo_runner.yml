@@ -44,9 +44,11 @@ forgejo_runner:
         - build
         - claude
       privileged: false
-      capacity: 2
+      # The hard disks set the limit here, not the CPU: these jobs
+      # install their toolchain on them.
+      capacity: 3
       limits:
-        memory_max: 32G
+        memory_max: 24G
         memory_swap_max: "0"
         cpu_quota: 700%
       cache:
@@ -74,8 +76,10 @@ forgejo_runner:
       labels:
         - molecule
       privileged: true
-      capacity: 2
+      capacity: 4
       limits:
-        memory_max: 8G
+        # 4 GB per job. A job's containers are in memory and may take
+        # 3 GB of it (.forgejo/workflows/test.yml).
+        memory_max: 16G
         memory_swap_max: "0"
-        cpu_quota: 200%
+        cpu_quota: 400%

@@ -77,3 +77,27 @@ PrintMotd no
 AcceptEnv LANG LC_*
 
 Subsystem sftp /usr/lib/openssh/sftp-server
+{% if forgejo is defined %}
+
+# Git over SSH for Forgejo (roles/forgejo). Keep this last: a Match
+# block runs to the next Match or the end of the file.
+#
+# Forgejo is served on the WireGuard tunnel only, while this daemon
+# also listens publicly. So keys are looked up only for connections to
+# the tunnel addresses, the ones the Forgejo vhost listens on. On any
+# other address this user has no key source and cannot log in.
+#
+# `forgejo keys` prints the matching key with a forced command and
+# `restrict`, so a key runs `forgejo serv` and nothing else.
+Match User {{ forgejo.user }} LocalAddress {{ dns.vpn.server.ip4 }},{{ dns.vpn.server.ip6 }}
+  AuthorizedKeysCommand {{ forgejo.binary }} keys --config {{ forgejo.config_dir }}/app.ini --expected {{ forgejo.user }} --username %u --type %t --content %k
+  AuthorizedKeysCommandUser {{ forgejo.user }}
+Match User {{ forgejo.user }}
+  # No key file: Forgejo's database is the only source.
+  AuthorizedKeysFile none
+  DisableForwarding yes
+  PermitTTY no
+  PermitUserRC no
+  # git's protocol version 2 is negotiated through it.
+  AcceptEnv GIT_PROTOCOL
+{% endif %}

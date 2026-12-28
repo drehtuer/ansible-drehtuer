@@ -5,6 +5,8 @@ argument_specs:
       - Installs openssh-server, deploys the vault-encrypted host keys
         for this host, and writes a hardened sshd_config that denies
         root login and password authentication.
+      - Where `forgejo` is defined, git over SSH is set up for its
+        user, on the tunnel addresses in dns.vpn.server only.
     options:
       hostname:
         type: str
@@ -14,6 +16,11 @@ argument_specs:
             The role expects
             files/ssh_<hostname>_<type>_key.aes256 to exist for every
             entry in sshd.host_keys.
+      forgejo:
+        type: dict
+        description:
+          - roles/forgejo's settings. Read for user, binary and
+            config_dir; leave it undefined on a host without Forgejo.
       sshd:
         type: dict
         required: true

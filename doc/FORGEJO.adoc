@@ -16,7 +16,7 @@ The server, and nothing inside it:
 
 Organisations, repositories, users and bot accounts, branch and tag protection, protected file patterns, Actions secrets, push mirrors and their GitHub tokens, and workflow files belong to *ansible-forgejo*, which works through Forgejo's API with its own vaulted administrator token. A run of this role changes none of them.
 
-The instance is closed: registration is off, signing in is required to see anything, new repositories are private, and git is served over HTTPS only. SSH is a later decision (Forgejo's own SSH server on its own port, or the system `sshd` with `AuthorizedKeysCommand` for `git`); either must meet `post-quantum-key-exchange`.
+The instance is closed: registration is off, signing in is required to see anything, new repositories are private, and git is served over HTTPS and SSH.
 
 == Reachable through the tunnel only
 
@@ -40,6 +40,23 @@ dig +short git.drehtuer.net @10.7.0.1          # 10.7.0.1
 curl -sI https://git.drehtuer.net/ | head -1    # 200 (the sign-in page)
 git clone https://git.drehtuer.net/<owner>/<repo>.git   # a personal access token as the password
 ----
+
+== Git over SSH
+
+[source, bash]
+----
+git clone git@git.drehtuer.net:<owner>/<repo>.git
+----
+
+Add the public key in Forgejo, under _Settings > SSH / GPG Keys_. The connection goes to the system `sshd` on port 22, not to a server of Forgejo's own, so it has the same hardening and the same post-quantum key exchange as every login on the host: the client needs OpenSSH 9.0 or newer, and an RSA key at least 3072 bits.
+
+For the user `git`, `sshd` runs `forgejo keys` (`AuthorizedKeysCommand`), which looks the offered key up in the running Forgejo. A match comes back with a forced command, `forgejo serv`, so a key gives access to repositories and never to a shell. There is no `authorized_keys` file. While Forgejo is down, no key is accepted for `git`; other accounts are not affected.
+
+Like the website, it works through the tunnel only: `sshd` looks keys up for `git` only on connections to `10.7.0.1` and `fd9c:a40e:a2a8::1`. On the public addresses the same key is refused. *A `Permission denied (publickey)` with a key that Forgejo knows usually means that the peer does not use the tunnel's resolver.*
+
+`sshd` accepts three keys per connection. With more than that in an agent, name the key in `~/.ssh/config`, with `IdentitiesOnly yes`.
+
+`roles/sshd` writes the `sshd` part, `roles/forgejo` the rest. Both playbooks have to run; the order does not matter.
 
 == Actions
 
