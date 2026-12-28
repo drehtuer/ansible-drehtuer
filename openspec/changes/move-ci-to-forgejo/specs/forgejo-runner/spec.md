@@ -72,11 +72,11 @@ Each runner SHALL start job containers through its own user's Podman socket (`/r
 - **THEN** `kernel.apparmor_restrict_unprivileged_userns` keeps its distribution value and a test job still starts its container
 
 ### Requirement: Capacity
-Each runner SHALL run at most its configured `capacity` of jobs at once (2 for the first runner on production), so one job waiting on a slow remote service does not block every build.
+Each runner SHALL run at most its configured `capacity` of jobs at once (on production 3 for the first runner and 4 for the molecule runner), so one job waiting on a slow remote service does not block every build.
 
-#### Scenario: Three jobs queued
-- **WHEN** three `build` jobs are queued on production
-- **THEN** two run at the same time and the third waits
+#### Scenario: Four jobs queued
+- **WHEN** four `build` jobs are queued on production
+- **THEN** three run at the same time and the fourth waits
 
 ### Requirement: Resource caps
 The slice of each runner's user (`user-<uid>.slice`), which holds that runner and every job container it starts, SHALL be capped with `MemoryMax`, `MemorySwapMax` and `CPUQuota` from that runner's `limits`, so compiling cannot starve mail, Nextcloud or DNS.

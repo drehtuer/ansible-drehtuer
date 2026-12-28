@@ -41,7 +41,7 @@ See `proposal.md` for why. Constraints on `carcosa`:
 - Running forgejo-runner as `systemctl --user` under `runner` puts it and every container it starts in the same `user-<uid>.slice`.
 - One drop-in on that slice (`MemoryMax`, `CPUQuota` from `forgejo_runner.limits`) caps the whole tree.
 - A system unit with its own `Slice=` would cap the runner process but not the containers, which Podman's user service starts.
-- Starting values for `carcosa`: `MemoryMax=32G` (half of RAM), `CPUQuota=700%` (the thread count minus one), and `MemorySwapMax=0`, so a job at its limit is killed instead of pushing the host into swap. Adjust after watching a few builds in Grafana.
+- Starting values for `carcosa`: `MemoryMax=32G` (half of RAM), `CPUQuota=700%` (the thread count minus one), and `MemorySwapMax=0`, so a job at its limit is killed instead of pushing the host into swap. Adjusted to 24G after watching builds: see `move-ci-to-forgejo`, design, the molecule runner.
 
 ### Reaching Forgejo and Artifact Keeper through the tunnel address
 - Rootless networking (pasta) does not map the host's loopback into the container, so `127.0.0.1` inside a job is the container's own.
@@ -62,7 +62,7 @@ See `proposal.md` for why. Constraints on `carcosa`:
 - The secret is vaulted per environment. Registering again updates the record with the same first 16 digits, so it runs on every deploy, needs no interactive step, and brings back a runner deleted in the web interface.
 
 ### Labels and capacity
-- On `carcosa`: `build` and `claude`, both mapped to `docker://<ansible image>@sha256:<digest>`, capacity 2.
+- On `carcosa`: `build` and `claude`, both mapped to `docker://<ansible image>@sha256:<digest>`, capacity 3 (2 at first).
 - No label anywhere maps to `host`.
 - `llm-local` is reserved for runners next to a GPU, capacity 1.
 

@@ -76,7 +76,7 @@ Forgejo refuses a registration for a repository that does not exist, which is th
 
 The molecule runner has no job cache: it would need two more ports that listen on every address, and a cache is a way from one job into the next.
 
-On `carcosa` it gets 8 GB, two jobs at once and two threads. With the first runner's 32 GB that leaves 24 GB to the services. Together the runners may ask for nine of the eight threads; the services still get theirs, because systemd weighs `system.slice` the same as all users' slices together.
+On `carcosa` it gets 16 GB, four jobs at once and four threads. With the first runner's 24 GB that leaves 24 GB to the services. It began with half of that, and the first runner with 32 GB and two jobs. Three runs at once then kept jobs waiting for up to 20 minutes, while the CPU was at most 61 % busy, 48 GB of memory stayed available and the molecule runner was throttled in two of three periods. The disks were up to 71 % busy, mostly from the first runner's jobs, so that one got only one job more. Together the runners may ask for 11 of the eight threads; the services still get theirs, because systemd weighs `system.slice` the same as all users' slices together.
 
 Any workflow can name `molecule`, including one on a branch nobody has read. The label therefore keeps nobody out. What limits the damage is the account, the repository scope and the slice's limits.
 

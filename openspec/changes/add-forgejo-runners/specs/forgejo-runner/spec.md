@@ -50,11 +50,11 @@ The runner on the host SHALL register the labels `build` and `claude`, each mapp
 - **THEN** its labels are `build` and `claude` and none of them maps to host execution
 
 ### Requirement: Capacity
-The runner SHALL run at most `forgejo_runner.capacity` jobs at once (2 on production), so one job waiting on a slow remote service does not block every build.
+The runner SHALL run at most `forgejo_runner.capacity` jobs at once (3 on production), so one job waiting on a slow remote service does not block every build.
 
-#### Scenario: Two jobs queued
-- **WHEN** two `build` jobs are queued
-- **THEN** both run at the same time and a third waits
+#### Scenario: Three jobs queued
+- **WHEN** three `build` jobs are queued
+- **THEN** all run at the same time and a fourth waits
 
 ### Requirement: Resource caps
 The `runner` user's slice (`user-<uid>.slice`), which holds the runner and every job container it starts, SHALL be capped with `MemoryMax`, `MemorySwapMax` and `CPUQuota` from `forgejo_runner.limits`, so compiling cannot starve mail, Nextcloud or DNS.
