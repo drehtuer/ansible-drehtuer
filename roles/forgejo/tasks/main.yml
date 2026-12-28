@@ -59,14 +59,14 @@
     system: true
 
 - name: Ensure the forgejo user exists
-  # No login shell while git is served over HTTPS only. The SSH
-  # option that keeps this name (sshd with AuthorizedKeysCommand)
-  # would need one.
+  # sshd runs a key's forced command, `forgejo serv`, through the
+  # login shell, so git over SSH needs a real one. The account has no
+  # password, and roles/sshd gives it no other way in.
   ansible.builtin.user:
     name: "{{ forgejo.user }}"
     group: "{{ forgejo.group }}"
     system: true
-    shell: /usr/sbin/nologin
+    shell: /bin/sh
     home: "{{ forgejo.work_path }}"
     create_home: false
 

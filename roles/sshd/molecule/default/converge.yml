@@ -10,5 +10,16 @@
       host_keys:
         - ed25519
         - rsa
+    # What the block for git over SSH reads. Neither Forgejo nor the
+    # tunnel exists here; sshd only looks at them on a login.
+    forgejo:
+      user: git
+      binary: /usr/local/bin/forgejo
+      config_dir: /etc/forgejo
+    dns:
+      vpn:
+        server:
+          ip4: 192.0.2.1
+          ip6: 2001:db8::1
   roles:
     - sshd

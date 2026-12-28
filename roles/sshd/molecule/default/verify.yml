@@ -30,6 +30,43 @@
       register: sshd_verify_config
       changed_when: false
 
+    - name: Read what sshd applies to each kind of login
+      ansible.builtin.command:
+        cmd: >-
+          sshd -T -C
+          user={{ item.user }},host=x,addr=198.51.100.1,laddr={{ item.laddr }}
+      loop:
+        - {user: git, laddr: 192.0.2.1, lookup: true}
+        - {user: git, laddr: "2001:db8::1", lookup: true}
+        - {user: git, laddr: 203.0.113.1, lookup: false}
+        - {user: someone, laddr: 192.0.2.1, lookup: false}
+      register: sshd_verify_logins
+      changed_when: false
+
+    - name: Check that Forgejo's keys work for git on the tunnel only
+      vars:
+        sshd_verify_command: >-
+          {{ item.stdout_lines
+             | select('match', '^authorizedkeyscommand /usr/local/bin/forgejo')
+             | list | length }}
+        sshd_verify_is_git: "{{ item.item.user == 'git' }}"
+      ansible.builtin.assert:
+        that:
+          - (sshd_verify_command | int == 1) == item.item.lookup
+          - >-
+            ('authorizedkeysfile none' in item.stdout_lines)
+            == (sshd_verify_is_git | bool)
+          - >-
+            ('permittty no' in item.stdout_lines)
+            == (sshd_verify_is_git | bool)
+          - "'passwordauthentication no' in item.stdout_lines"
+          - "'permitrootlogin no' in item.stdout_lines"
+        fail_msg: "{{ item.stdout }}"
+        quiet: true
+      loop: "{{ sshd_verify_logins.results }}"
+      loop_control:
+        label: "{{ item.item.user }} on {{ item.item.laddr }}"
+
     - name: List the key exchange algorithms this OpenSSH supports
       ansible.builtin.command:
         cmd: ssh -Q kex
