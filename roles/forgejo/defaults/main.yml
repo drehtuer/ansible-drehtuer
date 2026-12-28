@@ -15,9 +15,8 @@ forgejo:  # noqa: var-naming[no-role-prefix] - one dict per role
     amd64: aa6bd5f5705836f849205bf9784a57e6beb44320b6ba3f0cb7c6174ca7d64921
     arm64: f3b2e1c7a34166289f7f4f487eddb44821e08b49460ce53aac37843be40f044d
   binary: /usr/local/bin/forgejo
-  # `git`, not `forgejo`: the name keeps the later SSH option (the
-  # system sshd with AuthorizedKeysCommand for this user) open without
-  # renaming anything. See openspec/specs/forgejo/spec.md.
+  # `git`, not `forgejo`: it is the user in every SSH clone URL. The
+  # system sshd asks Forgejo for this user's keys (roles/sshd).
   user: git
   group: git
   work_path: /var/lib/forgejo

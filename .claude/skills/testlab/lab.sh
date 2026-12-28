@@ -476,6 +476,24 @@ if openssl list -kem-algorithms 2>/dev/null | grep -q X25519MLKEM768; then
 else
   echo "ok   post-quantum checks skipped: this OpenSSL has no X25519MLKEM768"
 fi
+# Forgejo's SSH keys (roles/sshd): looked up for git on the tunnel
+# address, and on no other.
+git_keys() {
+  sudo sshd -T -C "user=git,host=x,addr=127.0.0.1,laddr=$1" 2>/dev/null \
+    | grep -q '^authorizedkeyscommand /'
+}
+wg_ip4="$(ip -4 -o addr show dev wg0 2>/dev/null \
+          | awk '{sub("/.*", "", $4); print $4; exit}')"
+if git_keys "${wg_ip4:-none}"; then
+  echo "ok   git over SSH on the tunnel address"
+else
+  echo "FAIL no git over SSH on the tunnel address"
+fi
+if git_keys 127.0.0.1; then
+  echo "FAIL git over SSH outside the tunnel"
+else
+  echo "ok   no git over SSH outside the tunnel"
+fi
 REMOTE
 )" && status=0 || status=$?
 

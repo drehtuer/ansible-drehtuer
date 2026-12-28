@@ -377,12 +377,12 @@ The files are read through stdin because the directory is `0700` and owned by ro
 +
 ----
 useradd --system --user-group --home-dir /var/lib/forgejo \
-  --shell /usr/sbin/nologin git
+  --shell /bin/sh git
 restic restore latest --target / --include /var/lib/forgejo
 chown -R git:git /var/lib/forgejo
 ----
 +
-After the playbook, run `sudo -u git forgejo doctor check --all --config /etc/forgejo/app.ini --work-path /var/lib/forgejo`. The dump is taken before the file snapshot, so a repository created in between is on disk without a database row, and `doctor` is what reports it. It also reports a missing `authorized_keys`, on the original host as well: git is served over HTTPS only.
+After the playbook, run `sudo -u git forgejo doctor check --all --config /etc/forgejo/app.ini --work-path /var/lib/forgejo`. The dump is taken before the file snapshot, so a repository created in between is on disk without a database row, and `doctor` is what reports it.
 . **Create Artifact Keeper's account, then restore `/var/lib/artifact-keeper/artifacts`, before `artifact_keeper.yml`**, in the same way; the commands are in xref:ARTIFACT_KEEPER.adoc[Artifact Keeper].
 . **Run `backup.yml`**, then `systemctl start backup.service`. The old snapshots stay and the new one joins them.
 . **Retrain RSpamd** from the restored mail with `rspamd-train-bulk`, once and not twice. It skips messages below 256 bytes.
