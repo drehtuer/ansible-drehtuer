@@ -121,14 +121,14 @@ Forgejo SHALL issue OIDC ID tokens to jobs whose workflow sets `enable-openid-co
 - **THEN** the job has no `ACTIONS_ID_TOKEN_REQUEST_URL` in its environment
 
 ### Requirement: Push mirrors without credentials here
-Push mirroring SHALL be enabled on the server. The credentials a push mirror uses SHALL NOT be stored in this repository: they are set per repository in Forgejo's mirror settings by ansible-forgejo, and no CI job is given them.
+Push mirroring SHALL be enabled on the server. The mirrors themselves are ansible-forgejo's to set up, per repository. The credentials a push mirror uses SHALL NOT be stored in this repository, and no CI job SHALL be given them.
 
 #### Scenario: Inventory review
 - **WHEN** the inventories of this repository are searched for a GitHub token
-- **THEN** none is found, and the mirror still pushes to GitHub
+- **THEN** none is found
 
 ### Requirement: The forge's content is managed elsewhere
-The role SHALL manage the server only: binary, configuration, database, service, nginx and the first administrator. Organisations, repositories, users and bot accounts, branch and tag protection, protected file patterns, Actions secrets and workflow files SHALL be left to ansible-forgejo, and a run of this role SHALL NOT change them.
+The role SHALL manage the server only: binary, configuration, database, service, nginx and the first administrator. Repositories and their settings, bot accounts and their tokens, branch and tag protection, Actions secrets, push mirrors and the workflows that need a secret SHALL be left to ansible-forgejo, and a run of this role SHALL NOT change them.
 
 #### Scenario: Re-run after ansible-forgejo
 - **GIVEN** ansible-forgejo has configured branch protection and bot accounts
