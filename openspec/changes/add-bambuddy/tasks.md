@@ -2,7 +2,7 @@
 
 ## 1. Go or no-go
 
-- [ ] 1.1 Give the A1 a fixed address in the FRITZ!Box. On `carcosa`, check the ports from a container on a bridge network, as Bambuddy will use them: `docker run --rm busybox nc -zv -w 5 <printer> 8883`, then 990 and 6000. Verify all three connect. If not, find out whether the FRITZ!Box, the firewall or the printer refuses, and stop here until it is solved.
+- [x] 1.1 (done: the FRITZ!Box always gives the printer the same address, and 8883, 990 and 6000 all connect from a bridge-network container on `carcosa`, through `wg0`) Give the A1 a fixed address in the FRITZ!Box. On `carcosa`, check the ports from a container on a bridge network, as Bambuddy will use them: `docker run --rm busybox nc -zv -w 5 <printer> 8883`, then 990 and 6000. Verify all three connect. If not, find out whether the FRITZ!Box, the firewall or the printer refuses, and stop here until it is solved.
 - [x] 1.2 On `yuggoth`, run the pinned slicer by hand on an internal network with `cap_drop: ALL`, `no-new-privileges` and the limits. Verify `/health` answers and an STL slices for the A1. If a capability is needed, record it in `design.md` and the spec.
 
 ## 2. Role
@@ -18,7 +18,7 @@
 ## 3. Name, secret and backup
 
 - [x] 3.1 Add `bambuddy` to `http.letsencrypt.subdomains` (carcosa, testlab, test), as a CNAME to both zones in `inventories/host_vars/carcosa/nsd.yml` with both serials raised, and to `dns.vpn.local_names` (all, test). Verify `invoke test-static` and `invoke lint` pass.
-- [ ] 3.2 Vault the administrator's password for production and add it to `carcosa.kdbx`, and the testlab's to `testlab.kdbx` (`invoke keepass-sync --apply`; the steps are in `doc/BAMBUDDY.adoc`). Until then the role refuses to run on production. Verify `invoke keepass-sync` reports no difference.
+- [ ] 3.2 (production done: vaulted and in `carcosa.kdbx`. Still to do: `testlab.kdbx`, and the final `invoke keepass-sync`) Vault the administrator's password for production and add it to `carcosa.kdbx`, and the testlab's to `testlab.kdbx` (`invoke keepass-sync --apply`; the steps are in `doc/BAMBUDDY.adoc`). Until then the role refuses to run on production. Verify `invoke keepass-sync` reports no difference.
 - [x] 3.3 Add `/var/lib/bambuddy/data/backups` to `backup.paths` in every inventory copy. Verify on `yuggoth` that a snapshot holds a backup file and that it restores into a new instance.
 
 ## 4. Production
