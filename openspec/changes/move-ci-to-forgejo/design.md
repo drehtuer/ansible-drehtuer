@@ -76,7 +76,7 @@ Forgejo refuses a registration for a repository that does not exist, which is th
 
 The molecule runner has no job cache: it would need two more ports that listen on every address, and a cache is a way from one job into the next.
 
-On `carcosa` it gets 16 GB, four jobs at once and four threads. With the first runner's 24 GB that leaves 24 GB to the services. It began with half of that, and the first runner with 32 GB and two jobs. Three runs at once then kept jobs waiting for up to 20 minutes, while the CPU was at most 61 % busy, 48 GB of memory stayed available and the molecule runner was throttled in two of three periods. The disks were up to 71 % busy, mostly from the first runner's jobs, so that one got only one job more. Together the runners may ask for 11 of the eight threads; the services still get theirs, because systemd weighs `system.slice` the same as all users' slices together.
+On `carcosa` it gets 16 GB, four jobs at once and four threads. With the first runner's 24 GB that leaves 24 GB to the services, and 20 GB since the review has a runner of its own (see "The Claude review"). It began with half of that, and the first runner with 32 GB and two jobs. Three runs at once then kept jobs waiting for up to 20 minutes, while the CPU was at most 61 % busy, 48 GB of memory stayed available and the molecule runner was throttled in two of three periods. The disks were up to 71 % busy, mostly from the first runner's jobs, so that one got only one job more. Together the runners may ask for 11 of the eight threads; the services still get theirs, because systemd weighs `system.slice` the same as all users' slices together.
 
 Any workflow can name `molecule`, including one on a branch nobody has read. The label therefore keeps nobody out. What limits the damage is the account, the repository scope and the slice's limits.
 
@@ -99,6 +99,15 @@ The port lives in ansible-forgejo and runs the Claude Code CLI headless:
 This repository then holds no token for the review at all, which keeps "This repository holds no secret" intact.
 
 *Alternative considered:* a step in this repository's pull request workflow that dispatches the review with a dispatch-only token. It reviews sooner, but it puts a secret here and gives it to a job running on a pull request. Rejected for that. A delay of up to five minutes is acceptable for a review.
+
+**A runner of its own for the review.** On `carcosa` the first review came about 17 minutes after the push and the second about 8, because the review shared the first runner and queued behind the `build` jobs of the same pull request. So `claude` moves to a third runner, built like the first:
+
+- It is registered for ansible-forgejo only, where the review and its token are. A workflow in another repository that names `claude` gets no runner, so nothing but a review can take the place.
+- It runs one job at a time. The review's workflow allows one run at a time anyway, and its two jobs follow each other.
+- It has no job cache, since the review uses none and a cache takes two more ports that listen on every address.
+- On `carcosa` it gets 4 GB and two threads, which leaves 20 of the 64 GB to the services.
+
+*Alternative considered:* a higher capacity for the first runner. More `build` jobs would fill it as before, and they are held back by the disks.
 
 ### What each account may do
 

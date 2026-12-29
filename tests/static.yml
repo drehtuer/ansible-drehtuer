@@ -754,6 +754,21 @@
       loop: "{{ forgejo_runner.runners }}"
       loop_control: *runner_loop
 
+    - name: The Claude review shares its runner with nothing
+      # Next to other labels or repositories it would wait for their jobs.
+      vars:
+        runners: >-
+          {{ forgejo_runner.runners
+             | selectattr('labels', 'contains', 'claude') }}
+      ansible.builtin.assert:
+        that:
+          - runners | length == 1
+          - runners[0].labels == ['claude']
+          - runners[0].scope is match('^[^/]+/ansible-forgejo$')
+        fail_msg: >-
+          The label claude needs one runner of its own, for
+          ansible-forgejo only.
+
     - name: Runners are told apart and keep their caches closed
       ansible.builtin.assert:
         that:

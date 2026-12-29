@@ -27,6 +27,7 @@ A job that runs for a branch of this repository gets a token that can write to t
   - It reads the diff from git (`base...head`) and posts one pull request review through Forgejo's review API.
   - It keeps the bubblewrap sandbox and `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`.
   - It lives in ansible-forgejo, which holds the Claude token, and runs there on a schedule that finds unreviewed pull requests, so this repository holds no token for it (`design.md`).
+  - It has a runner of its own on `carcosa`, so it does not wait for the `build` jobs.
 - **Agents work from a fork.** The bot account `agent` has read access and pushes to its own fork (`add-agent-worker`). A pull request from there runs no workflow until the owner approves it, and its jobs get no secret and a token that can only read and comment. It replaces the `agent/*` branches in this repository, the protected file patterns and the gate-integrity check that this change planned before.
 - **The first runner serves the owner's repositories only.** Registered for the whole instance, as today, it would also run what the agent pushes to its own fork, with no approval.
 - **Branch protection** (configured by ansible-forgejo):

@@ -3,9 +3,9 @@
 # roles/forgejo_runner's defaults because an inventory dict replaces the
 # role default whole (openspec/specs/inventory/spec.md).
 #
-# limits: together 40 of the 64 GB, so mail, Nextcloud and DNS keep the
-# rest however busy a build is. Together the two may ask for more than
-# the 8 threads. The services still get theirs: systemd weighs
+# limits: together 44 of the 64 GB, so mail, Nextcloud and DNS keep the
+# rest however busy a build is. Together they may ask for more than the
+# 8 threads. The services still get theirs: systemd weighs
 # system.slice, where they run, the same as all users' slices together.
 forgejo_runner:
   # renovate: datasource=gitea-releases depName=forgejo/runner
@@ -42,7 +42,6 @@ forgejo_runner:
       scope: "{{ forgejo.admin.name }}"
       labels:
         - build
-        - claude
       privileged: false
       # The hard disks set the limit here, not the CPU: these jobs
       # install their toolchain on them.
@@ -83,3 +82,29 @@ forgejo_runner:
         memory_max: 16G
         memory_swap_max: "0"
         cpu_quota: 400%
+    # Runs the Claude review of ansible-forgejo and nothing else, so it does
+    # not wait for the jobs above. See doc/FORGEJO.adoc.
+    - name: "{{ inventory_hostname }}-claude"
+      service: forgejo-runner-claude
+      user: runner-claude
+      subids:
+        start: 1131072
+        count: 65536
+      secret: !vault |
+        $ANSIBLE_VAULT;1.1;AES256
+        35333239643065343965633836373134623334353739386361633130343930323637353339343638
+        3863366437356461376562636335616365386537643834330a633131353164313836626536333633
+        36366534616234663361626239323939653836353632613364636233306464316164393935353466
+        3333306339346230340a663965376334316461313962366337386561376265613737383135343961
+        38626666343266303132626634653766393733353363343934323163396366386432343138653231
+        3730346363303037383132316264373035346233663035333037
+      scope: "{{ forgejo.admin.name }}/ansible-forgejo"
+      labels:
+        - claude
+      privileged: false
+      # One review at a time, as its workflow asks for.
+      capacity: 1
+      limits:
+        memory_max: 4G
+        memory_swap_max: "0"
+        cpu_quota: 200%

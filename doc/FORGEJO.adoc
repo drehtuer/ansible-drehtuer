@@ -81,8 +81,8 @@ Forgejo runs no jobs itself. Runners fetch them, outbound, and a workflow picks 
 | Compiling, tests, linters.
 
 | `claude`
-| `carcosa`
-| Agent jobs with the hosted model, light on CPU.
+| `carcosa-claude`
+| The Claude review of ansible-forgejo, and nothing else. See <<claude-runner>>.
 
 | `molecule`
 | `carcosa-molecule`
@@ -93,7 +93,7 @@ Forgejo runs no jobs itself. Runners fetch them, outbound, and a workflow picks 
 | Jobs that call the local model. Waits in the queue while the workstation is off.
 |===
 
-`roles/forgejo_runner` runs the ones on this host, listed in `forgejo_runner.runners`. Each has an account, a home, a secret and limits of its own. A runner takes jobs only from its `scope`: the repositories of the owner, or for `molecule` a single one. Without a scope it would serve the whole instance, and any other account could switch Actions on in a repository or fork of its own and run its workflows here, with nobody approving them. The role refuses a runner without one. The requirements are in the `forgejo-runner` spec (`openspec/changes/add-forgejo-runners/` until that change is archived).
+`roles/forgejo_runner` runs the ones on this host, listed in `forgejo_runner.runners`. Each has an account, a home, a secret and limits of its own. A runner takes jobs only from its `scope`: the repositories of the owner, or for `molecule` and `claude` a single one. Without a scope it would serve the whole instance, and any other account could switch Actions on in a repository or fork of its own and run its workflows here, with nobody approving them. The role refuses a runner without one. The requirements are in the `forgejo-runner` spec (`openspec/changes/add-forgejo-runners/` until that change is archived).
 
 [source, bash]
 ----
@@ -104,12 +104,12 @@ invoke run-playbook --playbook=playbooks/forgejo_runner.yml --hosts=production
 
 This holds for `build` and `claude`. The differences for `molecule` are in <<molecule-runner>>.
 
-* It runs in a container of the unprivileged account `runner`, in that account's own rootless Podman. The system Docker daemon is out of reach, and no engine socket is mounted into a job.
+* It runs in a container of an unprivileged account (`runner` for `build`, `runner-claude` for `claude`), in that account's own rootless Podman. The system Docker daemon is out of reach, and no engine socket is mounted into a job.
 * Without a `container:` of its own it gets the shared `ansible` image, pinned by digest (`forgejo_runner.job_image`).
 * `--privileged`, added capabilities and host paths in `container.options` or `container.volumes` are ignored, not refused: the job starts without them.
 * It reaches Forgejo by name at the tunnel address, and with that whatever a WireGuard peer reaches. Services on the host's loopback (PostgreSQL, Redis, the exporters) are not reachable.
 * Its npm, pip, Gradle and Maven downloads go through xref:ARTIFACT_KEEPER.adoc[Artifact Keeper] (`forgejo_runner.package_cache`), and so do the image pulls of every runner.
-* `actions/cache` works, except on the molecule runner, which has none. The cache listens on ports 8098 and 8099 of every address, because the runner offers no choice; the firewall keeps both closed, and the role refuses to run if `firewall.rules.tcp` opens one.
+* `actions/cache` works for `build` only, the other runners have none. The cache listens on ports 8098 and 8099 of every address, because the runner offers no choice; the firewall keeps both closed, and the role refuses to run if `firewall.rules.tcp` opens one.
 * The runner and all its jobs share its `limits` (one systemd slice). A job over the memory limit is killed with exit code 137.
 
 [#molecule-runner]
@@ -141,9 +141,16 @@ steps:
 
 The `mount` puts the images and containers of the job in memory, because the host's hard disks are too slow for them. It counts against the runner's memory limit. A scenario that needs more than 3 GB fails with "No space left on device": raise `size`, and the runner's `memory_max` with it.
 
+[#claude-runner]
+=== The runner for the Claude review
+
+A pull request starts more `build` jobs than the first runner takes at once. The review would wait behind them, so it has a runner of its own with room for one job.
+
+It is registered for ansible-forgejo only, where the review's workflow and its token are. A job with `runs-on: claude` in any other repository waits until Forgejo abandons it.
+
 === Looking after them
 
-The services are user units of each runner's account. For the first, `forgejo-runner.service` of `runner`; for molecule, `forgejo-runner-molecule.service` of `runner-molecule`:
+The services are user units of each runner's account. For the first, `forgejo-runner.service` of `runner`; for molecule, `forgejo-runner-molecule.service` of `runner-molecule`; for the review, `forgejo-runner-claude.service` of `runner-claude`:
 
 [source, bash]
 ----
