@@ -40,10 +40,10 @@ A job that runs for a branch of this repository gets a token that can write to t
 - **Documentation site.** `docs.yml` publishes to GitHub Pages today. Forgejo has no Pages of its own, since Codeberg's pages are a separate server. The site stays on GitHub Pages:
   - A workflow in ansible-forgejo checks out this repository's `main`, runs `invoke docs` and commits the rendered site to a `gh-pages` branch, within minutes of a change to `main` and on manual dispatch.
   - It pushes as a dedicated `pages` account, the only identity `gh-pages` accepts. A job in this repository cannot publish: its automatic token is the same for `main` and for pull request jobs, so trusting it would let any branch's code write the site.
-  - The push mirror carries that branch to GitHub, where Pages is set to "deploy from a branch". GitHub needs no Actions for it, so they stay off on the mirror.
+  - The push mirror carries that branch to GitHub, where Pages is set to "deploy from a branch". Whether that works while Actions are off is still to be tested (`mirror-repositories-to-github`, task 3.1). If not, they stay on, with no workflow of ours left to run.
   - **Optional internal copy:** the same workflow also deploys the site to an nginx vhost on `carcosa` (static files, no new service), for example on the tunnel address next to Forgejo.
   - **Alternative, if the branch route fails:** GitHub builds the site itself. `docs.yml` stays in `.github/workflows/` and Actions are allowed on the mirror for that one workflow. This relies on Forgejo ignoring `.github/workflows/` once `.forgejo/workflows/` exists; verify that first.
-- **On GitHub** (ansible-github): Actions, pull requests and issues are switched off on the mirror repositories, and the Renovate app is removed (`self-host-renovate`).
+- **On GitHub** (ansible-github): Actions, pull requests and issues are switched off on the mirror repositories, and the Renovate app is removed (`self-host-renovate`). ansible-github writes no files there any more.
 
 ## Capabilities
 

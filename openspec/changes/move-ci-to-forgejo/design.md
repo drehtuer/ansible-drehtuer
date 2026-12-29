@@ -216,11 +216,12 @@ The push mirror carries `gh-pages` to GitHub; ansible-github sets Pages to "Depl
 ### GitHub side
 
 ansible-github, on the mirror repository:
-- Actions disabled;
-- issues and pull requests disabled;
+- Actions disabled, unless Pages needs them. That is open: see "Pages and Actions" in the `design.md` of `mirror-repositories-to-github`;
+- issues, pull requests and Dependabot's security updates disabled;
+- no managed files any more, since the next mirror push would remove them;
 - Renovate app removed (`self-host-renovate`);
-- branch protection on `main` removed, since the push mirror force-updates it;
-- Pages from `gh-pages`.
+- the rulesets removed, since the push mirror force-updates `main`;
+- Pages from `gh-pages`, once the first mirror push has brought that branch.
 
 The SonarQube Cloud project stays bound to the GitHub repository: the scanner uploads from ansible-forgejo with `SONAR_TOKEN`, and the binding is only needed for the project's settings.
 
@@ -238,7 +239,7 @@ The SonarQube Cloud project stays bound to the GitHub repository: the scanner up
 
 1. On the lab Forgejo: port `lint.yml` and `test.yml`, and prove molecule on the second runner.
 2. On `carcosa`'s Forgejo: add `.forgejo/workflows/` next to `.github/workflows/`. Both CI systems run until the Forgejo checks are green on `main` and on a pull request.
-3. ansible-forgejo: create the accounts and the branch protection, and schedule the review, Sonar and publishing. `agent` only once the runner is limited to the owner (task 3.1). ansible-github: switch off Actions, pull requests and issues on the mirror, and set Pages to the branch.
-4. Remove `.github/workflows/` and the ansible-github-managed workflow files.
+3. ansible-forgejo: create the accounts and the branch protection, and schedule the review, Sonar and publishing. `agent` only once the runner is limited to the owner (task 3.1).
+4. Switch over in one session, in the order of `mirror-repositories-to-github` (`tasks.md`, section 4): ansible-github stops writing files and changes the settings on GitHub, `.github/workflows/` is removed in Forgejo, the mirror starts, and Pages moves to the branch.
 
-Rollback: re-enable Actions on the mirror and restore `.github/workflows/` from git. Nothing on GitHub is deleted before step 4.
+Rollback: re-enable Actions on the mirror and restore `.github/workflows/` from git. Nothing on GitHub is deleted before step 4. Remove the deploy key first, or the mirror overwrites what is restored there.
