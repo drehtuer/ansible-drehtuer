@@ -54,9 +54,26 @@ The API lists, creates and deletes mirrors, but cannot change one. It returns th
 
 So Actions are disabled on the mirror, and task 4.7 requests one build.
 
-## Open question
+**Claude Code opens pull requests with `git push`.** Once GitHub is a mirror, every change starts in Forgejo, where Claude Code has no account and no token. Forgejo opens a pull request from a push (it calls this AGit), over the owner's SSH key that Claude Code already uses:
 
-Once GitHub is a mirror, every change starts in Forgejo. Claude Code pushes branches there over the owner's SSH key, but has no token to open a pull request, and the desktop app watches pull requests on GitHub only. Either the owner opens them in the web interface, or Claude Code gets an account with a token of its own. The account `agent` of `add-agent-worker` is one candidate; it works from a fork.
+```
+git push git@git.<domain>:<owner>/<repo>.git HEAD:refs/for/main/<topic> -o title="..." -o description="{base64}..."
+```
+
+A push to the same topic updates the pull request. The description needs base64 for more than one line. The owner's decision (2026-12-29): Claude Code still asks before each push, and only the owner merges.
+
+Tested on 2026-12-29 on `carcosa` with one pull request and two pushes:
+- All 21 required checks started without an approval and passed, for both commits, and each commit got one Claude review.
+- No branch appeared in the repository. Forgejo marks the jobs as those of a fork, and by its source code (15.0.15) their token can only read. The token of a job on a branch can write.
+
+Not tested: merging one, and a title that starts with `WIP:` for a draft. Forgejo's documentation says that `refs/draft` is ignored.
+
+*Alternatives considered:*
+- *The owner opens them in the web interface.* This works, but needs the owner for each one, and a branch whose jobs can write.
+- *A token of the owner's account.* It could also merge into `main`.
+- *An account of its own with read access.* It could push the same way, but each push would need the owner's approval before its checks run. It only separates the two once the owner's key is out of Claude Code's reach.
+
+What is lost: the desktop app follows pull requests on GitHub only. To read the results of the checks, Claude Code needs a read-only token for the repository. Forgejo's API has no route for a job's log.
 
 ## Risks / Trade-offs
 
