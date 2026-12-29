@@ -2,7 +2,7 @@
 
 ## 1. Go or no-go
 
-- [ ] 1.1 Give the A1 a fixed address in the FRITZ!Box. On `carcosa`, check the ports from a container on a bridge network, as Bambuddy will use them: `docker run --rm busybox nc -zv -w 5 <printer> 8883`, then 990 and 6000. Verify all three connect. If not, find out whether the FRITZ!Box, the firewall or the printer refuses, and stop here until it is solved.
+- [ ] 1.1 (ports done: 8883, 990 and 6000 all connect from a bridge-network container on `carcosa`, through `wg0`. Still to do: confirm the fixed address in the FRITZ!Box) Give the A1 a fixed address in the FRITZ!Box. On `carcosa`, check the ports from a container on a bridge network, as Bambuddy will use them: `docker run --rm busybox nc -zv -w 5 <printer> 8883`, then 990 and 6000. Verify all three connect. If not, find out whether the FRITZ!Box, the firewall or the printer refuses, and stop here until it is solved.
 - [x] 1.2 On `yuggoth`, run the pinned slicer by hand on an internal network with `cap_drop: ALL`, `no-new-privileges` and the limits. Verify `/health` answers and an STL slices for the A1. If a capability is needed, record it in `design.md` and the spec.
 
 ## 2. Role
