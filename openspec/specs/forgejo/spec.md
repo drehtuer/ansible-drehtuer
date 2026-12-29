@@ -94,13 +94,6 @@ Forgejo SHALL disable open registration, require signing in to view anything, an
 - **WHEN** the role runs on a host whose administrator already exists
 - **THEN** no account is created or changed
 
-### Requirement: Git over HTTPS only
-Forgejo SHALL run with its SSH functions disabled, so git is served over HTTPS only and the host's `sshd` configuration is not changed by this role.
-
-#### Scenario: Clone URL
-- **WHEN** a repository page is opened
-- **THEN** only an HTTPS clone URL is offered and nothing listens on an extra SSH port
-
 ### Requirement: Actions are enabled
 Forgejo Actions SHALL be enabled with `DEFAULT_ACTIONS_URL` set to `https://github.com`, so `uses:` references pinned to GitHub actions keep resolving. A queued job SHALL wait for a runner for `forgejo.actions.abandoned_job_timeout` before it is abandoned, long enough to cover a runner host that is off over a weekend.
 
@@ -141,3 +134,19 @@ Forgejo's `/metrics` endpoint SHALL be enabled and SHALL require the bearer toke
 #### Scenario: Unauthenticated request
 - **WHEN** `/metrics` is requested without the token
 - **THEN** Forgejo answers 401
+
+### Requirement: Git over HTTPS and SSH
+Forgejo SHALL offer HTTPS and SSH clone URLs. SSH SHALL go through the system `sshd` on port 22; Forgejo's built-in SSH server SHALL stay off, and Forgejo SHALL NOT write an `authorized_keys` file. The user `git` SHALL have a login shell, which `sshd` needs to run a key's forced command, and no password.
+
+#### Scenario: Clone over SSH
+- **GIVEN** an account whose SSH key is stored in Forgejo
+- **WHEN** a WireGuard peer clones `git@git.<domain>:<owner>/<repo>.git` with that key
+- **THEN** the clone succeeds for a repository the account may read, and is refused for any other
+
+#### Scenario: Shell attempt
+- **WHEN** the same key is used for `ssh git@git.<domain>` with or without a command
+- **THEN** Forgejo answers and no shell or other command runs
+
+#### Scenario: Listening ports
+- **WHEN** the listening sockets of the host are listed
+- **THEN** Forgejo listens on its loopback HTTP port only
