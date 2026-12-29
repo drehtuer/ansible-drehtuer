@@ -13,7 +13,7 @@ fail2ban_ui:  # noqa: var-naming[no-role-prefix] - one dict per role
   image: swissmakers/fail2ban-ui
   tag: v1.7.0
   digest: >-
-    sha256:b8c9c527ddcc86e65f5c09456034d1e351694245bd5cda3f1a3812a285806d08
+    sha256:32fefc41992784c17924a966e9dd037b34c97e2950edd29d3471b570354ed8ba
   # Compose file, and the container's own persistent state. Separate
   # directories on purpose: the first is configuration this repo owns
   # and rewrites, the second is data the container writes and must

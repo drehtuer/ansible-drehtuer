@@ -9,7 +9,7 @@ fail2ban_ui:
   image: swissmakers/fail2ban-ui
   tag: v1.7.0
   digest: >-
-    sha256:b8c9c527ddcc86e65f5c09456034d1e351694245bd5cda3f1a3812a285806d08
+    sha256:32fefc41992784c17924a966e9dd037b34c97e2950edd29d3471b570354ed8ba
   compose_dir: /etc/fail2ban-ui
   config_dir: /opt/fail2ban-ui
   port: 8090
