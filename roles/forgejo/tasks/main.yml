@@ -85,6 +85,29 @@
     - "{{ forgejo.work_path }}/data"
     - "{{ forgejo.work_path }}/log"
 
+- name: Create the folder Forgejo reads host keys from
+  # Forgejo's own name for it: ~/.ssh of the account it runs as.
+  ansible.builtin.file:
+    path: "{{ forgejo.work_path }}/.ssh"
+    state: directory
+    owner: root
+    group: "{{ forgejo.group }}"
+    mode: "0750"
+
+- name: Pin the host keys of the push mirrors' targets
+  # Forgejo accepts any key from a host it has never seen, and would
+  # remember it here.
+  ansible.builtin.copy:
+    content: |
+      # Written by roles/forgejo.
+      {% for key in forgejo_known_hosts %}
+      {{ key }}
+      {% endfor %}
+    dest: "{{ forgejo.work_path }}/.ssh/known_hosts"
+    owner: root
+    group: "{{ forgejo.group }}"
+    mode: "0640"
+
 - name: Create the Forgejo configuration directory
   # root-owned: Forgejo may read its configuration, never write it.
   ansible.builtin.file:
