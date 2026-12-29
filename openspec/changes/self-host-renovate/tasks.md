@@ -3,7 +3,7 @@
 ## 1. Spikes
 
 - [x] 1.1 In the pinned Renovate image, run `python3 -c 'import yaml'`, and decide how the script gets PyYAML if it is missing. Record the choice in `design.md`. Verify `uv run --script tests/check_pins.py --help` runs inside the chosen image.
-- [ ] 1.2 (All but the last part done on the lab, see "Lab results" in `design.md`: it reads `.github/renovate.json5` and finds the same dependencies. The updates of those that need a GitHub token are still to be compared.) Run Renovate with `platform: forgejo` and `dryRun: full` against this repository on the lab Forgejo. Verify that it reads `.github/renovate.json5` (its log names the file) and lists the same updates the hosted app proposes.
+- [x] 1.2 (On the lab, see "Lab results" in `design.md`: it reads `.github/renovate.json5` and finds the same dependencies. The updates were compared on `carcosa` on 2026-12-29, with the GitHub token: Artifact Keeper 1.13.5 and nothing else, the same as the hosted app.) Run Renovate with `platform: forgejo` and `dryRun: full` against this repository on the lab Forgejo. Verify that it reads `.github/renovate.json5` (its log names the file) and lists the same updates the hosted app proposes.
 
 ## 2. Checksum write mode in this repository
 
@@ -21,7 +21,7 @@
   - create the label `dependencies` in each repository, since Renovate does not.
 
   Verify the account cannot push to `main` of this repository, merge a pull request or push a tag, and can force-push its own branch. (Done on the lab; still to do in ansible-forgejo.)
-- [ ] 3.2 In ansible-forgejo, add the scheduled workflow with the Renovate image pinned by digest, and the global configuration:
+- [ ] 3.2 (on `carcosa` since 2026-12-28: a manual dry run with the GitHub token completes and names this repository. Still to do: the schedule, once the hosted app is gone) In ansible-forgejo, add the scheduled workflow with the Renovate image pinned by digest, and the global configuration:
   - `platform: forgejo`, the Forgejo API endpoint, and autodiscovery limited to the owner's repositories;
   - `allowedCommands: ['^uv run --script tests/check_pins\\.py --write$']`.
 
