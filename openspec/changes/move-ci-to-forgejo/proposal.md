@@ -43,7 +43,7 @@ A job that runs for a branch of this repository gets a token that can write to t
   - The push mirror carries that branch to GitHub, where Pages is set to "deploy from a branch". GitHub needs no Actions for it, so they stay off on the mirror.
   - **Optional internal copy:** the same workflow also deploys the site to an nginx vhost on `carcosa` (static files, no new service), for example on the tunnel address next to Forgejo.
   - **Alternative, if the branch route fails:** GitHub builds the site itself. `docs.yml` stays in `.github/workflows/` and Actions are allowed on the mirror for that one workflow. This relies on Forgejo ignoring `.github/workflows/` once `.forgejo/workflows/` exists; verify that first.
-- **On GitHub** (ansible-github): Actions, pull requests and issues are switched off on the mirror repositories, and the Renovate app is removed (`self-host-renovate`).
+- **On GitHub** (ansible-github): Actions, pull requests and issues are switched off on the mirror repositories, and the Renovate app is removed (`self-host-renovate`). ansible-github writes no files there any more.
 
 ## Capabilities
 

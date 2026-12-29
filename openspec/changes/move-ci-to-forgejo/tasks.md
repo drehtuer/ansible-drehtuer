@@ -42,13 +42,16 @@
 
 ## 4. GitHub mirror (ansible-github)
 
-- [ ] 4.1 On the mirror repository: disable Actions, issues and pull requests, remove branch protection on `main`, and set Pages to deploy from `gh-pages` `/`. Verify: the mirror's settings page shows all of it, and a mirror push starts no run.
-- [ ] 4.2 Stop managing `claude-review.yml` in this repository from ansible-github (the Forgejo review replaces it). Verify: the next ansible-github run writes nothing into this repository.
+The order, together with the mirror itself, is in `mirror-repositories-to-github`, section 4 of its `tasks.md`.
+
+- [ ] 4.1 On the mirror repository: disable Actions, issues, pull requests and Dependabot's security updates, and remove the rulesets. ansible-github has no setting for Actions yet, so add one. Verify: the mirror's settings page shows all of it, and a mirror push starts none of this repository's workflows.
+- [ ] 4.2 Stop ansible-github from writing any file into this repository: `claude-review.yml` (the Forgejo review replaces it), `dependency-review.yml`, the linter settings and the skills. Before 4.1 is applied: without the ruleset it commits to `main` directly, and the mirror removes that. Say in `.claude/CLAUDE.adoc` that these files are now changed here. Verify: the next ansible-github run writes nothing into this repository.
+- [ ] 4.3 Set Pages to deploy from `gh-pages` `/`, once the first mirror push has brought that branch. Verify: the site shows a change to `doc/` that was merged in Forgejo.
 
 ## 5. Switch-over (this repository)
 
 - [x] 5.1 (on `carcosa`: all 20 jobs of the push of 4345cd0, and all 21 of the first pull request there) With `.forgejo/workflows/` merged, run the Forgejo checks on `main` and on a test pull request while `.github/workflows/` still exists. Verify: every required check is green on Forgejo.
-- [ ] 5.2 Remove `.github/workflows/`. Verify: `invoke lint` passes in the Dev Container, `ls .github/workflows` fails, and the scratch-label check from 2.3 still fails, so `actionlint` still reads its configuration.
+- [ ] 5.2 Remove `.github/workflows/` in Forgejo, after 4.1 and 4.2 and before the first mirror push. Verify: `invoke lint` passes in the Dev Container, `ls .github/workflows` fails, and the scratch-label check from 2.3 still fails, so `actionlint` still reads its configuration.
 - [ ] 5.3 Run `invoke lint` and `invoke test-static` on the final branch. Verify: both pass.
 
 ## 6. Verification on carcosa's Forgejo

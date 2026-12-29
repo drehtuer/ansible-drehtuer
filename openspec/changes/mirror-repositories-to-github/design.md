@@ -36,9 +36,31 @@ The API lists, creates and deletes mirrors, but cannot change one. It returns th
 
 **Pushes after each change, and every hour.** The hourly one repeats a push that failed, for example while GitHub was down.
 
+**Pages is switched after the first push.** Its source can only be a branch that exists on GitHub, and `gh-pages` gets there with the first push. Until then the site stays as the last run of `docs.yml` left it.
+
+**`.github/workflows/` goes before the first push.** Then the mirror has no workflow to run, even if Actions are ever enabled there again.
+
+**ansible-github writes no file into a mirrored repository.** Today it opens a pull request for each file it manages, because the ruleset of `main` asks for one. Without the ruleset it commits to `main` directly, and the next push of the mirror removes that commit. So the entry of this repository there has to leave out every managed file: the workflows, the linter settings and the skills. They are updated here by hand from then on, as in ansible-forgejo.
+
+**Pages works without Actions.** GitHub's documentation says that a site "will always be deployed with a GitHub Actions workflow run". Tested on 2026-12-29 with a throwaway repository whose Actions were disabled, and with a deploy key for every push:
+
+| Case | Result |
+|---|---|
+| Push to `gh-pages`, Pages set to that branch | On the site after 5 to 10 seconds, no Actions run |
+| Folder starting with `_`, with `.nojekyll` | Served |
+| Push to `gh-pages` while Pages is still set to "GitHub Actions" | The site stays as it is |
+| Pages changed from "GitHub Actions" to `gh-pages` | GitHub allows the branch in the environment `github-pages` by itself, but publishes nothing |
+| Then a build requested (`POST /repos/{owner}/{repo}/pages/builds`), or the next push to `gh-pages` | Published |
+
+So Actions are disabled on the mirror, and task 4.7 requests one build.
+
+## Open question
+
+Once GitHub is a mirror, every change starts in Forgejo. Claude Code pushes branches there over the owner's SSH key, but has no token to open a pull request, and the desktop app watches pull requests on GitHub only. Either the owner opens them in the web interface, or Claude Code gets an account with a token of its own. The account `agent` of `add-agent-worker` is one candidate; it works from a fork.
+
 ## Risks / Trade-offs
 
-- [The key is added before GitHub's own commits are in Forgejo] → They disappear from `main` there. Task 3.1 compares both first. The commits stay in local clones and, for a while, in GitHub's reflog.
+- [The key is added before GitHub's own commits are in Forgejo] → They disappear from `main` there. Tasks 4.1 and 4.4 compare both first. The commits stay in local clones and, for a while, in GitHub's reflog.
 - [A mirror fails unnoticed, and GitHub goes stale] → Each run of ansible-forgejo prints the last push and its error. Nothing alerts on it. That needs a check of its own: comparing the public head of `main` with Forgejo's takes no secret beyond what the Pages workflow has.
 - [GitHub replaces its host key] → Every push fails until `forgejo_known_hosts` is changed. That is intended.
 - [Forgejo's administrator is taken over] → The mirror can publish or destroy the copy on GitHub. It reaches no other repository there.
