@@ -58,6 +58,14 @@ Like the website, it works through the tunnel only: `sshd` looks keys up for `gi
 
 `roles/sshd` writes the `sshd` part, `roles/forgejo` the rest. Both playbooks have to run; the order does not matter.
 
+== Push mirrors
+
+GitHub gets a copy of the public repositories, pushed by Forgejo. ansible-forgejo sets the mirrors up and says how to switch one on ("Mirrors" in its README). *The first push replaces the branches on GitHub and deletes everything there that is not mirrored.*
+
+Forgejo logs in to GitHub with a key pair it generates for each mirror, so there is no token to renew. This role pins the host key of GitHub in `/var/lib/forgejo/.ssh/known_hosts` (`forgejo_known_hosts` in `roles/forgejo/vars/main.yml`). If GitHub replaces that key, the mirrors fail with "REMOTE HOST IDENTIFICATION HAS CHANGED": compare the new one with https://api.github.com/meta and change it there.
+
+The state of a mirror is in the repository's settings in Forgejo, and in the output of ansible-forgejo.
+
 == Actions
 
 Actions are on, with `DEFAULT_ACTIONS_URL = https://github.com`, so a workflow's `uses: actions/checkout@<sha>` resolves as it does on GitHub. A queued job waits `96h` (`ABANDONED_JOB_TIMEOUT`) for a runner before it is abandoned, which covers `Cthugha` being off over a weekend.

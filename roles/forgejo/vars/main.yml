@@ -5,3 +5,11 @@
 forgejo_arch_map:
   x86_64: amd64
   aarch64: arm64
+
+# Where push mirrors go. From https://api.github.com/meta, which GitHub
+# serves over TLS. If GitHub replaces its key, every mirror fails with
+# "REMOTE HOST IDENTIFICATION HAS CHANGED" until it is changed here.
+forgejo_known_hosts:
+  - >-
+    github.com ssh-ed25519
+    AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
