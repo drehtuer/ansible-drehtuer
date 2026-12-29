@@ -14,7 +14,11 @@ The server, and nothing inside it:
 * the nginx vhost `git.<domain>` for every served domain;
 * the first administrator, created once from the vault while no administrator exists.
 
-Organisations, repositories, users and bot accounts, branch and tag protection, protected file patterns, Actions secrets, push mirrors and their GitHub tokens, and workflow files belong to *ansible-forgejo*, which works through Forgejo's API with its own vaulted administrator token. A run of this role changes none of them.
+Repositories and their settings, bot accounts and their tokens, branch and tag protection, Actions secrets and the workflows that need a secret belong to *ansible-forgejo*. It works through Forgejo's API with a token of the administrator, which it asks for on every run and stores nowhere. A run of this role changes none of them.
+
+Push mirrors to GitHub belong there as well, but none is set up yet. The server allows them (`[mirror] ENABLED`), and that is all this role does for them.
+
+The workflows that check this repository need no secret and stay here, in `.forgejo/workflows/`.
 
 The instance is closed: registration is off, signing in is required to see anything, new repositories are private, and git is served over HTTPS and SSH.
 
