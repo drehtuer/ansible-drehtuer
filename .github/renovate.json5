@@ -152,6 +152,24 @@
       ],
     },
     {
+      // The app and its slicer are released together, and roles/bambuddy
+      // refuses two different releases.
+      groupName: 'Bambuddy',
+      matchPackageNames: [
+        'ghcr.io/maziggy/bambuddy',
+        'ghcr.io/maziggy/orca-slicer-api',
+      ],
+      prBodyNotes: [
+        '**Take a backup in Bambuddy before deploying this** (Settings, Backup). The new version migrates the database, and an older one cannot read it afterwards.',
+      ],
+    },
+    {
+      // Tagged bambuddy-X.Y.Z, at times with a fourth number. The docker
+      // versioning reads no version out of a tag that starts with a word.
+      matchPackageNames: ['ghcr.io/maziggy/orca-slicer-api'],
+      versioning: 'regex:^bambuddy-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:\\.(?<build>\\d+))?$',
+    },
+    {
       // forgejo-runner, from Forgejo's own forge rather than the
       // gitea-releases datasource's default host. Tags carry a leading
       // v. Two major lines are maintained side by side; Renovate follows

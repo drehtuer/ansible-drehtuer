@@ -240,6 +240,19 @@ invoke run-playbook --playbook=playbooks/artifact_keeper.yml --hosts=production
 
 See link:{url-doc-artifact-keeper} for the repositories, how a project publishes, upgrades and restoring.
 
+== 3D printing
+
+:url-doc-bambuddy: doc/BAMBUDDY.adoc[Bambuddy]
+
+`roles/bambuddy` runs Bambuddy and its slicer: upload, slice and print on the Bambu Lab A1 at home from a phone. It is reachable only through the WireGuard tunnel, at `bambuddy.<domain>`, and reaches the printer through the same tunnel.
+
+[source, bash]
+----
+invoke run-playbook --playbook=playbooks/bambuddy.yml --hosts=production
+----
+
+See link:{url-doc-bambuddy} for the administrator's password, adding the printer, updating and restoring.
+
 == Game server
 
 :url-webmap: https://github.com/f00d4tehg0dz/valheim-webmap[valheim-webmap^]

@@ -1,0 +1,73 @@
+= Bambuddy
+include::.attributes-page.adoc[]
+
+`roles/bambuddy` runs Bambuddy: a web app that uploads, slices and prints on the Bambu Lab A1 at home, from a phone. The printer is in LAN-only mode with Developer Mode, so Bambu's own app cannot reach it. Bambuddy runs here and not at home because the Raspberry Pi there has too little memory. It is reachable only through the WireGuard tunnel, at `bambuddy.<domain>`, the way xref:FORGEJO.adoc[Forgejo] is. The requirements are in `openspec/specs/bambuddy/spec.md`.
+
+== What runs
+
+* The web app, a container on `127.0.0.1:8000`, as the system account `bambuddy`. It opens connections to the printer through the tunnel to the FRITZ!Box: ports 8883 (control), 990 and passive data ports (files) and 6000 (camera).
+* The slicer, OrcaSlicer behind an HTTP API, in a second container. It has no login, so it publishes no port, has no way out, and only the web app reaches it.
+* An nginx vhost on the tunnel addresses.
+
+== The administrator's password
+
+The first run creates the account `admin` with `bambuddy.admin.password` and writes the vhost only after that. The role refuses to run while the password is empty or too weak: at least 8 characters, with an upper-case and a lower-case letter, a digit and a special character.
+
+To set it, in the Dev Container:
+
+[source, bash]
+----
+printf 'Ab1-%s' "$(openssl rand -base64 18)" \
+  | ansible-vault encrypt_string --stdin-name password
+----
+
+Replace the empty `password` in `inventories/group_vars/production/bambuddy.yml` with the output, indented by four spaces, the lines below it by six. Then copy it to KeePass, which is also where you read it:
+
+[source, bash]
+----
+invoke keepass-sync --apply
+----
+
+The role never changes an account that exists. A password changed in the web interface stays, and has to be changed in the inventory and in KeePass by hand.
+
+== First setup
+
+Sign in at `https://bambuddy.<domain>/`, then:
+
+. **Add the printer** with its address, serial number and access code. On the printer these are under Settings, and the access code is on the LAN-only page. The printer needs a fixed address in the FRITZ!Box and an SD card. Bambuddy cannot discover it, since discovery does not cross the tunnel.
+. **Turn on slicing**: under Settings, Workflow, Slicer & Pipelines, set _Preferred Slicer_ to _OrcaSlicer_ and turn on _Use Slicer API_. Both are needed. Bambuddy starts out with Bambu Studio, which does not run here, and without the second one _Slice_ looks for a slicer on the phone. Leave the slicer's address empty: the role sets it.
+. **Turn on the backup**: under Settings, Backup, _Scheduled Backups_, daily at 01:30, keep 2. The time is the host's own. It has to be before 02:30, when xref:BACKUP.adoc[Backup] runs.
+
+== Printing
+
+*Look at the bed through the camera before every start.* Nothing notices a finished part that is still on it.
+
+A file that is already sliced needs only the web app; the slicer may be stopped. A print that has started runs from the SD card and does not need the tunnel.
+
+If slicing fails, look at the slicer:
+
+[source, bash]
+----
+docker ps --filter name=orca-slicer-api
+docker logs --tail 50 orca-slicer-api
+----
+
+A model that needs more than `bambuddy.slicer.memory` is stopped; the slicer then serves the next one.
+
+== Updating
+
+Renovate proposes both images in one pull request, and the role refuses two different releases. The new version migrates the database, and an older one cannot read it afterwards. So first take a backup in the web interface, then run the playbook. To go back, stop the containers, empty `/var/lib/bambuddy/data`, restore the old pins, run the playbook and restore that backup.
+
+== Backup and restore
+
+The snapshot holds `/var/lib/bambuddy/data/backups`, the complete ZIP files Bambuddy writes itself, and not the live database beside them. They contain the printer's access code.
+
+To restore on a new host, run `playbooks/bambuddy.yml`, take a file out of the snapshot and restore it in the web interface under Settings, Backup:
+
+[source, bash]
+----
+restic restore latest --target /root/bambuddy-restore \
+  --include /var/lib/bambuddy/data/backups
+----
+
+Restart the container afterwards with `docker restart bambuddy`. The login is then the one from the backup.

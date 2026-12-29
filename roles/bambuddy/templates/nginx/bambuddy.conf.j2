@@ -1,0 +1,35 @@
+{{ ansible_managed | comment }}
+#
+# {{ bambuddy.subdomain }}.<domain> - Bambuddy, on the WireGuard tunnel
+# addresses only. No `bind` on the listens, and neither
+# conf-server/security.conf nor general.conf: roles/forgejo's vhost
+# says why, and the same holds here.
+server {
+  listen {{ dns.vpn.server.ip4 }}:{{ http.port_https }} ssl http2;
+  listen [{{ dns.vpn.server.ip6 }}]:{{ http.port_https }} ssl http2;
+  server_name {{ http.domains | map('regex_replace', '^', bambuddy.subdomain ~ '.') | join(' ') }};
+
+  include conf-server/ssl.conf;
+
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+  # The largest model the slicer accepts.
+  client_max_body_size 512m;
+
+  location / {
+    proxy_pass http://127.0.0.1:{{ bambuddy.port }};
+    proxy_hide_header Strict-Transport-Security;
+
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    # Printer status arrives over a WebSocket.
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    # As long as Bambuddy waits for a slicer that reports no progress.
+    proxy_read_timeout 900s;
+    proxy_send_timeout 900s;
+    proxy_request_buffering off;
+  }
+}

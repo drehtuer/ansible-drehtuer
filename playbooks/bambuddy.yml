@@ -1,0 +1,21 @@
+# On a fresh host, run playbooks/apt.yml first - the apt role is the
+# only one that refreshes the apt cache. See
+# openspec/changes/settle-apt-cache-refresh-policy/. NOSONAR
+#
+# Needs `docker` (both containers), `http` (nginx and the certificate)
+# and `dns` with `wireguard` (the tunnel and its override for the name)
+# to have run.
+- name: Bambuddy role
+  hosts: all
+  roles:
+    - role: bambuddy
+      tags:
+        - bambuddy
+    # Runs after the role above, so a component that failed to
+    # deploy is never recorded as deployed. Carries the same tag,
+    # so `--tags bambuddy` stamps what it deployed.
+    - role: deploy_stamp
+      vars:
+        deploy_stamp_component: bambuddy
+      tags:
+        - bambuddy

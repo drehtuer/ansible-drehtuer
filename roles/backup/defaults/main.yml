@@ -62,6 +62,9 @@ backup:  # noqa: var-naming[no-role-prefix] - one dict per role
     # Artifact Keeper's hosted packages (roles/artifact_keeper); the
     # cache below it is excluded. Its database is in the dump too.
     - /var/lib/artifact-keeper/artifacts
+    # The backup files Bambuddy writes itself (roles/bambuddy), not its
+    # live SQLite database beside them.
+    - /var/lib/bambuddy/data/backups
     # Which commit each playbook last deployed (roles/deploy_stamp).
     # A restore starts from it, so it must not die with the host.
     - /var/lib/ansible/deployed

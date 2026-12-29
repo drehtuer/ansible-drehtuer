@@ -1,0 +1,64 @@
+{{ ansible_managed | comment }}
+#
+# Bambuddy and its slicer. See doc/BAMBUDDY.adoc.
+#
+# A bridge network and not host networking, unlike this host's other
+# web interfaces: the app opens connections to a device at home, and on
+# a bridge it cannot reach the databases on the host's loopback.
+services:
+  bambuddy:
+    image: "{{ bambuddy.app.image }}:{{ bambuddy.app.tag }}@{{ bambuddy.app.digest }}"
+    container_name: bambuddy
+    restart: unless-stopped
+    user: "{{ bambuddy_uid }}:{{ bambuddy_gid }}"
+    # Loopback only: nginx is the only way in, and the port does not
+    # depend on the firewall's DOCKER-USER chain.
+    ports:
+      - "127.0.0.1:{{ bambuddy.port }}:8000/tcp"
+    networks:
+      - default
+      - slicer
+    environment:
+      TZ: "{{ bambuddy.timezone }}"
+      SLICER_API_URL: http://orca-slicer-api:3000
+    volumes:
+      - "{{ bambuddy.data_dir }}/data:/app/data"
+      - "{{ bambuddy.data_dir }}/logs:/app/logs"
+    mem_limit: "{{ bambuddy.app.memory }}"
+    # The same value: memory and swap together, so no swap.
+    memswap_limit: "{{ bambuddy.app.memory }}"
+    cap_drop:
+      - ALL
+    # Unused, since no low port is opened. But the image sets this file
+    # capability on its Python, and the kernel refuses to run a file
+    # whose capabilities it cannot grant ("Operation not permitted").
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+
+  # No login of its own, so no port, and no network but the internal
+  # one. It keeps nothing: models and results are temporary files.
+  orca-slicer-api:
+    image: "{{ bambuddy.slicer.image }}:{{ bambuddy.slicer.tag }}@{{ bambuddy.slicer.digest }}"
+    container_name: orca-slicer-api
+    restart: unless-stopped
+    networks:
+      - slicer
+    # For presets uploaded to the slicer itself, which Bambuddy does not
+    # do. The image has no such directory, and without it /health
+    # answers 503 and the container counts as unhealthy.
+    tmpfs:
+      - /app/data:mode=0700,size=64m
+    mem_limit: "{{ bambuddy.slicer.memory }}"
+    memswap_limit: "{{ bambuddy.slicer.memory }}"
+    cpus: {{ bambuddy.slicer.cpus }}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # No route out of it, for either container.
+  slicer:
+    internal: true

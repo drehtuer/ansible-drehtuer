@@ -1,0 +1,29 @@
+# Bambuddy on carcosa. The dict repeats every key of roles/bambuddy's
+# defaults because an inventory dict replaces the role default whole
+# (openspec/specs/inventory/spec.md).
+bambuddy:
+  app:
+    image: ghcr.io/maziggy/bambuddy
+    tag: "1.4.1"
+    digest: >-
+      sha256:0dae08ffdff5b22d5e602879d6e332dc0cec87d99991ed60a5060ce27aeb8a9a
+    memory: 1g
+  slicer:
+    image: ghcr.io/maziggy/orca-slicer-api
+    tag: "bambuddy-1.4.1"
+    digest: >-
+      sha256:1d1ea91e976797ab656b0a688b793a81535f88046107b1b63b4781c8365b8c9b
+    memory: 4g
+    cpus: 2
+  compose_dir: /opt/bambuddy
+  user: bambuddy
+  group: bambuddy
+  data_dir: /var/lib/bambuddy
+  port: 8000
+  subdomain: bambuddy
+  timezone: "{{ time.timezone }}"
+  admin:
+    username: admin
+    # Not set yet, and the role refuses to run until it is. Vault it
+    # here: doc/BAMBUDDY.adoc, "The administrator's password".
+    password: ""

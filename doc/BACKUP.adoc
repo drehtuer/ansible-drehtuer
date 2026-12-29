@@ -77,6 +77,10 @@ Four failure modes, because they need different answers and a design that confla
 | local + off-site
 | Our own packages. Its database is in the PostgreSQL dump; the cache of upstream packages is excluded and fills again. See xref:ARTIFACT_KEEPER.adoc[Artifact Keeper].
 
+| Bambuddy's own backup files (`/var/lib/bambuddy/data/backups`)
+| local + off-site
+| Complete ZIP files it writes daily, once that is turned on in its web interface. Its live SQLite database is left out, since a snapshot could catch it in the middle of a write. See xref:BAMBUDDY.adoc[Bambuddy].
+
 | The Valheim world (`/srv/valheim/config/worlds_local`)
 | local + off-site
 | The one thing under that container no playbook can reproduce. See <<valheim-world,the Valheim decision below>>.
@@ -384,6 +388,7 @@ chown -R git:git /var/lib/forgejo
 +
 After the playbook, run `sudo -u git forgejo doctor check --all --config /etc/forgejo/app.ini --work-path /var/lib/forgejo`. The dump is taken before the file snapshot, so a repository created in between is on disk without a database row, and `doctor` is what reports it.
 . **Create Artifact Keeper's account, then restore `/var/lib/artifact-keeper/artifacts`, before `artifact_keeper.yml`**, in the same way; the commands are in xref:ARTIFACT_KEEPER.adoc[Artifact Keeper].
+. **Run `bambuddy.yml`, then restore its newest backup file** in its web interface; the steps are in xref:BAMBUDDY.adoc[Bambuddy].
 . **Run `backup.yml`**, then `systemctl start backup.service`. The old snapshots stay and the new one joins them.
 . **Retrain RSpamd** from the restored mail with `rspamd-train-bulk`, once and not twice. It skips messages below 256 bytes.
 . **DNS last.** The zone is a hidden primary with hand-managed serials; bump them, and remember that a DS in the parent (once published) makes a key mismatch *bogus* rather than unsigned.

@@ -12,10 +12,11 @@ dns:
     network:
       ip4: "{{ wireguard.network.ip4 }}"
       ip6: "{{ wireguard.network.ip6 }}"
-    # The names of roles/forgejo and roles/artifact_keeper: served on
-    # the tunnel addresses only, so
-    # unbound answers them with those. One per served domain, derived
-    # from the same facts http.domains is.
+    # The names of roles/forgejo, roles/artifact_keeper and
+    # roles/bambuddy: served on the tunnel addresses only, so unbound
+    # answers them with those. One per served domain, derived from the
+    # same facts http.domains is.
     local_names: >-
-      {{ ['git', 'artifacts'] | product([domain] + domain_aliases)
+      {{ ['git', 'artifacts', 'bambuddy']
+         | product([domain] + domain_aliases)
          | map('join', '.') | list }}

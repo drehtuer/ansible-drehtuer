@@ -85,7 +85,7 @@ nsd:
   zones:
     - name: "{{ domain }}"
       ttl: 3600
-      serial: 2026122501
+      serial: 2026122901
       # Shared secret authenticating the AXFR of this zone to Hetzner's
       # secondaries, so they can verify it came from here unaltered.
       # Each zone has its own key; see `drehtuer.de` below.
@@ -182,6 +182,8 @@ nsd:
         - {name: git, type: CNAME, value: "{{ domain }}."}
         # roles/artifact_keeper, in the same way.
         - {name: artifacts, type: CNAME, value: "{{ domain }}."}
+        # roles/bambuddy, in the same way.
+        - {name: bambuddy, type: CNAME, value: "{{ domain }}."}
         # roles/valheim serves the Valheim web map here. Must match
         # valheim.webmap.subdomain, and - as with weblog below - must
         # be published and pulled by the secondaries BEFORE
@@ -291,7 +293,7 @@ nsd:
     # while silently changing meaning if the alias list is reordered.
     - name: drehtuer.de
       ttl: 3600
-      serial: 2026122501
+      serial: 2026122901
       # A different secret from the zone above, and necessarily a
       # different name - Hetzner derives it from the zone, so the two
       # could not collide even if they shared a secret. Keeping the
@@ -360,6 +362,7 @@ nsd:
         - {name: f2b, type: CNAME, value: drehtuer.de.}
         - {name: git, type: CNAME, value: drehtuer.de.}
         - {name: artifacts, type: CNAME, value: drehtuer.de.}
+        - {name: bambuddy, type: CNAME, value: drehtuer.de.}
         # roles/valheim, as in the drehtuer.net zone above. Both
         # domains offer the same subdomains.
         - {name: valheim, type: CNAME, value: drehtuer.de.}
