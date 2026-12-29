@@ -16,7 +16,7 @@ The server, and nothing inside it:
 
 Repositories and their settings, bot accounts and their tokens, branch and tag protection, Actions secrets and the workflows that need a secret belong to *ansible-forgejo*. It works through Forgejo's API with a token of the administrator, which it asks for on every run and stores nowhere. A run of this role changes none of them.
 
-Push mirrors to GitHub belong there as well, but none is set up yet. The server allows them (`[mirror] ENABLED`), and that is all this role does for them.
+Push mirrors to GitHub belong there as well, but none is set up yet. This role allows them (`[mirror] ENABLED`) and pins the host key of GitHub, see <<Push mirrors>>.
 
 The workflows that check this repository need no secret and stay here, in `.forgejo/workflows/`.
 
