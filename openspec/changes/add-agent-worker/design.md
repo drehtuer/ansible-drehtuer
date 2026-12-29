@@ -10,7 +10,7 @@ See `proposal.md` for why. What shapes the approach:
 - Forgejo runs on the same host, so its webhook and the worker's API calls stay on it.
 - Existing patterns: a pinned upstream artefact verified by sha256 and bumped by Renovate (`monitoring.prometheus`), and a QEMU guest on a qcow2 overlay (`.claude/skills/testlab/vm.sh`).
 - `roles/users` is the only writer of group membership and of `authorized_keys`. `roles/firewall` owns every persistent rule. `sshd_config` has no `AllowGroups`.
-- `add-forgejo-runners` gives `carcosa` a runner with the labels `build` and `claude`. Its jobs are containers without `/dev/kvm`. The `claude` label stays useful for short jobs that only read a pull request, such as the review; writing code is this worker's task.
+- `add-forgejo-runners` gives `carcosa` runners with the labels `build` and `claude`. Their jobs are containers without `/dev/kvm`. The `claude` label stays useful for short jobs that only read a pull request, such as the review; writing code is this worker's task.
 
 ## Goals / Non-Goals
 

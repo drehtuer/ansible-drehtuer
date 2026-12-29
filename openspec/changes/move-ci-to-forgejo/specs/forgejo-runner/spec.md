@@ -3,9 +3,20 @@
 ### Requirement: Molecule has a runner of its own
 The host SHALL run a second runner that serves only the label `molecule`. It SHALL have its own system user (in neither `docker` nor `sudo`), subordinate id ranges, home, configuration, vaulted registration secret and capped slice, and SHALL share none of them with the first runner. It SHALL have no job cache.
 
-#### Scenario: Two runners
+#### Scenario: Separate accounts
 - **WHEN** the role has converged
-- **THEN** Forgejo lists two runners for the host, each running under its own user, and neither user can read the other's home or registration secret
+- **THEN** Forgejo lists the molecule runner as one of its own, and neither its user nor the first runner's can read the other's home or registration secret
+
+### Requirement: The Claude review has a runner of its own
+The host SHALL run a third runner that serves only the label `claude`, registered for ansible-forgejo alone, so that a review does not wait for the jobs of a pull request. It SHALL have its own system user, subordinate id ranges, home, configuration, vaulted registration secret and capped slice, SHALL run unprivileged job containers, and SHALL have no job cache.
+
+#### Scenario: Review while the other runners are full
+- **WHEN** a `claude` job of ansible-forgejo is queued while the first runner runs as many `build` jobs as it may and more are waiting
+- **THEN** the `claude` job starts without waiting for any of them
+
+#### Scenario: Another repository names the label
+- **WHEN** a workflow in another repository of the owner has a job with `runs-on: claude`
+- **THEN** the job stays queued and does not hold up a review
 
 ### Requirement: Runners serve only the owner's repositories
 Every runner SHALL be registered for the owner or for one of the owner's repositories, never for the whole instance, because any account can switch Actions on in a repository of its own, a fork included, and run workflows there without approval. The role SHALL refuse to run when a runner has no scope.
@@ -47,11 +58,11 @@ Job containers SHALL run unprivileged, except on the `molecule` runner, where th
 - **THEN** each attempt is refused
 
 ### Requirement: Labels and images
-The first runner on the host SHALL register the labels `build` and `claude`, and the second only `molecule`. Each label SHALL be mapped to a container image pinned by digest (the shared `ansible` image by default), and neither runner SHALL register a label that executes jobs directly on the host.
+The first runner on the host SHALL register only the label `build`, the second only `molecule` and the third only `claude`. Each label SHALL be mapped to a container image pinned by digest (the shared `ansible` image by default), and no runner SHALL register a label that executes jobs directly on the host.
 
 #### Scenario: Registered labels
 - **WHEN** the runners are listed in Forgejo
-- **THEN** one has `build` and `claude`, the other `molecule`, and none of the labels maps to host execution
+- **THEN** one has `build`, one `molecule` and one `claude`, and none of the labels maps to host execution
 
 ### Requirement: Dedicated unprivileged user
 Each runner SHALL run as a system user of its own (`runner` for the first), which SHALL NOT be in the `docker` or `sudo` group, SHALL have its own `/etc/subuid` and `/etc/subgid` ranges that overlap no other account's, and SHALL have lingering enabled so its user services run without a login.
@@ -72,7 +83,7 @@ Each runner SHALL start job containers through its own user's Podman socket (`/r
 - **THEN** `kernel.apparmor_restrict_unprivileged_userns` keeps its distribution value and a test job still starts its container
 
 ### Requirement: Capacity
-Each runner SHALL run at most its configured `capacity` of jobs at once (on production 3 for the first runner and 4 for the molecule runner), so one job waiting on a slow remote service does not block every build.
+Each runner SHALL run at most its configured `capacity` of jobs at once (on production 3 for the first runner, 4 for the molecule runner and 1 for the review's), so one job waiting on a slow remote service does not block every build.
 
 #### Scenario: Four jobs queued
 - **WHEN** four `build` jobs are queued on production

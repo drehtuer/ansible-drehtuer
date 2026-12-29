@@ -38,7 +38,6 @@ forgejo_runner:
       scope: "{{ forgejo.admin.name }}"
       labels:
         - build
-        - claude
       privileged: false
       capacity: 2
       limits:
@@ -77,3 +76,29 @@ forgejo_runner:
         memory_max: 4G
         memory_swap_max: "0"
         cpu_quota: 300%
+    # Runs the Claude review of ansible-forgejo and nothing else, so it does
+    # not wait for the jobs above. See doc/FORGEJO.adoc.
+    - name: "{{ inventory_hostname }}-claude"
+      service: forgejo-runner-claude
+      user: runner-claude
+      subids:
+        start: 1131072
+        count: 65536
+      secret: !vault |
+        $ANSIBLE_VAULT;1.1;AES256
+        31626233363830333337636563383638656566373161343762613466626435323831353566393335
+        3832393235353263613636373639643632646132663332360a646231316334393439303838323861
+        39346261306439323663323333666166383361636665353336626463336331343537333439623539
+        3535356162363662350a383136366239633634353437343435316638306130386463666165313839
+        39663138363333643033646637333433646532613632393932316161303563656463363935316466
+        6334623732333531366361393535636437393136643863653337
+      scope: "{{ forgejo.admin.name }}/ansible-forgejo"
+      labels:
+        - claude
+      privileged: false
+      # One review at a time, as its workflow asks for.
+      capacity: 1
+      limits:
+        memory_max: 2G
+        memory_swap_max: "0"
+        cpu_quota: 200%
