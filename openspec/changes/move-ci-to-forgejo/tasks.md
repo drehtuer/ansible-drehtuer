@@ -44,7 +44,7 @@
 
 The order, together with the mirror itself, is in `mirror-repositories-to-github`, section 4 of its `tasks.md`.
 
-- [ ] 4.1 On the mirror repository: disable Actions (unless Pages needs them, `mirror-repositories-to-github` 3.1), issues, pull requests and Dependabot's security updates, and remove the rulesets. ansible-github has no setting for Actions yet, so add one. Verify: the mirror's settings page shows all of it, and a mirror push starts none of this repository's workflows.
+- [ ] 4.1 On the mirror repository: disable Actions, issues, pull requests and Dependabot's security updates, and remove the rulesets. ansible-github has no setting for Actions yet, so add one. Verify: the mirror's settings page shows all of it, and a mirror push starts none of this repository's workflows.
 - [ ] 4.2 Stop ansible-github from writing any file into this repository: `claude-review.yml` (the Forgejo review replaces it), `dependency-review.yml`, the linter settings and the skills. Before 4.1 is applied: without the ruleset it commits to `main` directly, and the mirror removes that. Say in `.claude/CLAUDE.adoc` that these files are now changed here. Verify: the next ansible-github run writes nothing into this repository.
 - [ ] 4.3 Set Pages to deploy from `gh-pages` `/`, once the first mirror push has brought that branch. Verify: the site shows a change to `doc/` that was merged in Forgejo.
 

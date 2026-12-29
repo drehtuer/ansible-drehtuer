@@ -216,7 +216,7 @@ The push mirror carries `gh-pages` to GitHub; ansible-github sets Pages to "Depl
 ### GitHub side
 
 ansible-github, on the mirror repository:
-- Actions disabled, unless Pages needs them. That is open: see "Pages and Actions" in the `design.md` of `mirror-repositories-to-github`;
+- Actions disabled. Pages publishes a branch without them, see the `design.md` of `mirror-repositories-to-github`;
 - issues, pull requests and Dependabot's security updates disabled;
 - no managed files any more, since the next mirror push would remove them;
 - Renovate app removed (`self-host-renovate`);

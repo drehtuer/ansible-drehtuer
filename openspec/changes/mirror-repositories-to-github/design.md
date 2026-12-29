@@ -38,11 +38,21 @@ The API lists, creates and deletes mirrors, but cannot change one. It returns th
 
 **Pages is switched after the first push.** Its source can only be a branch that exists on GitHub, and `gh-pages` gets there with the first push. Until then the site stays as the last run of `docs.yml` left it.
 
-**`.github/workflows/` goes before the first push.** Then the mirror has no workflow to run, whether Actions are disabled there or not.
+**`.github/workflows/` goes before the first push.** Then the mirror has no workflow to run, even if Actions are ever enabled there again.
 
 **ansible-github writes no file into a mirrored repository.** Today it opens a pull request for each file it manages, because the ruleset of `main` asks for one. Without the ruleset it commits to `main` directly, and the next push of the mirror removes that commit. So the entry of this repository there has to leave out every managed file: the workflows, the linter settings and the skills. They are updated here by hand from then on, as in ansible-forgejo.
 
-**Pages and Actions (open, task 3.1).** `move-ci-to-forgejo` disables Actions on the mirror and expects Pages to publish from the branch without them. GitHub's documentation says that a site "will always be deployed with a GitHub Actions workflow run", also from a branch, and does not say what happens while Actions are disabled. It does not mention deploy keys either. If Pages needs Actions, they stay enabled: with no file in `.github/workflows/`, only GitHub's own Pages run is left.
+**Pages works without Actions.** GitHub's documentation says that a site "will always be deployed with a GitHub Actions workflow run". Tested on 2026-12-29 with a throwaway repository whose Actions were disabled, and with a deploy key for every push:
+
+| Case | Result |
+|---|---|
+| Push to `gh-pages`, Pages set to that branch | On the site after 5 to 10 seconds, no Actions run |
+| Folder starting with `_`, with `.nojekyll` | Served |
+| Push to `gh-pages` while Pages is still set to "GitHub Actions" | The site stays as it is |
+| Pages changed from "GitHub Actions" to `gh-pages` | GitHub allows the branch in the environment `github-pages` by itself, but publishes nothing |
+| Then a build requested (`POST /repos/{owner}/{repo}/pages/builds`), or the next push to `gh-pages` | Published |
+
+So Actions are disabled on the mirror, and task 4.7 requests one build.
 
 ## Open question
 
