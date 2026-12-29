@@ -1,0 +1,119 @@
+argument_specs:
+  main:
+    short_description: Bambuddy, printing on the A1 at home from a phone
+    description:
+      - Runs Bambuddy and its slicer as one Compose project, creates the
+        administrator, and only then serves the web interface through
+        nginx on the tunnel addresses alone. The slicer has no login and
+        is on an internal container network only.
+    options:
+      bambuddy:
+        type: dict
+        required: true
+        description: Bambuddy settings.
+        options:
+          app:
+            type: dict
+            required: true
+            description: The web app's container.
+            options:
+              image:
+                type: str
+                required: true
+                description: Image name, without tag or digest.
+              tag:
+                type: str
+                required: true
+                description:
+                  - Release, `X.Y.Z`. The slicer's tag has to name the
+                    same one.
+              digest:
+                type: str
+                required: true
+                description: Digest of that tag, `sha256:...`.
+              memory:
+                type: str
+                required: true
+                description:
+                  - Memory limit in Docker's notation. No swap on top.
+          slicer:
+            type: dict
+            required: true
+            description: The slicer's container.
+            options:
+              image:
+                type: str
+                required: true
+                description: Image name, without tag or digest.
+              tag:
+                type: str
+                required: true
+                description: Release, `bambuddy-X.Y.Z`.
+              digest:
+                type: str
+                required: true
+                description: Digest of that tag, `sha256:...`.
+              memory:
+                type: str
+                required: true
+                description:
+                  - Memory limit in Docker's notation. No swap on top.
+              cpus:
+                type: float
+                required: true
+                description: CPUs the slicer may use.
+          compose_dir:
+            type: str
+            required: true
+            description:
+              - Directory of the Compose file.
+          user:
+            type: str
+            required: true
+            description:
+              - System user the web app runs as.
+          group:
+            type: str
+            required: true
+            description:
+              - Its group.
+          data_dir:
+            type: str
+            required: true
+            description:
+              - Holds data and logs, readable by that user only.
+                roles/backup takes data/backups.
+          port:
+            type: int
+            required: true
+            description:
+              - Port on 127.0.0.1 that nginx forwards to.
+          subdomain:
+            type: str
+            required: true
+            description:
+              - First label of the names it is served under.
+          timezone:
+            type: str
+            required: true
+            description:
+              - Time zone of its schedules, such as the daily backup.
+          admin:
+            type: dict
+            required: true
+            description: The administrator the first run creates.
+            options:
+              username:
+                type: str
+                required: true
+                description: Login name.
+              # No no_log here: it makes the validation fail on a
+              # vaulted value (openspec/specs/secrets/spec.md).
+              password:
+                type: str
+                required: true
+                description:
+                  - At least 8 characters, with an upper-case and a
+                    lower-case letter, a digit and a special character.
+                    Used once; later changes are made in the web
+                    interface.

@@ -15,8 +15,11 @@
 #
 # `forgejo_runner` after it: it registers with the Forgejo on this host.
 #
-# `artifact_keeper` last: it needs what `forgejo` needs, Docker for its web
-# interface, and Forgejo, whose job tokens it trusts.
+# `artifact_keeper` after `forgejo`: it needs what that needs, Docker for
+# its web interface, and Forgejo, whose job tokens it trusts.
+#
+# `bambuddy` last, though nothing orders it against the three above: it
+# needs Docker, nginx, the certificate and the tunnel's DNS override.
 #
 # Note what is *not* here: `fail2ban` and `fail2ban_ui`. Both are in
 # `site-security.yml`, which runs after the mail stack as well - see
@@ -33,3 +36,5 @@
   ansible.builtin.import_playbook: forgejo_runner.yml
 - name: Artifact Keeper
   ansible.builtin.import_playbook: artifact_keeper.yml
+- name: Bambuddy
+  ansible.builtin.import_playbook: bambuddy.yml

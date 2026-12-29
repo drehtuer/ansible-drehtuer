@@ -61,6 +61,9 @@
     ip_version: 4
     # From the architecture fact, in roles/artifact_keeper.
     artifact_keeper_arch: amd64
+    # The account roles/bambuddy creates, looked up at run time.
+    bambuddy_uid: 991
+    bambuddy_gid: 991
     # roles/forgejo_runner writes its files once per runner. The first
     # one here; the others are rendered separately below.
     forgejo_runner_this: "{{ forgejo_runner.runners[0] }}"
@@ -519,9 +522,13 @@
           - "'/var/lib/forgejo/data/sessions' in lines"
           - "'/var/lib/artifact-keeper/artifacts' in backup.paths"
           - "'/var/lib/artifact-keeper/artifacts/proxy-cache' in lines"
+          - bambuddy.data_dir ~ '/data/backups' in backup.paths
+          - bambuddy.data_dir not in backup.paths
+          - bambuddy.data_dir ~ '/data' not in backup.paths
         fail_msg: >-
           Forgejo is backed up without its indexers, queues and sessions,
-          Artifact Keeper without its cache: {{ lines }}
+          Artifact Keeper without its cache, and of Bambuddy only the
+          backup files it writes itself: {{ lines }}
 
     - name: Read the rendered catch-all and Forgejo vhosts
       ansible.builtin.slurp:
@@ -631,6 +638,70 @@
         fail_msg: >-
           Artifact Keeper's unit must run as its own user, read its
           settings from the environment file only, and hold no secret.
+
+    - name: Read what Bambuddy is configured with
+      ansible.builtin.slurp:
+        src: "{{ rendered }}/roles_bambuddy_templates_{{ item }}"
+      loop:
+        - compose.yml.j2
+        - nginx_bambuddy.conf.j2
+      register: bambuddy_files
+
+    - name: Bambuddy is confined, and its slicer is reachable by it alone
+      # The slicer has no login, so a port or a second network would
+      # hand it to somebody else. The Compose file is world-readable.
+      vars:
+        text: "{{ bambuddy_files.results[0].content | b64decode }}"
+        stack: "{{ text | from_yaml }}"
+        app: "{{ stack.services.bambuddy }}"
+        slicer: "{{ stack.services['orca-slicer-api'] }}"
+        hardened: ['no-new-privileges:true']
+      ansible.builtin.assert:
+        that:
+          - stack.services | length == 2
+          - app.ports == ['127.0.0.1:' ~ bambuddy.port ~ ':8000/tcp']
+          - app.networks | sort == ['default', 'slicer']
+          - slicer.ports is not defined
+          - slicer.network_mode is not defined
+          - slicer.networks == ['slicer']
+          - stack.networks.slicer.internal is true
+          - slicer.tmpfs | select('match', '/app/data:') | list | length == 1
+          - app.environment.SLICER_API_URL == 'http://orca-slicer-api:3000'
+          - app.mem_limit == bambuddy.app.memory
+          - app.memswap_limit == app.mem_limit
+          - slicer.mem_limit == bambuddy.slicer.memory
+          - slicer.memswap_limit == slicer.mem_limit
+          - slicer.cpus == bambuddy.slicer.cpus
+          - app.user == bambuddy_uid ~ ':' ~ bambuddy_gid
+          - app.cap_drop == ['ALL']
+          - app.cap_add == ['NET_BIND_SERVICE']
+          - slicer.cap_drop == ['ALL']
+          - slicer.cap_add is not defined
+          - app.security_opt == hardened
+          - slicer.security_opt == hardened
+          - bambuddy.slicer.tag == 'bambuddy-' ~ bambuddy.app.tag
+          - bambuddy.admin.password not in text
+        fail_msg: >-
+          Bambuddy must publish one loopback port and its slicer none, on
+          an internal network, both limited and without privileges.
+
+    - name: Bambuddy's vhost listens on the tunnel only
+      vars:
+        vhost: "{{ bambuddy_files.results[1].content | b64decode }}"
+        listens: "{{ vhost | regex_findall('(?m)^\\s*listen\\s+([^;]+);') }}"
+        tunnel_re: >-
+          ^({{ dns.vpn.server.ip4 | regex_escape }}|\[{{
+          dns.vpn.server.ip6 | regex_escape }}\]):
+      ansible.builtin.assert:
+        that:
+          - listens | length == 2
+          - listens | select('match', tunnel_re) | list | length == 2
+          - listens | select('search', 'bind|reuseport') | list
+            | length == 0
+          - "'proxy_pass http://127.0.0.1:' ~ bambuddy.port ~ ';' in vhost"
+        fail_msg: >-
+          Bambuddy's vhost listens on {{ listens }}; it must use the
+          tunnel addresses only, without bind.
 
     - name: The checksum writer changes checksums and nothing else
       # What Renovate runs after moving a pin; upstream is faked, so

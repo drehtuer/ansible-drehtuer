@@ -1,0 +1,47 @@
+# The administrator's password is empty here on purpose: the role
+# asserts it is set, so a host whose inventory forgot it fails before
+# anything is written. The real value is vaulted per environment in
+# inventories/group_vars/{production,testlab}/bambuddy.yml; an
+# inventory dict replaces this one whole, so those files repeat every
+# key.
+bambuddy:  # noqa: var-naming[no-role-prefix] - one dict per role
+  # The web app. Both images come from one Bambuddy release, `X.Y.Z`
+  # and `bambuddy-X.Y.Z`; the role refuses any other pair, and
+  # Renovate moves the two together.
+  app:
+    image: ghcr.io/maziggy/bambuddy
+    tag: "1.4.1"
+    digest: >-
+      sha256:0dae08ffdff5b22d5e602879d6e332dc0cec87d99991ed60a5060ce27aeb8a9a
+    # A hard limit, without swap on top.
+    memory: 1g
+  # OrcaSlicer behind an HTTP API, amd64 only. It has no login, so it
+  # publishes no port: only the web app reaches it.
+  slicer:
+    image: ghcr.io/maziggy/orca-slicer-api
+    tag: "bambuddy-1.4.1"
+    digest: >-
+      sha256:1d1ea91e976797ab656b0a688b793a81535f88046107b1b63b4781c8365b8c9b
+    memory: 4g
+    cpus: 2
+  compose_dir: /opt/bambuddy
+  # The system account the web app runs as; it owns data_dir.
+  user: bambuddy
+  group: bambuddy
+  # data/ holds the database with the printer's access code, the
+  # uploaded files and data/backups/, the part roles/backup takes.
+  data_dir: /var/lib/bambuddy
+  # On 127.0.0.1 of the host.
+  port: 8000
+  # Served as <subdomain>.<domain> for every served domain, on the
+  # tunnel addresses only.
+  subdomain: bambuddy
+  # The clock its schedules run by, the daily backup above all.
+  timezone: Etc/UTC
+  # Created on the first run and never touched again: a password
+  # changed in the web interface stays.
+  admin:
+    username: admin
+    # At least 8 characters, with an upper-case and a lower-case
+    # letter, a digit and a special character.
+    password: ""

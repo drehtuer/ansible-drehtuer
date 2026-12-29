@@ -63,6 +63,9 @@ PLAYBOOKS=(
   forgejo
   # The same, plus Docker for its web interface and Forgejo itself.
   artifact_keeper
+  # Docker, nginx, the seeded certificate and the unbound override. The
+  # slicer may use 4 GB: create the guest with LAB_VM_MEM=10240 to slice.
+  bambuddy
   # Registers with that Forgejo. Its jobs reach the forge at the tunnel
   # address, which exists once `wireguard` has run.
   forgejo_runner
